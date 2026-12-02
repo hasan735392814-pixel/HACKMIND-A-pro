@@ -754,8 +754,18 @@ const DEFAULT_REMOTE_CONFIG: RemoteAIConfig = {
 let remoteConfigInstance: RemoteConfig | null = null;
 let cachedRemoteAIConfig: RemoteAIConfig = { ...DEFAULT_REMOTE_CONFIG };
 
-export async function initRemoteConfigSafely(): Promise<RemoteAIConfig> {
-  if (typeof window === 'undefined' || !resolvedClientConfig.configured) {
+export async function initRemoteConfigSafely(options?: {
+  force?: boolean;
+}): Promise<RemoteAIConfig> {
+  const remoteConfigOptIn =
+    String(import.meta.env.VITE_ENABLE_FIREBASE_REMOTE_CONFIG || '')
+      .trim()
+      .toLowerCase() === 'true';
+  if (
+    typeof window === 'undefined' ||
+    !resolvedClientConfig.configured ||
+    (!options?.force && !remoteConfigOptIn)
+  ) {
     return cachedRemoteAIConfig;
   }
   try {
@@ -857,6 +867,14 @@ export async function initAnalyticsSafely(overrides?: {
       initialized: false,
       measurementId: effectiveMeasurementId,
       reason: 'Analytics skipped outside browser environment.'
+    };
+  }
+
+  if (!resolvedClientConfig.configured && !overrides?.measurementId) {
+    return {
+      initialized: false,
+      measurementId: effectiveMeasurementId,
+      reason: 'Firebase Web client configuration incomplete; Analytics skipped.'
     };
   }
 

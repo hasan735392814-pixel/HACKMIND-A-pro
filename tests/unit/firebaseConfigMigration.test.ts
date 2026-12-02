@@ -195,4 +195,29 @@ describe('Firebase Migration Config & Error Formatting', () => {
     expect(mockIsAnalyticsSupported).toHaveBeenCalledTimes(1);
     expect(mockGetAnalytics).toHaveBeenCalledTimes(1);
   });
+
+  it('skips Remote Config / Firebase Installations requests on startup unless explicitly enabled', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_api_key_placeholder');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:123456:web:abcdef');
+    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '123456');
+    vi.stubEnv('VITE_ENABLE_FIREBASE_REMOTE_CONFIG', '');
+    vi.stubGlobal('window', {});
+
+    const remoteConfigMod = await import('firebase/remote-config');
+    const { getCachedRemoteAIConfig, initRemoteConfigSafely } = await import(
+      '../../src/services/firebase/config'
+    );
+
+    const cfg = await initRemoteConfigSafely();
+    expect(cfg.cloudModelName).toBe('gemini-3.5-flash-lite');
+    expect(cfg.heavyCloudModelName).toBe('gemini-4-hydrogen');
+    expect(getCachedRemoteAIConfig()).toEqual(cfg);
+    expect(remoteConfigMod.getRemoteConfig).not.toHaveBeenCalled();
+    expect(remoteConfigMod.fetchAndActivate).not.toHaveBeenCalled();
+
+    await initRemoteConfigSafely({ force: true });
+    expect(remoteConfigMod.getRemoteConfig).toHaveBeenCalledTimes(1);
+    expect(remoteConfigMod.fetchAndActivate).toHaveBeenCalledTimes(1);
+  });
 });
