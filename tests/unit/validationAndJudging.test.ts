@@ -16,6 +16,7 @@ import {
   hydrateEvaluationScoresAndTotal,
   initializeHumanCriteriaScores,
   JudgeWorkspaceRunCoordinator,
+  MAX_RUBRIC_CRITERIA,
   setHumanCriterionScore,
   validateEvaluationSubmission,
   validateRubricWeights
@@ -94,6 +95,28 @@ describe('Fair Judging Engine', () => {
         { id: '2', name: 'Tech', description: '', weight: 40 }
       ])
     ).toMatchObject({ valid: false, sum: 80 });
+
+    expect(MAX_RUBRIC_CRITERIA).toBe(8);
+    expect(
+      validateRubricWeights(
+        Array.from({ length: 8 }, (_, i) => ({
+          id: `c_${i + 1}`,
+          name: `Criterion ${i + 1}`,
+          description: '',
+          weight: 12.5
+        }))
+      )
+    ).toEqual({ valid: true, sum: 100 });
+    expect(
+      validateRubricWeights(
+        Array.from({ length: 9 }, (_, i) => ({
+          id: `c_${i + 1}`,
+          name: `Criterion ${i + 1}`,
+          description: '',
+          weight: i === 0 ? 12 : 11
+        }))
+      )
+    ).toMatchObject({ valid: false, error: 'Rubric cannot exceed 8 criteria.' });
 
     const total = calculateWeightedTotal([
       { criterionId: '1', criterionName: 'Innovation', weight: 50, score: 80, scoreScale: '0_to_100', comment: '' },

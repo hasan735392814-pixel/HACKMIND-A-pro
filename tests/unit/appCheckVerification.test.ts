@@ -149,27 +149,40 @@ describe('Firebase App Check Token Verification & AppId Diagnostics', () => {
 
   it('surfaces appIdMismatch truthfully when VITE_FIREBASE_APP_ID differs from firebase-applet-config.json and reports match when aligned', async () => {
     vi.resetModules();
+    vi.doMock('../../firebase-applet-config.json', () => ({
+      default: {
+        projectId: 'hackmind-ai-pro',
+        appId: '1:999999999999:web:syntheticapplet0001',
+        authDomain: 'hackmind-ai-pro.firebaseapp.com',
+        firestoreDatabaseId: '(default)',
+        storageBucket: 'hackmind-ai-pro.firebasestorage.app',
+        messagingSenderId: '999999999999',
+        measurementId: '',
+        recaptchaSiteKey: ''
+      }
+    }));
     vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_api_key');
-    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:695233244494:web:mismatch000000000000');
-    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '695233244494');
-    vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '6LfmtSMuAAAAAFICAWBDLoeWRAoZrvkyIc-0OKMz');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:999999999999:web:mismatch000000000000');
+    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '999999999999');
+    vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '6Lc_SYNTHETIC_SITE_KEY_ONLY');
     vi.spyOn(console, 'info').mockImplementation(() => {});
 
     const { getFirebaseConfigStatus } = await import('../../src/services/firebase/config');
     const fbStatus = getFirebaseConfigStatus();
 
-    expect(fbStatus.appId).toBe('1:695233244494:web:mismatch000000000000');
-    expect(fbStatus.appletConfigAppId).toBe('1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    expect(fbStatus.appId).toBe('1:999999999999:web:mismatch000000000000');
+    expect(fbStatus.appletConfigAppId).toBe('1:999999999999:web:syntheticapplet0001');
     expect(fbStatus.appIdMismatch).toBe(true);
 
     vi.resetModules();
-    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:999999999999:web:syntheticapplet0001');
     const { getFirebaseConfigStatus: getAlignedStatus } = await import(
       '../../src/services/firebase/config'
     );
     const alignedStatus = getAlignedStatus();
-    expect(alignedStatus.appId).toBe('1:695233244494:web:54c11e3a797bdc6c7fc21f');
-    expect(alignedStatus.appletConfigAppId).toBe('1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    expect(alignedStatus.appId).toBe('1:999999999999:web:syntheticapplet0001');
+    expect(alignedStatus.appletConfigAppId).toBe('1:999999999999:web:syntheticapplet0001');
     expect(alignedStatus.appIdMismatch).toBe(false);
+    vi.doUnmock('../../firebase-applet-config.json');
   });
 });

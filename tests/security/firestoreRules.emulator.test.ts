@@ -1035,19 +1035,37 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
 
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const now = Timestamp.now();
         await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_1'), {
           hackathonId: 'hack_1',
           organizerId: 'org1',
           published: true,
           rankings: [],
-          publishedAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
+          topRankings: [{ submissionId: 'sub_1', rank: 1, normalizedScore: 90 }],
+          totalEntries: 1,
+          publishedAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_1', 'entries', 'sub_1'), {
+          id: 'sub_1',
+          hackathonId: 'hack_1',
+          organizerId: 'org1',
+          submissionId: 'sub_1',
+          rank: 1,
+          normalizedScore: 90,
+          updatedAt: now
         });
       });
 
       await assertFails(
         updateDoc(doc(orgDb, 'hackathonResults', 'hack_1'), {
-          rankings: [{ submissionId: 'tampered' }],
+          topRankings: [{ submissionId: 'tampered', rank: 1, normalizedScore: 100 }],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(orgDb, 'hackathonResults', 'hack_1', 'entries', 'sub_1'), {
+          normalizedScore: 100,
           updatedAt: serverTimestamp()
         })
       );
@@ -1135,13 +1153,26 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'auditLogs', 'aud_1'), {
-          id: 'aud_1',
+      await assertFails(
+        setDoc(doc(db, 'auditLogs', 'aud_removed_sponsor_created'), {
+          id: 'aud_removed_sponsor_created',
           actorId: 'u1',
           action: 'sponsor_created',
           targetCollection: 'sponsors',
           targetId: 'sp_1',
+          hackathonId: 'hack_1',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'auditLogs', 'aud_1'), {
+          id: 'aud_1',
+          actorId: 'u1',
+          action: 'registration_withdrawn',
+          targetCollection: 'registrations',
+          targetId: 'hack_1_u1',
+          hackathonId: 'hack_1',
           createdAt: Timestamp.now()
         });
       });
@@ -1585,18 +1616,30 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
     });
 
-    it('Workflow 10: Approved organizer atomically publishes results and completes hackathon', async () => {
+    it('Workflow 10: Approved organizer atomically writes normalized entries, publishes results, and completes hackathon', async () => {
       await seedUser({ uid: 'org1', approvedRole: 'organizer' });
       await seedHackathon({ id: 'hack_w10', organizerId: 'org1', status: 'judging' });
 
       const orgDb = verifiedCtx('org1').firestore();
+      const topEntry = { submissionId: 'sub_1', rank: 1, normalizedScore: 90 };
       const batch = writeBatch(orgDb);
       batch.set(doc(orgDb, 'hackathonResults', 'hack_w10'), {
         hackathonId: 'hack_w10',
         organizerId: 'org1',
         published: true,
-        rankings: [{ submissionId: 'sub_1', rank: 1, normalizedScore: 90 }],
+        rankings: [],
+        topRankings: [topEntry],
+        totalEntries: 1,
         publishedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      batch.set(doc(orgDb, 'hackathonResults', 'hack_w10', 'entries', 'sub_1'), {
+        id: 'sub_1',
+        hackathonId: 'hack_w10',
+        organizerId: 'org1',
+        submissionId: 'sub_1',
+        rank: 1,
+        normalizedScore: 90,
         updatedAt: serverTimestamp()
       });
       batch.update(doc(orgDb, 'hackathons', 'hack_w10'), {
@@ -1608,23 +1651,36 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await assertSucceeds(batch.commit());
     });
 
-    it('Workflow 11: Public/unauthenticated users can read published hackathons and published results', async () => {
+    it('Workflow 11: Public/unauthenticated users can read published hackathons, published results, and normalized /entries', async () => {
       await seedUser({ uid: 'org1', approvedRole: 'organizer' });
       await seedHackathon({ id: 'hack_pub', organizerId: 'org1', status: 'completed' });
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const now = Timestamp.now();
         await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_pub'), {
           hackathonId: 'hack_pub',
           organizerId: 'org1',
           published: true,
           rankings: [],
-          publishedAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
+          topRankings: [{ submissionId: 'sub_1', rank: 1, normalizedScore: 92 }],
+          totalEntries: 1,
+          publishedAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_pub', 'entries', 'sub_1'), {
+          id: 'sub_1',
+          hackathonId: 'hack_pub',
+          organizerId: 'org1',
+          submissionId: 'sub_1',
+          rank: 1,
+          normalizedScore: 92,
+          updatedAt: now
         });
       });
 
       const anonDb = testEnv.unauthenticatedContext().firestore();
       await assertSucceeds(getDocs(query(collection(anonDb, 'hackathons'), where('status', 'in', ['published', 'judging', 'completed']))));
       await assertSucceeds(getDocs(query(collection(anonDb, 'hackathonResults'), where('published', '==', true))));
+      await assertSucceeds(getDocs(collection(anonDb, 'hackathonResults', 'hack_pub', 'entries')));
     });
 
     it('Workflow 12: User creates self-notification with valid /app link, marks read, and deletes it', async () => {
@@ -1679,8 +1735,22 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
     });
 
-    it('Workflow 14: Organizer records valid audit log and verified user records bounded aiUsage telemetry', async () => {
+    it('Workflow 14: Organizer records valid audit log for verified target doc and verified user records bounded aiUsage telemetry', async () => {
       await seedUser({ uid: 'org1', approvedRole: 'organizer' });
+      await seedHackathon({ id: 'hack_1', organizerId: 'org1', status: 'completed' });
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const now = Timestamp.now();
+        await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_1'), {
+          hackathonId: 'hack_1',
+          organizerId: 'org1',
+          published: true,
+          rankings: [],
+          topRankings: [],
+          totalEntries: 0,
+          publishedAt: now,
+          updatedAt: now
+        });
+      });
       const orgDb = verifiedCtx('org1').firestore();
 
       await assertSucceeds(
@@ -2660,30 +2730,47 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       const missingRes = await assertSucceeds(getDoc(doc(org1Db, 'hackathonResults', hackId)));
       expect(missingRes.exists()).toBe(false);
 
-      // Organizer saves unpublished draft results
-      await assertSucceeds(
-        setDoc(doc(org1Db, 'hackathonResults', hackId), {
-          hackathonId: hackId,
-          organizerId: 'org1',
-          published: false,
-          rankings: [{ submissionId: 'sub_1', rank: 1, normalizedScore: 91 }],
-          updatedAt: serverTimestamp()
-        })
-      );
+      // Organizer saves unpublished draft results with normalized /entries doc
+      const draftBatch = writeBatch(org1Db);
+      const topEntry = { submissionId: 'sub_1', rank: 1, normalizedScore: 91 };
+      draftBatch.set(doc(org1Db, 'hackathonResults', hackId), {
+        hackathonId: hackId,
+        organizerId: 'org1',
+        published: false,
+        rankings: [],
+        topRankings: [topEntry],
+        totalEntries: 1,
+        updatedAt: serverTimestamp()
+      });
+      draftBatch.set(doc(org1Db, 'hackathonResults', hackId, 'entries', 'sub_1'), {
+        id: 'sub_1',
+        hackathonId: hackId,
+        organizerId: 'org1',
+        submissionId: 'sub_1',
+        rank: 1,
+        normalizedScore: 91,
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(draftBatch.commit());
 
-      // Unpublished existing results readable by owning organizer, denied to public/participant/judge/org2
+      // Unpublished existing results & /entries readable by owning organizer, denied to public/participant/judge/org2
       const draftOrgSnap = await assertSucceeds(getDoc(doc(org1Db, 'hackathonResults', hackId)));
       expect(draftOrgSnap.exists()).toBe(true);
+      await assertSucceeds(getDoc(doc(org1Db, 'hackathonResults', hackId, 'entries', 'sub_1')));
       await assertFails(getDoc(doc(anonDb, 'hackathonResults', hackId)));
+      await assertFails(getDoc(doc(anonDb, 'hackathonResults', hackId, 'entries', 'sub_1')));
       await assertFails(getDoc(doc(p1Db, 'hackathonResults', hackId)));
       await assertFails(getDoc(doc(j1Db, 'hackathonResults', hackId)));
       await assertFails(getDoc(doc(org2Db, 'hackathonResults', hackId)));
+      await assertFails(getDoc(doc(org2Db, 'hackathonResults', hackId, 'entries', 'sub_1')));
 
       // Organizer atomically publishes results
       const pubBatch = writeBatch(org1Db);
       pubBatch.update(doc(org1Db, 'hackathonResults', hackId), {
         published: true,
-        rankings: [{ submissionId: 'sub_1', rank: 1, normalizedScore: 91 }],
+        rankings: [],
+        topRankings: [topEntry],
+        totalEntries: 1,
         publishedAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -2694,10 +2781,12 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       });
       await assertSucceeds(pubBatch.commit());
 
-      // Published results readable by public, participant, judge, and organizer
+      // Published results & /entries readable by public, participant, judge, and organizer
       const pubAnonSnap = await assertSucceeds(getDoc(doc(anonDb, 'hackathonResults', hackId)));
       expect(pubAnonSnap.data()?.published).toBe(true);
+      await assertSucceeds(getDoc(doc(anonDb, 'hackathonResults', hackId, 'entries', 'sub_1')));
       await assertSucceeds(getDoc(doc(p1Db, 'hackathonResults', hackId)));
+      await assertSucceeds(getDoc(doc(p1Db, 'hackathonResults', hackId, 'entries', 'sub_1')));
       await assertSucceeds(getDoc(doc(org1Db, 'hackathonResults', hackId)));
     });
   });
@@ -3613,7 +3702,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
               ? [20, 20, 20, 20, 20]
               : size === 6
                 ? [15, 20, 15, 20, 15, 15]
-                : Array.from({ length: 10 }, () => 10);
+                : Array.from({ length: 8 }, () => 12.5);
       return weights.map((weight, idx) => ({
         id: `crit_${size}_${idx + 1}`,
         name: `Criterion ${idx + 1}`,
@@ -3628,7 +3717,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       { size: 4, label: '4 criteria [25/30/20/25 default]' },
       { size: 5, label: '5 criteria [20x5]' },
       { size: 6, label: '6 criteria [15/20/15/20/15/15]' },
-      { size: 10, label: '10 criteria [10x10]' }
+      { size: 8, label: '8 criteria [12.5x8]' }
     ])(
       'Attack 22b / Workflow 16 ($label): draft create, partial/complete update, draft recovery, finalizing recovery, final submit, post-submit lock, and tamper rejection',
       async ({ size }) => {
@@ -4548,8 +4637,8 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
 
       // Even if a malicious SDK client spoofs scoredCriterionCount=4 while c2 & c3 are missing,
-      // organizer hydration + computeFairRankings MUST reject & exclude the incomplete evaluation.
-      await assertSucceeds(
+      // Phase 1+3 Firestore Rules MUST reject submission AND organizer computeFairRankings still excludes incomplete evaluations.
+      await assertFails(
         updateDoc(doc(jDb, 'evaluations', evalId), {
           status: 'submitted',
           scoredCriterionCount: 4,
@@ -4738,7 +4827,578 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       expect(repeatRes.recomputedWeightedTotal).toBe(76);
     });
   });
+
+  // =========================================================================
+  // PHASE 3 SECURITY & APPLICATION REMEDIATION (SPARK RULES)
+  // =========================================================================
+  describe('Phase 3 Security & Application Remediation (Spark Rules)', () => {
+    it('Phase 3 Team Sync: leaveTeam / removeTeamMember atomically update projects & submissions, transfer ownerId to leader, and lock out former members/owners', async () => {
+      await seedUser({ uid: 'org1', approvedRole: 'organizer' });
+      await seedUser({ uid: 'leader_1' });
+      await seedUser({ uid: 'member_2' });
+      await seedUser({ uid: 'member_3' });
+      await seedHackathon({ id: 'hack_p3_team', organizerId: 'org1', status: 'published' });
+      await seedTeam({
+        teamId: 'team_p3',
+        hackathonId: 'hack_p3_team',
+        organizerId: 'org1',
+        leaderId: 'leader_1',
+        memberIds: ['leader_1', 'member_2', 'member_3'],
+        status: 'forming'
+      });
+
+      // Member 2 owns proj_p3 and sub_p3 initially
+      await seedProject({
+        projectId: 'proj_p3',
+        hackathonId: 'hack_p3_team',
+        organizerId: 'org1',
+        teamId: 'team_p3',
+        ownerId: 'member_2',
+        memberIds: ['leader_1', 'member_2', 'member_3']
+      });
+      await seedSubmission({
+        submissionId: 'sub_p3',
+        hackathonId: 'hack_p3_team',
+        organizerId: 'org1',
+        teamId: 'team_p3',
+        projectId: 'proj_p3',
+        ownerId: 'member_2',
+        memberIds: ['leader_1', 'member_2', 'member_3'],
+        status: 'under_review'
+      });
+
+      const m2Db = verifiedCtx('member_2').firestore();
+      const l1Db = verifiedCtx('leader_1').firestore();
+
+      // Team leader cannot delete project/submission resource sync by spoofing unauthorized ownerId
+      await assertFails(
+        (() => {
+          const badBatch = writeBatch(l1Db);
+          badBatch.update(doc(l1Db, 'teams', 'team_p3'), {
+            memberIds: ['leader_1', 'member_3'],
+            memberNames: ['User leader_1', 'User member_3'],
+            updatedAt: serverTimestamp()
+          });
+          badBatch.delete(doc(l1Db, 'teams', 'team_p3', 'members', 'member_2'));
+          badBatch.update(doc(l1Db, 'projects', 'proj_p3'), {
+            memberIds: ['leader_1', 'member_3'],
+            memberNames: ['User leader_1', 'User member_3'],
+            ownerId: 'member_3', // MUST be leader_1 when departing owner leaves
+            updatedAt: serverTimestamp()
+          });
+          return badBatch.commit();
+        })()
+      );
+
+      // Member 2 leaves team atomically with project & submission sync + ownerId -> leader_1 transfer
+      const leaveBatch = writeBatch(m2Db);
+      leaveBatch.update(doc(m2Db, 'teams', 'team_p3'), {
+        memberIds: ['leader_1', 'member_3'],
+        memberNames: ['User leader_1', 'User member_3'],
+        updatedAt: serverTimestamp()
+      });
+      leaveBatch.delete(doc(m2Db, 'teams', 'team_p3', 'members', 'member_2'));
+      leaveBatch.update(doc(m2Db, 'projects', 'proj_p3'), {
+        memberIds: ['leader_1', 'member_3'],
+        memberNames: ['User leader_1', 'User member_3'],
+        ownerId: 'leader_1',
+        updatedAt: serverTimestamp()
+      });
+      leaveBatch.update(doc(m2Db, 'submissions', 'sub_p3'), {
+        memberIds: ['leader_1', 'member_3'],
+        memberNames: ['User leader_1', 'User member_3'],
+        ownerId: 'leader_1',
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(leaveBatch.commit());
+
+      // Former member / former owner member_2 is NOW denied get, update, and delete on project, submission, and team
+      await assertFails(getDoc(doc(m2Db, 'projects', 'proj_p3')));
+      await assertFails(getDoc(doc(m2Db, 'submissions', 'sub_p3')));
+      await assertFails(getDocs(collection(m2Db, 'teams', 'team_p3', 'members')));
+      await assertFails(
+        updateDoc(doc(m2Db, 'projects', 'proj_p3'), {
+          notes: 'Former owner tampering',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(m2Db, 'projects', 'proj_p3')));
+
+      // Stale memberIds on a legacy project without live team membership also cannot be deleted by former owner
+      await seedProject({
+        projectId: 'proj_stale_roster',
+        hackathonId: 'hack_p3_team',
+        organizerId: 'org1',
+        teamId: 'team_p3',
+        ownerId: 'member_2',
+        memberIds: ['leader_1', 'member_2', 'member_3']
+      });
+      await assertFails(getDoc(doc(m2Db, 'projects', 'proj_stale_roster')));
+      await assertFails(deleteDoc(doc(m2Db, 'projects', 'proj_stale_roster')));
+
+      // Leader removes member_3 atomically and remaining leader retains full project access
+      const removeBatch = writeBatch(l1Db);
+      removeBatch.update(doc(l1Db, 'teams', 'team_p3'), {
+        memberIds: ['leader_1'],
+        memberNames: ['User leader_1'],
+        updatedAt: serverTimestamp()
+      });
+      removeBatch.delete(doc(l1Db, 'teams', 'team_p3', 'members', 'member_3'));
+      removeBatch.update(doc(l1Db, 'projects', 'proj_p3'), {
+        memberIds: ['leader_1'],
+        memberNames: ['User leader_1'],
+        ownerId: 'leader_1',
+        updatedAt: serverTimestamp()
+      });
+      removeBatch.update(doc(l1Db, 'submissions', 'sub_p3'), {
+        memberIds: ['leader_1'],
+        memberNames: ['User leader_1'],
+        ownerId: 'leader_1',
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(removeBatch.commit());
+      await assertFails(getDoc(doc(verifiedCtx('member_3').firestore(), 'projects', 'proj_p3')));
+      await assertSucceeds(getDoc(doc(l1Db, 'projects', 'proj_p3')));
+    });
+
+    it('Phase 3 Audit Logs: blocks missing targets, mismatched state, sponsor_created, and unauthorized actors without weakening legitimate logs', async () => {
+      await seedUser({ uid: 'org1', approvedRole: 'organizer' });
+      await seedUser({ uid: 'p1', approvedRole: 'participant' });
+      await seedHackathon({ id: 'hack_aud', organizerId: 'org1', status: 'judging' });
+      await seedRegistration({ hackathonId: 'hack_aud', organizerId: 'org1', userId: 'p1', status: 'pending' });
+
+      const orgDb = verifiedCtx('org1').firestore();
+      const p1Db = verifiedCtx('p1').firestore();
+
+      // Missing hackathonResults target -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_missing_res'), {
+          id: 'aud_missing_res',
+          actorId: 'org1',
+          action: 'results_published',
+          targetCollection: 'hackathonResults',
+          targetId: 'hack_aud',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      // Unpublished hackathonResults -> DENIED for results_published
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'hackathonResults', 'hack_aud'), {
+          hackathonId: 'hack_aud',
+          organizerId: 'org1',
+          published: false,
+          rankings: [],
+          topRankings: [],
+          totalEntries: 0,
+          updatedAt: Timestamp.now()
+        });
+      });
+      await assertFails(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_unpub_res'), {
+          id: 'aud_unpub_res',
+          actorId: 'org1',
+          action: 'results_published',
+          targetCollection: 'hackathonResults',
+          targetId: 'hack_aud',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      // Status mismatch on registration (pending != approved) -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_pending_reg'), {
+          id: 'aud_pending_reg',
+          actorId: 'org1',
+          action: 'registration_approved',
+          targetCollection: 'registrations',
+          targetId: 'hack_aud_p1',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      // Removed sponsor_created & non-existent hackathon update -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_sp_removed'), {
+          id: 'aud_sp_removed',
+          actorId: 'p1',
+          action: 'sponsor_created',
+          targetCollection: 'sponsors',
+          targetId: 'sp_none',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_missing_hack'), {
+          id: 'aud_missing_hack',
+          actorId: 'org1',
+          action: 'hackathon_created_published',
+          targetCollection: 'hackathons',
+          targetId: 'hack_nonexistent',
+          hackathonId: 'hack_nonexistent',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      // Ordinary participant cannot forge organizer action -> DENIED
+      await assertFails(
+        setDoc(doc(p1Db, 'auditLogs', 'aud_forged_role'), {
+          id: 'aud_forged_role',
+          actorId: 'p1',
+          action: 'hackathon_updated_judging',
+          targetCollection: 'hackathons',
+          targetId: 'hack_aud',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+
+      // Valid hackathon status audit log matching live hackathon status -> SUCCEEDS
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'auditLogs', 'aud_valid_hack'), {
+          id: 'aud_valid_hack',
+          actorId: 'org1',
+          action: 'hackathon_updated_judging',
+          targetCollection: 'hackathons',
+          targetId: 'hack_aud',
+          hackathonId: 'hack_aud',
+          createdAt: serverTimestamp()
+        })
+      );
+    });
+
+    it('Phase 3 Rubric Cap (Max 8): rejects >8 criteria on hackathon create/update and enforces all 8 criterion docs + exact weightedTotal', async () => {
+      await seedUser({ uid: 'org_r8', approvedRole: 'organizer' });
+      await seedUser({ uid: 'j_r8', approvedRole: 'judge' });
+      await seedUser({ uid: 'p_r8', approvedRole: 'participant' });
+
+      const orgDb = verifiedCtx('org_r8').firestore();
+      const nineRubric = Array.from({ length: 9 }, (_, i) => ({
+        id: `c9_${i + 1}`,
+        name: `Criterion ${i + 1}`,
+        description: '',
+        weight: i === 0 ? 12 : 11
+      }));
+      const eightRubric = Array.from({ length: 8 }, (_, i) => ({
+        id: `c8_${i + 1}`,
+        name: `Criterion ${i + 1}`,
+        description: '',
+        weight: 12.5
+      }));
+
+      // 9 criteria hackathon create -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathons', 'hack_r9'), {
+          id: 'hack_r9',
+          organizerId: 'org_r8',
+          organizerName: 'Organizer 8',
+          title: 'Too Many Criteria',
+          description: 'Must be blocked because max custom criteria is 8.',
+          mode: 'online',
+          rubric: nineRubric,
+          maxTeamSize: 4,
+          status: 'draft',
+          resultsPublished: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 8 criteria hackathon create -> ACCEPTED
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'hackathons', 'hack_r8'), {
+          id: 'hack_r8',
+          organizerId: 'org_r8',
+          organizerName: 'Organizer 8',
+          title: 'Max 8 Rubric Hackathon',
+          description: 'Uses all 8 custom judging criteria with exact weighted total check.',
+          mode: 'online',
+          rubric: eightRubric,
+          maxTeamSize: 4,
+          status: 'judging',
+          resultsPublished: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Updating an 8-criterion hackathon to 9 criteria -> DENIED
+      await assertFails(
+        updateDoc(doc(orgDb, 'hackathons', 'hack_r8'), {
+          rubric: nineRubric,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      await seedTeam({ teamId: 'team_r8', hackathonId: 'hack_r8', organizerId: 'org_r8', leaderId: 'p_r8' });
+      await seedProject({ projectId: 'proj_r8', hackathonId: 'hack_r8', organizerId: 'org_r8', teamId: 'team_r8', ownerId: 'p_r8', memberIds: ['p_r8'] });
+      await seedSubmission({
+        submissionId: 'sub_r8',
+        hackathonId: 'hack_r8',
+        organizerId: 'org_r8',
+        teamId: 'team_r8',
+        projectId: 'proj_r8',
+        ownerId: 'p_r8',
+        memberIds: ['p_r8'],
+        status: 'under_review'
+      });
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_r8_j_r8'), {
+          id: 'hack_r8_j_r8',
+          hackathonId: 'hack_r8',
+          organizerId: 'org_r8',
+          judgeId: 'j_r8',
+          judgeName: 'Judge 8',
+          assignedSubmissionIds: ['sub_r8'],
+          conflictDeclared: false,
+          status: 'accepted',
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+      });
+
+      const jDb = verifiedCtx('j_r8').firestore();
+      const evalRef = doc(jDb, 'evaluations', 'sub_r8_j_r8');
+      await assertSucceeds(
+        setDoc(evalRef, {
+          id: 'sub_r8_j_r8',
+          hackathonId: 'hack_r8',
+          organizerId: 'org_r8',
+          submissionId: 'sub_r8',
+          judgeId: 'j_r8',
+          judgeName: 'Judge 8',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          conflictReason: '',
+          humanFeedback: '',
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // scoredCriterionCount=9 -> DENIED
+      await assertFails(
+        updateDoc(evalRef, {
+          scoredCriterionCount: 9,
+          weightedTotal: 80,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Write first 7 of 8 criteria (omit #4 c8_4 intentionally -> total 7 docs)
+      for (const c of eightRubric.filter((x) => x.id !== 'c8_4')) {
+        await assertSucceeds(
+          setDoc(doc(jDb, 'evaluations', 'sub_r8_j_r8', 'criteria', c.id), {
+            criterionId: c.id,
+            evaluationId: 'sub_r8_j_r8',
+            hackathonId: 'hack_r8',
+            submissionId: 'sub_r8',
+            judgeId: 'j_r8',
+            criterionName: c.name,
+            weight: c.weight,
+            score: 80,
+            scoreScale: '0_to_100',
+            comment: 'Score 80',
+            updatedAt: serverTimestamp()
+          })
+        );
+      }
+
+      // Finalize while middle criterion c8_4 is missing -> DENIED even if scoredCriterionCount=8
+      await assertFails(
+        updateDoc(evalRef, {
+          status: 'submitted',
+          scoredCriterionCount: 8,
+          weightedTotal: 80,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Add missing criterion c8_4 with score=80 -> weightedTotal must be 80
+      await assertSucceeds(
+        setDoc(doc(jDb, 'evaluations', 'sub_r8_j_r8', 'criteria', 'c8_4'), {
+          criterionId: 'c8_4',
+          evaluationId: 'sub_r8_j_r8',
+          hackathonId: 'hack_r8',
+          submissionId: 'sub_r8',
+          judgeId: 'j_r8',
+          criterionName: 'Criterion 4',
+          weight: 12.5,
+          score: 80,
+          scoreScale: '0_to_100',
+          comment: 'Score 80',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Tampered weightedTotal on 8-criterion evaluation (95 != 80) -> DENIED
+      await assertFails(
+        updateDoc(evalRef, {
+          status: 'submitted',
+          scoredCriterionCount: 8,
+          weightedTotal: 95,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Exact weightedTotal (80) with all 8 criterion docs present -> SUCCEEDS
+      await assertSucceeds(
+        updateDoc(evalRef, {
+          status: 'submitted',
+          scoredCriterionCount: 8,
+          weightedTotal: 80,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+    });
+
+    it('Phase 3 Normalized Rankings: enforces empty parent rankings, <=10 validated topRankings, validates /entries/{subId} #12/#30, and locks after publish', async () => {
+      await seedUser({ uid: 'org_rank', approvedRole: 'organizer' });
+      await seedUser({ uid: 'p_rank', approvedRole: 'participant' });
+      await seedHackathon({ id: 'hack_norm', organizerId: 'org_rank', status: 'judging' });
+
+      const orgDb = verifiedCtx('org_rank').firestore();
+      const anonDb = testEnv.unauthenticatedContext().firestore();
+      const pDb = verifiedCtx('p_rank').firestore();
+
+      const makeTop = (rank: number) => ({
+        submissionId: `sub_${rank}`,
+        teamId: `team_${rank}`,
+        teamName: `Team ${rank}`,
+        projectTitle: `Project ${rank}`,
+        track: 'AI',
+        averageScore: 95 - rank,
+        normalizedScore: 95 - rank,
+        judgeCount: 2,
+        disagreementSpread: 2,
+        anomalyFlag: false,
+        rank,
+        explanation: 'Valid'
+      });
+
+      // Legacy non-empty parent rankings array -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathonResults', 'hack_norm'), {
+          hackathonId: 'hack_norm',
+          organizerId: 'org_rank',
+          published: false,
+          rankings: [makeTop(1)],
+          topRankings: [makeTop(1)],
+          totalEntries: 1,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // topRankings with 11 items (>10 limit) -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathonResults', 'hack_norm'), {
+          hackathonId: 'hack_norm',
+          organizerId: 'org_rank',
+          published: false,
+          rankings: [],
+          topRankings: Array.from({ length: 11 }, (_, i) => makeTop(i + 1)),
+          totalEntries: 11,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Valid draft batch with topRankings(10) + normalized entry #12 + #30
+      const draftBatch = writeBatch(orgDb);
+      draftBatch.set(doc(orgDb, 'hackathonResults', 'hack_norm'), {
+        hackathonId: 'hack_norm',
+        organizerId: 'org_rank',
+        published: false,
+        rankings: [],
+        topRankings: Array.from({ length: 10 }, (_, i) => makeTop(i + 1)),
+        totalEntries: 12,
+        updatedAt: serverTimestamp()
+      });
+      draftBatch.set(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_12'), {
+        id: 'sub_12',
+        hackathonId: 'hack_norm',
+        organizerId: 'org_rank',
+        submissionId: 'sub_12',
+        teamId: 'team_12',
+        rank: 12,
+        normalizedScore: 81,
+        updatedAt: serverTimestamp()
+      });
+      draftBatch.set(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30'), {
+        id: 'sub_30',
+        hackathonId: 'hack_norm',
+        organizerId: 'org_rank',
+        submissionId: 'sub_30',
+        teamId: 'team_30',
+        rank: 30,
+        normalizedScore: 72,
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(draftBatch.commit());
+
+      // Invalid normalized score (>100 or negative) on entry #31 -> DENIED
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_31'), {
+          id: 'sub_31',
+          hackathonId: 'hack_norm',
+          organizerId: 'org_rank',
+          submissionId: 'sub_31',
+          rank: 31,
+          normalizedScore: 150,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Draft entries hidden from outsiders / public
+      await assertFails(getDoc(doc(anonDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
+      await assertFails(getDoc(doc(pDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
+
+      // Atomic publish locks parent + all /entries/*
+      const pubBatch = writeBatch(orgDb);
+      pubBatch.update(doc(orgDb, 'hackathonResults', 'hack_norm'), {
+        published: true,
+        rankings: [],
+        topRankings: Array.from({ length: 10 }, (_, i) => makeTop(i + 1)),
+        totalEntries: 12,
+        publishedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      pubBatch.update(doc(orgDb, 'hackathons', 'hack_norm'), {
+        resultsPublished: true,
+        status: 'completed',
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(pubBatch.commit());
+
+      // Published parent & entries readable by public and participants; locked against organizer tampering
+      await assertSucceeds(getDoc(doc(anonDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
+      await assertSucceeds(getDocs(collection(pDb, 'hackathonResults', 'hack_norm', 'entries')));
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_99'), {
+          id: 'sub_99',
+          hackathonId: 'hack_norm',
+          organizerId: 'org_rank',
+          submissionId: 'sub_99',
+          rank: 99,
+          normalizedScore: 10,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
+    });
+  });
 });
+
 
 
 

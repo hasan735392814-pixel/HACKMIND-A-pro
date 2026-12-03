@@ -383,6 +383,22 @@ describe('Unified Judging System Remediation — End-to-End Integration Suite', 
         { id: 'c2', name: 'B', description: '', weight: 100 }
       ]).valid
     ).toBe(false);
+    const nineCriteria: RubricCriterion[] = Array.from({ length: 9 }, (_, i) => ({
+      id: `c_${i + 1}`,
+      name: `Criterion ${i + 1}`,
+      description: '',
+      weight: i === 0 ? 12 : 11
+    }));
+    expect(validateRubricWeights(nineCriteria).valid).toBe(false);
+    expect(validateRubricWeights(nineCriteria).error).toContain('8');
+
+    const eightCriteria: RubricCriterion[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `c8_${i + 1}`,
+      name: `Criterion ${i + 1}`,
+      description: '',
+      weight: 12.5
+    }));
+    expect(validateRubricWeights(eightCriteria)).toEqual({ valid: true, sum: 100 });
 
     // 11. Exact 0-100 calculation correctness: 80*0.25 + 90*0.30 + 60*0.25 + 70*0.20 = 76
     const resolvedDefault = resolveActiveRubricCriteria(canonicalHackathon.rubric);
@@ -413,6 +429,7 @@ describe('Unified Judging System Remediation — End-to-End Integration Suite', 
     ];
     expect(resolveActiveRubricCriteria(custom3).criteria).toHaveLength(3);
     expect(resolveActiveRubricCriteria(custom5).criteria).toHaveLength(5);
+    expect(resolveActiveRubricCriteria(eightCriteria).criteria).toHaveLength(8);
 
     const v2EvalForSub1: Evaluation = {
       id: 'sub_1_judge_1',

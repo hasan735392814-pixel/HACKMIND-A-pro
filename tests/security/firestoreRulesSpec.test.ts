@@ -113,7 +113,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     );
   });
 
-  it('pins Firebase CLI deployment config to project hackmind-ai and (default) database while forbidding self-approval of rejected registrations', () => {
+  it('pins Firebase CLI deployment config to project hackmind-ai-pro and (default) database while forbidding self-approval of rejected registrations', () => {
     const firebaseJson = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8')
     ) as { firestore?: { database?: string; rules?: string } };
@@ -123,7 +123,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
 
     expect(firebaseJson.firestore?.database).toBe('(default)');
     expect(firebaseJson.firestore?.rules).toBe('firestore.rules');
-    expect(firebaseRc.projects?.default).toBe('hackmind-ai');
+    expect(firebaseRc.projects?.default).toBe('hackmind-ai-pro');
 
     // Rejected status cannot be transitioned by participant self-update or deleted by participant
     expect(rulesText).toMatch(
@@ -162,6 +162,50 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/evaluations\/\{evaluationId\}[\s\S]*existing\(\)\.status in \['draft', 'finalizing'\][\s\S]*canFinalizeNonCoiEvaluation\(evaluationId,[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*canMutateCriterionWithParent\(/
     );
   });
+
+  it('whitelists registration_withdrawn in isValidAuditLog while keeping auditLogs append-only and admin/role elevation locked', () => {
+    expect(rulesText).toMatch(
+      /function isValidAuditLog\(data\)[\s\S]*'registration_approved',\s*'registration_rejected',\s*'registration_withdrawn'/
+    );
+    expect(rulesText).toMatch(
+      /match \/auditLogs\/\{logId\}[\s\S]*allow create:[\s\S]*isVerifiedUser\(\)[\s\S]*incoming\(\)\.actorId == request\.auth\.uid[\s\S]*allow update, delete: if false;/
+    );
+    expect(rulesText).toMatch(
+      /match \/users\/\{userId\}[\s\S]*incoming\(\)\.approvedRole == 'participant'[\s\S]*incoming\(\)\.approvedRole == existing\(\)\.approvedRole/
+    );
+  });
+
+  it('caps rubrics at 8 criteria with full 1-8 weighted verification, normalizes rankings with <=10 topRankings, hardens auditLogs without !exists fallbacks, and enforces live team membership on projects and submissions', () => {
+    // 1. Strict 8-criterion cap across rubric list, item matching, evaluation count, and finalization
+    expect(rulesText).toContain('rubric.size() <= 8');
+    expect(rulesText).toMatch(/function matchesAnyRubricListItem\(rubric, criterionId, weight\)[\s\S]*n <= 8/);
+    expect(rulesText).toMatch(/function canFinalizeWithCustomRubric\(evalId, rubric, data\)[\s\S]*n <= 8[\s\S]*matchesRubricWeightedTotal8/);
+    expect(rulesText).not.toContain('n >= 9');
+    expect(rulesText).toContain('data.scoredCriterionCount <= 8');
+
+    // 2. Normalized hackathonResults/{hackathonId}/entries/{submissionId} + bounded topRankings (<=10)
+    expect(rulesText).toContain('isValidTopRankingList(data.topRankings)');
+    expect(rulesText).toContain('topRankings.size() <= 10');
+    expect(rulesText).toContain('data.rankings.size() == 0');
+    expect(rulesText).not.toContain('isValidRankingList');
+    expect(rulesText).toMatch(/match \/hackathonResults\/\{hackathonId\}[\s\S]*match \/entries\/\{submissionId\}[\s\S]*isValidNormalizedResultEntry/);
+
+    // 3. Hardened auditLogs without any !exists(...) fallbacks or sponsor_created
+    const auditFnMatch = rulesText.match(/function canCreateAuthorizedAuditLog\(data\) \{[\s\S]*?\n {4}\}/);
+    expect(auditFnMatch).not.toBeNull();
+    expect(auditFnMatch![0]).not.toContain('!exists(');
+    expect(rulesText).not.toContain('sponsor_created');
+
+    // 4. Live team membership enforcement on projects/submissions + resourceRefs subcollection
+    expect(rulesText).toMatch(/match \/teams\/\{teamId\}[\s\S]*match \/resourceRefs\/\{refId\}/);
+    expect(rulesText).toContain('function canSyncProjectTeamMembership(oldData, newData)');
+    expect(rulesText).toContain('function canSyncSubmissionTeamMembership(oldData, newData)');
+    expect(rulesText).toMatch(
+      /match \/projects\/\{projectId\}[\s\S]*allow delete:[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/teams\/\$\(existing\(\)\.teamId\)\)[\s\S]*request\.auth\.uid in get\(\/databases\/\$\(database\)\/documents\/teams\/\$\(existing\(\)\.teamId\)\)\.data\.memberIds/
+    );
+  });
 });
+
+
 
 

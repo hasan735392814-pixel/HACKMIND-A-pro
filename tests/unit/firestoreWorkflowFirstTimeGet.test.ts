@@ -7,6 +7,7 @@ const mockUpdateDoc = vi.fn();
 const mockDeleteDoc = vi.fn();
 const mockBatchSet = vi.fn();
 const mockBatchUpdate = vi.fn();
+const mockBatchDelete = vi.fn();
 const mockBatchCommit = vi.fn();
 
 vi.mock('firebase/firestore', () => ({
@@ -27,6 +28,7 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: vi.fn(() => ({
     set: mockBatchSet,
     update: mockBatchUpdate,
+    delete: mockBatchDelete,
     commit: mockBatchCommit
   })),
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP')
@@ -221,41 +223,148 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     );
   });
 
-  it('saveHackathonResults and getHackathonResults handle missing and existing hackathonResults/{hid} cleanly', async () => {
+  it('saveHackathonResults and getHackathonResults normalize entries into /entries/{submissionId}, cap topRankings at 10, delete stale entries, and handle missing/existing parent docs', async () => {
     mockGetDoc.mockResolvedValueOnce({ exists: () => false });
     const missing = await getHackathonResults('hack_m3abc_9f8e7d');
     expect(missing).toBeNull();
 
-    // First-time draft save (missing -> batch.set without completing hackathon)
+    const makeRank = (idx: number) => ({
+      submissionId: `sub_${idx}`,
+      teamId: `team_${idx}`,
+      teamName: `Team ${idx}`,
+      projectTitle: `Project ${idx}`,
+      track: 'AI',
+      averageScore: 95 - idx,
+      normalizedScore: 95 - idx,
+      judgeCount: 2,
+      disagreementSpread: 4,
+      anomalyFlag: false,
+      rank: idx,
+      explanation: `Explanation ${idx}`
+    });
+
+    // First-time draft save with 12 entries -> parent stores rankings: [], topRankings (len=10), totalEntries=12; subcollection writes all 12
+    const twelveEntries = Array.from({ length: 12 }, (_, i) => makeRank(i + 1));
     mockGetDoc.mockResolvedValueOnce({ exists: () => false });
+    mockGetDocs.mockResolvedValueOnce({ docs: [] });
     await saveHackathonResults({
       hackathonId: 'hack_m3abc_9f8e7d',
       organizerId: 'org_1',
       published: false,
-      rankings: []
+      rankings: twelveEntries
     });
     expect(mockBatchSet).toHaveBeenCalledWith(
       expect.objectContaining({ col: 'hackathonResults', id: 'hack_m3abc_9f8e7d' }),
-      expect.objectContaining({ hackathonId: 'hack_m3abc_9f8e7d', published: false })
+      expect.objectContaining({
+        hackathonId: 'hack_m3abc_9f8e7d',
+        published: false,
+        rankings: [],
+        totalEntries: 12
+      })
+    );
+    const parentCall = mockBatchSet.mock.calls.find(
+      ([ref]) => (ref as { path?: string }).path === 'hackathonResults/hack_m3abc_9f8e7d'
+    );
+    expect((parentCall?.[1] as { topRankings: unknown[] }).topRankings).toHaveLength(10);
+    expect(mockBatchSet).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathonResults/hack_m3abc_9f8e7d/entries/sub_12' }),
+      expect.objectContaining({
+        id: 'sub_12',
+        hackathonId: 'hack_m3abc_9f8e7d',
+        organizerId: 'org_1',
+        submissionId: 'sub_12',
+        rank: 12
+      })
     );
     expect(mockBatchUpdate).not.toHaveBeenCalled();
 
-    // Publish existing draft -> batch.update on hackathonResults + hackathons atomic completion
+    // Publish existing draft -> removes stale sub_stale entry, updates parent + completes hackathon atomically
     vi.clearAllMocks();
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValueOnce({ exists: () => true });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ id: 'sub_1' }, { id: 'sub_stale' }]
+    });
     await saveHackathonResults({
       hackathonId: 'hack_m3abc_9f8e7d',
       organizerId: 'org_1',
       published: true,
-      rankings: []
+      rankings: [makeRank(1)]
     });
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathonResults/hack_m3abc_9f8e7d/entries/sub_stale' })
+    );
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ col: 'hackathonResults', id: 'hack_m3abc_9f8e7d' }),
-      expect.objectContaining({ published: true })
+      expect.objectContaining({ published: true, rankings: [], totalEntries: 1 })
     );
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ col: 'hackathons', id: 'hack_m3abc_9f8e7d' }),
+      expect.objectContaining({ resultsPublished: true, status: 'completed' })
+    );
+
+    // Hydrate getHackathonResults from normalized /entries subcollection sorted by rank
+    vi.clearAllMocks();
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        hackathonId: 'hack_m3abc_9f8e7d',
+        organizerId: 'org_1',
+        published: true,
+        rankings: [],
+        topRankings: [makeRank(1)],
+        totalEntries: 2
+      })
+    });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        { id: 'sub_2', data: () => makeRank(2) },
+        { id: 'sub_1', data: () => makeRank(1) }
+      ]
+    });
+    const hydrated = await getHackathonResults('hack_m3abc_9f8e7d');
+    expect(hydrated?.rankings.map((r) => r.rank)).toEqual([1, 2]);
+    expect(hydrated?.totalEntries).toBe(2);
+  });
+
+  it('saveHackathonResults stages large (>450) result batches while keeping published=false before final atomic publish', async () => {
+    const bigEntries = Array.from({ length: 455 }, (_, i) => ({
+      submissionId: `sub_big_${i + 1}`,
+      teamId: `team_${i + 1}`,
+      teamName: `Team ${i + 1}`,
+      projectTitle: `Project ${i + 1}`,
+      track: 'AI',
+      averageScore: 80,
+      normalizedScore: 80,
+      judgeCount: 2,
+      disagreementSpread: 2,
+      anomalyFlag: false,
+      rank: i + 1,
+      explanation: 'Valid'
+    }));
+
+    mockGetDoc.mockResolvedValueOnce({ exists: () => false });
+    mockGetDocs.mockResolvedValueOnce({ docs: [] });
+
+    await saveHackathonResults({
+      hackathonId: 'hack_big_1',
+      organizerId: 'org_1',
+      published: true,
+      rankings: bigEntries
+    });
+
+    // Prep commit (1) + 2 chunk commits (400 + 55) + final publish commit (1) = 4 commits
+    expect(mockBatchCommit).toHaveBeenCalledTimes(4);
+    expect(mockBatchSet).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathonResults/hack_big_1' }),
+      expect.objectContaining({ published: false, totalEntries: 0 })
+    );
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathonResults/hack_big_1' }),
+      expect.objectContaining({ published: true, totalEntries: 455 })
+    );
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathons/hack_big_1' }),
       expect.objectContaining({ resultsPublished: true, status: 'completed' })
     );
   });

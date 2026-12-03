@@ -26,17 +26,20 @@ vi.mock('firebase/ai', () =>
 describe('Unmocked @firebase/ai ChromeAdapterImpl Compatibility (Synthetic LanguageModel Test Double)', () => {
   beforeEach(async () => {
     vi.resetModules();
-    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'hackmind-ai');
-    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for('hackmind.firebase.appCheckState')];
+    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'hackmind-ai-pro');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:999999999999:web:synthetic000000000001');
     vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_only_synthetic_key');
-    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '695233244494');
+    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '999999999999');
     vi.stubEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID', '(default)');
+    vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '6Lc_SYNTHETIC_APPCHECK_TEST_KEY');
   });
 
   afterEach(async () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for('hackmind.firebase.appCheckState')];
     delete (globalThis as Record<string, unknown>).LanguageModel;
     if (typeof window !== 'undefined') {
       delete (window as unknown as Record<string, unknown>).LanguageModel;

@@ -151,13 +151,36 @@ describe('Firebase App Check Client Integration', () => {
     vi.doUnmock('../../firebase-applet-config.json');
   });
 
-  it('falls back to the verified recaptchaSiteKey in firebase-applet-config.json when env key is unset', async () => {
+  it('keeps App Check inactive by default when neither env nor firebase-applet-config.json defines recaptchaSiteKey, and supports explicit config fallback when provided', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '');
-    vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const { getAppCheckStatus } = await import('../../src/services/firebase/config');
-    const status = getAppCheckStatus();
+    const defaultStatus = getAppCheckStatus();
+    expect(defaultStatus.initialized).toBe(false);
+    expect(defaultStatus.provider).toBe('unconfigured');
+    expect(defaultStatus.siteKeyConfigured).toBe(false);
+    expect(mockInitializeAppCheck).not.toHaveBeenCalled();
+
+    vi.resetModules();
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for('hackmind.firebase.appCheckState')];
+    vi.doMock('../../firebase-applet-config.json', () => ({
+      default: {
+        projectId: 'hackmind-ai-pro',
+        appId: '1:999999999999:web:synthetic000000000001',
+        authDomain: 'hackmind-ai-pro.firebaseapp.com',
+        firestoreDatabaseId: '(default)',
+        storageBucket: 'hackmind-ai-pro.firebasestorage.app',
+        messagingSenderId: '999999999999',
+        measurementId: '',
+        recaptchaSiteKey: '6Lc_SYNTHETIC_CONFIG_SITE_KEY'
+      }
+    }));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    const { getAppCheckStatus: getFallbackStatus } = await import('../../src/services/firebase/config');
+    const status = getFallbackStatus();
 
     expect(status.initialized).toBe(true);
     expect(status.provider).toBe('recaptcha_enterprise');
@@ -165,6 +188,7 @@ describe('Firebase App Check Client Integration', () => {
     expect(status.siteKeySource).toBe('config');
     expect(status.autoRefreshEnabled).toBe(true);
     expect(mockInitializeAppCheck).toHaveBeenCalledTimes(1);
+    vi.doUnmock('../../firebase-applet-config.json');
   });
 
   it('prevents duplicate App Check initialization across repeated calls / hot reload', async () => {

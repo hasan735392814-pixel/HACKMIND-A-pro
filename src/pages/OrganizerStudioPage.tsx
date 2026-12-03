@@ -34,6 +34,7 @@ import type { HybridExecutionResult } from '../services/hybridAI/types';
 import {
   cloneCanonicalDefaultRubric,
   computeFairRankings,
+  MAX_RUBRIC_CRITERIA,
   validateRubricWeights
 } from '../services/judging/fairJudgingEngine';
 import type {
@@ -468,7 +469,7 @@ export function OrganizerStudioPage() {
     }
     if (Array.isArray(pendingAIDraft.rubric) && pendingAIDraft.rubric.length) {
       setRubric(
-        pendingAIDraft.rubric.map((r, idx) => ({
+        pendingAIDraft.rubric.slice(0, MAX_RUBRIC_CRITERIA).map((r, idx) => ({
           id: `crit_${idx + 1}`,
           name: r.name,
           description: r.description,
@@ -509,9 +510,10 @@ export function OrganizerStudioPage() {
     const weightCheck = validateRubricWeights(rubric);
     if (!weightCheck.valid) {
       setErrorMsg(
-        locale === 'ar'
-          ? `يجب أن يساوي مجموع أوزان معايير التحكيم 100% (الحالي: ${weightCheck.sum}%).`
-          : `Rubric weights must sum to 100% (currently ${weightCheck.sum}%).`
+        weightCheck.error ||
+          (locale === 'ar'
+            ? `يجب أن يساوي مجموع أوزان معايير التحكيم 100% (الحالي: ${weightCheck.sum}%).`
+            : `Rubric weights must sum to 100% (currently ${weightCheck.sum}%).`)
       );
       return;
     }
@@ -1386,8 +1388,8 @@ export function OrganizerStudioPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   <span>
                     {locale === 'ar'
-                      ? 'معايير التحكيم (مقياس 0–100 · يجب أن يساوي المجموع 100%)'
-                      : 'Judging Rubric (0–100 Scale · Weights must sum to 100%)'}
+                      ? `معايير التحكيم (${rubric.length}/${MAX_RUBRIC_CRITERIA} · مقياس 0–100 · المجموع 100%)`
+                      : `Judging Rubric (${rubric.length}/${MAX_RUBRIC_CRITERIA} max · 0–100 Scale · Weights sum to 100%)`}
                   </span>
                   <div className="flex items-center gap-3">
                     <span
@@ -1408,19 +1410,23 @@ export function OrganizerStudioPage() {
                         >
                           {locale === 'ar' ? 'استعادة الافتراضي (25/30/25/20)' : 'Reset Default (25/30/25/20)'}
                         </button>
-                        {rubric.length < 10 && (
+                        {rubric.length < MAX_RUBRIC_CRITERIA && (
                           <button
                             type="button"
                             onClick={() =>
-                              setRubric((prev) => [
-                                ...prev,
-                                {
-                                  id: `crit_${Date.now()}`,
-                                  name: `Criterion ${prev.length + 1}`,
-                                  description: '',
-                                  weight: 0
-                                }
-                              ])
+                              setRubric((prev) =>
+                                prev.length >= MAX_RUBRIC_CRITERIA
+                                  ? prev
+                                  : [
+                                      ...prev,
+                                      {
+                                        id: `crit_${Date.now()}`,
+                                        name: `Criterion ${prev.length + 1}`,
+                                        description: '',
+                                        weight: 0
+                                      }
+                                    ]
+                              )
                             }
                             className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                           >

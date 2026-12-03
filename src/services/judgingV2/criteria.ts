@@ -1,5 +1,5 @@
 import type { RubricCriterion } from '../../types/domain';
-import { validateRubricWeights } from '../judging/fairJudgingEngine';
+import { MAX_RUBRIC_CRITERIA, validateRubricWeights } from '../judging/fairJudgingEngine';
 import type {
   ActiveCriterionDefinition,
   AIJudgingRecommendation,
@@ -227,6 +227,12 @@ export function validateCriteriaScoresForRubric(
 ): FourCriteriaValidationResult {
   if (!Array.isArray(activeCriteria) || activeCriteria.length === 0) {
     return { valid: false, error: 'Rubric must contain at least one criterion.' };
+  }
+  if (activeCriteria.length > MAX_RUBRIC_CRITERIA) {
+    return {
+      valid: false,
+      error: `Rubric cannot exceed ${MAX_RUBRIC_CRITERIA} criteria.`
+    };
   }
   const totalWeight = activeCriteria.reduce((acc, c) => acc + Number(c.weightPercent || 0), 0);
   if (totalWeight <= 0 || Math.abs(totalWeight - 100) >= 0.01) {

@@ -154,6 +154,7 @@ export interface Project {
   teamId: string;
   ownerId: string;
   memberIds: string[];
+  memberNames?: string[];
   title: string;
   problemStatement: string;
   proposedSolution: string;
@@ -293,11 +294,20 @@ export interface RankedSubmissionResult {
   explanation: string;
 }
 
+export interface NormalizedHackathonResultEntry extends RankedSubmissionResult {
+  id: string;
+  hackathonId: string;
+  organizerId: string;
+  updatedAt?: unknown;
+}
+
 export interface HackathonResults {
   hackathonId: string;
   organizerId: string;
   published: boolean;
   rankings: RankedSubmissionResult[];
+  topRankings?: RankedSubmissionResult[];
+  totalEntries?: number;
   publishedAt?: unknown;
   updatedAt?: unknown;
 }

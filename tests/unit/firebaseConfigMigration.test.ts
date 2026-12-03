@@ -55,26 +55,30 @@ describe('Firebase Migration Config & Error Formatting', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to project hackmind-ai and (default) database without hardcoding secrets', async () => {
+  it('defaults to project hackmind-ai-pro and (default) database without hardcoding secrets or legacy hackmind-ai keys', async () => {
     vi.resetModules();
     const appletCfg = (await import('../../firebase-applet-config.json')).default;
     const {
       TARGET_FIREBASE_APP_ID,
       TARGET_FIREBASE_PROJECT_ID,
       TARGET_FIRESTORE_DATABASE_ID,
+      getAppCheckStatus,
       resolveFirebaseClientConfig
     } = await import('../../src/services/firebase/config');
 
     const resolved = resolveFirebaseClientConfig({});
-    expect(TARGET_FIREBASE_PROJECT_ID).toBe('hackmind-ai');
-    expect(TARGET_FIREBASE_APP_ID).toBe('1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    expect(TARGET_FIREBASE_PROJECT_ID).toBe('hackmind-ai-pro');
+    expect(TARGET_FIREBASE_APP_ID).toBe('');
     expect(TARGET_FIRESTORE_DATABASE_ID).toBe('(default)');
-    expect(appletCfg.projectId).toBe('hackmind-ai');
-    expect(appletCfg.appId).toBe('1:695233244494:web:54c11e3a797bdc6c7fc21f');
+    expect(appletCfg.projectId).toBe('hackmind-ai-pro');
+    expect(appletCfg.appId).toBe('');
+    expect(appletCfg.apiKey).toBe('');
+    expect(appletCfg.recaptchaSiteKey).toBe('');
+    expect(appletCfg.oAuthClientId).toBe('');
     expect(appletCfg.firestoreDatabaseId).toBe('(default)');
-    expect(resolved.projectId).toBe('hackmind-ai');
-    expect(resolved.authDomain).toBe('hackmind-ai.firebaseapp.com');
-    expect(resolved.storageBucket).toBe('hackmind-ai.firebasestorage.app');
+    expect(resolved.projectId).toBe('hackmind-ai-pro');
+    expect(resolved.authDomain).toBe('hackmind-ai-pro.firebaseapp.com');
+    expect(resolved.storageBucket).toBe('hackmind-ai-pro.firebasestorage.app');
     expect(resolved.firestoreDatabaseId).toBe('(default)');
     expect(resolved.configured).toBe(false);
     expect(resolved.missingKeys).toEqual([
@@ -82,6 +86,8 @@ describe('Firebase Migration Config & Error Formatting', () => {
       'VITE_FIREBASE_APP_ID',
       'VITE_FIREBASE_MESSAGING_SENDER_ID'
     ]);
+    expect(getAppCheckStatus().initialized).toBe(false);
+    expect(getAppCheckStatus().provider).toBe('unconfigured');
   });
 
   it('calls getFirestore with single app argument when database is (default)', async () => {
@@ -95,7 +101,7 @@ describe('Firebase Migration Config & Error Formatting', () => {
     const status = getFirebaseConfigStatus();
 
     expect(status.configured).toBe(true);
-    expect(status.projectId).toBe('hackmind-ai');
+    expect(status.projectId).toBe('hackmind-ai-pro');
     expect(status.firestoreDatabaseId).toBe('(default)');
     expect(mockInitializeFirestore).toHaveBeenCalledTimes(1);
     expect(mockInitializeFirestore).toHaveBeenCalledWith(

@@ -46,8 +46,10 @@ import type {
   HackathonResults,
   JudgeAssignment,
   NormalizedEvaluationCriterionDoc,
+  NormalizedHackathonResultEntry,
   Project,
   ProjectSubmission,
+  RankedSubmissionResult,
   RegistrationStatus,
   RubricCriterion,
   SponsorRecord,
@@ -62,6 +64,7 @@ import {
   calculateWeightedTotal,
   calculateWeightedTotalStrict,
   hydrateEvaluationScoresAndTotal,
+  MAX_RUBRIC_CRITERIA,
   validateRubricWeights
 } from '../judging/fairJudgingEngine';
 
@@ -435,7 +438,14 @@ export async function saveHackathon(
   const regAt = parseOptionalDeadlineTimestamp(hackathon.registrationDeadline || '');
   const subAt = parseOptionalDeadlineTimestamp(hackathon.submissionDeadline || '');
 
-  const sanitizedRubric = (hackathon.rubric || []).slice(0, 10).map((item) => ({
+  const rawRubric = Array.isArray(hackathon.rubric) ? hackathon.rubric : [];
+  if (rawRubric.length > MAX_RUBRIC_CRITERIA) {
+    throw new Error(
+      `Maximum ${MAX_RUBRIC_CRITERIA} judging rubric criteria allowed (received ${rawRubric.length}).`
+    );
+  }
+
+  const sanitizedRubric = rawRubric.map((item) => ({
     id: sanitizeString(item.id || '', 80),
     name: sanitizeString(item.name || '', 120),
     description: sanitizeString(item.description || '', 500),
@@ -1560,7 +1570,10 @@ export async function joinTeamByCode(
     await deleteDoc(doc(db, 'teams', teamId, 'joinClaims', userId)).catch(() => {});
 
     const finalTeamSnap = await getDoc(doc(db, 'teams', teamId));
-    return finalTeamSnap.exists() ? (finalTeamSnap.data() as Team) : null;
+    if (!finalTeamSnap.exists()) return null;
+    const finalTeam = finalTeamSnap.data() as Team;
+    await syncTeamMembersAcrossResources(teamId, finalTeam);
+    return finalTeam;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1613,13 +1626,136 @@ export async function updateTeamDetails(
   }
 }
 
+interface TeamResourceRefRecord {
+  id: string;
+  teamId: string;
+  resourceType: 'project' | 'submission';
+  resourceId: string;
+}
+
+function sameStringArray(a?: string[], b?: string[]): boolean {
+  const listA = Array.isArray(a) ? a : [];
+  const listB = Array.isArray(b) ? b : [];
+  if (listA.length !== listB.length) return false;
+  return listA.every((val, idx) => val === listB[idx]);
+}
+
+async function syncTeamMembersAcrossResources(teamId: string, team: Team): Promise<void> {
+  const refsSnap = await Promise.resolve(
+    getDocs(collection(db, 'teams', teamId, 'resourceRefs'))
+  ).catch(() => null);
+  if (!refsSnap || !Array.isArray(refsSnap.docs) || refsSnap.docs.length === 0) return;
+
+  const refs = refsSnap.docs
+    .map((d) => d.data() as Partial<TeamResourceRefRecord>)
+    .filter(
+      (r): r is TeamResourceRefRecord =>
+        Boolean(r.resourceId && (r.resourceType === 'project' || r.resourceType === 'submission'))
+    );
+  if (refs.length === 0) return;
+
+  const nextMemberIds = Array.isArray(team.memberIds) ? team.memberIds : [];
+  const nextMemberNames = Array.isArray(team.memberNames) ? team.memberNames : [];
+  const updates: Array<{ col: 'projects' | 'submissions'; id: string }> = [];
+
+  await runBoundedTasks(refs, 5, async (ref) => {
+    const col = ref.resourceType === 'project' ? 'projects' : 'submissions';
+    const snap = await Promise.resolve(getDoc(doc(db, col, ref.resourceId))).catch(() => null);
+    if (!snap?.exists()) return;
+    const data = snap.data() as Partial<Project & ProjectSubmission>;
+    if (data.teamId !== teamId) return;
+    if (
+      !sameStringArray(data.memberIds, nextMemberIds) ||
+      !sameStringArray(data.memberNames, nextMemberNames)
+    ) {
+      updates.push({ col, id: ref.resourceId });
+    }
+  });
+
+  for (let i = 0; i < updates.length; i += 400) {
+    const chunk = updates.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const item of chunk) {
+      batch.update(doc(db, item.col, item.id), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+  }
+}
+
+async function discoverTeamProjectsAndSubmissions(
+  teamId: string,
+  memberQueryUid: string
+): Promise<{ projects: Project[]; submissions: ProjectSubmission[] }> {
+  const [refsSnap, projSnap, subSnap] = await Promise.all([
+    Promise.resolve(getDocs(collection(db, 'teams', teamId, 'resourceRefs'))).catch(() => null),
+    Promise.resolve(
+      getDocs(query(collection(db, 'projects'), where('memberIds', 'array-contains', memberQueryUid)))
+    ).catch(() => null),
+    Promise.resolve(
+      getDocs(query(collection(db, 'submissions'), where('memberIds', 'array-contains', memberQueryUid)))
+    ).catch(() => null)
+  ]);
+
+  const projectMap = new Map<string, Project>();
+  const submissionMap = new Map<string, ProjectSubmission>();
+
+  if (projSnap && Array.isArray(projSnap.docs)) {
+    for (const d of projSnap.docs) {
+      const p = d.data() as Project;
+      if (p.teamId === teamId) projectMap.set(d.id, p);
+    }
+  }
+  if (subSnap && Array.isArray(subSnap.docs)) {
+    for (const d of subSnap.docs) {
+      const s = d.data() as ProjectSubmission;
+      if (s.teamId === teamId) submissionMap.set(d.id, s);
+    }
+  }
+
+  if (refsSnap && Array.isArray(refsSnap.docs)) {
+    const missingRefs = refsSnap.docs
+      .map((d) => d.data() as Partial<TeamResourceRefRecord>)
+      .filter((r): r is TeamResourceRefRecord => {
+        if (!r.resourceId) return false;
+        if (r.resourceType === 'project') return !projectMap.has(r.resourceId);
+        if (r.resourceType === 'submission') return !submissionMap.has(r.resourceId);
+        return false;
+      });
+
+    await runBoundedTasks(missingRefs, 5, async (ref) => {
+      if (ref.resourceType === 'project') {
+        const snap = await Promise.resolve(getDoc(doc(db, 'projects', ref.resourceId))).catch(() => null);
+        if (snap?.exists()) {
+          const p = snap.data() as Project;
+          if (p.teamId === teamId) projectMap.set(snap.id, p);
+        }
+      } else {
+        const snap = await Promise.resolve(getDoc(doc(db, 'submissions', ref.resourceId))).catch(() => null);
+        if (snap?.exists()) {
+          const s = snap.data() as ProjectSubmission;
+          if (s.teamId === teamId) submissionMap.set(snap.id, s);
+        }
+      }
+    });
+  }
+
+  return {
+    projects: Array.from(projectMap.values()),
+    submissions: Array.from(submissionMap.values())
+  };
+}
+
 async function buildReducedRoster(
   teamId: string,
   targetUid: string
-): Promise<{ nextMemberIds: string[]; nextMemberNames: string[] }> {
+): Promise<{ team: Team; nextMemberIds: string[]; nextMemberNames: string[] }> {
   const [teamSnap, memberSnaps] = await Promise.all([
     getDoc(doc(db, 'teams', teamId)),
-    getDocs(collection(db, 'teams', teamId, 'members')).catch(() => null)
+    Promise.resolve(getDocs(collection(db, 'teams', teamId, 'members'))).catch(() => null)
   ]);
   if (!teamSnap.exists()) {
     throw new Error('Team not found.');
@@ -1647,21 +1783,63 @@ async function buildReducedRoster(
   if (nextMemberNames.length > nextMemberIds.length) {
     nextMemberNames = nextMemberNames.slice(0, nextMemberIds.length);
   }
-  return { nextMemberIds, nextMemberNames };
+  return { team, nextMemberIds, nextMemberNames };
 }
 
 export async function removeTeamMember(teamId: string, targetUid: string): Promise<void> {
   const path = `teams/${teamId}`;
   try {
-    const { nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, targetUid);
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'teams', teamId), {
+    const { team, nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, targetUid);
+    const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, team.leaderId);
+
+    const resourceUpdates: Array<{
+      col: 'projects' | 'submissions';
+      id: string;
+      ownerId: string;
+    }> = [
+      ...projects.map((p) => ({
+        col: 'projects' as const,
+        id: p.id,
+        ownerId: p.ownerId === targetUid ? team.leaderId : p.ownerId
+      })),
+      ...submissions.map((s) => ({
+        col: 'submissions' as const,
+        id: s.id,
+        ownerId: s.ownerId === targetUid ? team.leaderId : s.ownerId
+      }))
+    ];
+
+    const firstChunk = resourceUpdates.slice(0, 440);
+    const firstBatch = writeBatch(db);
+    firstBatch.update(doc(db, 'teams', teamId), {
       memberIds: nextMemberIds,
       memberNames: nextMemberNames,
       updatedAt: serverTimestamp()
     });
-    batch.delete(doc(db, 'teams', teamId, 'members', targetUid));
-    await batch.commit();
+    firstBatch.delete(doc(db, 'teams', teamId, 'members', targetUid));
+    for (const u of firstChunk) {
+      firstBatch.update(doc(db, u.col, u.id), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        ownerId: u.ownerId,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await firstBatch.commit();
+
+    for (let i = 440; i < resourceUpdates.length; i += 440) {
+      const chunk = resourceUpdates.slice(i, i + 440);
+      const nextBatch = writeBatch(db);
+      for (const u of chunk) {
+        nextBatch.update(doc(db, u.col, u.id), {
+          memberIds: nextMemberIds,
+          memberNames: nextMemberNames,
+          ownerId: u.ownerId,
+          updatedAt: serverTimestamp()
+        });
+      }
+      await nextBatch.commit();
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1670,7 +1848,15 @@ export async function removeTeamMember(teamId: string, targetUid: string): Promi
 export async function leaveTeam(teamId: string, userId: string): Promise<void> {
   const path = `teams/${teamId}`;
   try {
-    const { nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, userId);
+    const { team, nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, userId);
+    const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, userId);
+    const totalWrites = 2 + projects.length + submissions.length;
+    if (totalWrites > 450) {
+      throw new Error(
+        'Team has too many associated resources for a single atomic departure batch. Ask the team leader to remove you cleanly.'
+      );
+    }
+
     const batch = writeBatch(db);
     batch.update(doc(db, 'teams', teamId), {
       memberIds: nextMemberIds,
@@ -1678,6 +1864,22 @@ export async function leaveTeam(teamId: string, userId: string): Promise<void> {
       updatedAt: serverTimestamp()
     });
     batch.delete(doc(db, 'teams', teamId, 'members', userId));
+    for (const p of projects) {
+      batch.update(doc(db, 'projects', p.id), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        ownerId: p.ownerId === userId ? team.leaderId : p.ownerId,
+        updatedAt: serverTimestamp()
+      });
+    }
+    for (const s of submissions) {
+      batch.update(doc(db, 'submissions', s.id), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        ownerId: s.ownerId === userId ? team.leaderId : s.ownerId,
+        updatedAt: serverTimestamp()
+      });
+    }
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -1820,7 +2022,20 @@ export async function respondToTeamInvitation(
         joinedAt: serverTimestamp()
       });
       await batch.commit();
-      await deleteDoc(doc(db, 'teams', invitation.teamId, 'joinClaims', invitation.toUserId)).catch(() => {});
+      await Promise.resolve(
+        deleteDoc(doc(db, 'teams', invitation.teamId, 'joinClaims', invitation.toUserId))
+      ).catch(() => {});
+      const refsSnap = await Promise.resolve(
+        getDocs(collection(db, 'teams', invitation.teamId, 'resourceRefs'))
+      ).catch(() => null);
+      if (refsSnap && Array.isArray(refsSnap.docs) && refsSnap.docs.length > 0) {
+        const finalTeamSnap = await Promise.resolve(
+          getDoc(doc(db, 'teams', invitation.teamId))
+        ).catch(() => null);
+        if (finalTeamSnap?.exists()) {
+          await syncTeamMembersAcrossResources(invitation.teamId, finalTeamSnap.data() as Team);
+        }
+      }
     } else {
       await updateDoc(doc(db, 'teamInvitations', invitation.id), {
         status: 'rejected',
@@ -1876,27 +2091,47 @@ export async function saveProject(
   };
 
   try {
+    const batch = writeBatch(db);
+    const refId = `proj_${project.id}`;
     if (isNew) {
-      await setDoc(doc(db, 'projects', project.id), {
+      batch.set(doc(db, 'projects', project.id), {
         id: project.id,
         hackathonId: project.hackathonId,
         organizerId: project.organizerId,
         teamId: project.teamId,
         ownerId: project.ownerId,
         memberIds: sanitizeStringArray(project.memberIds, 10, 128),
+        ...(project.memberNames
+          ? { memberNames: sanitizeStringArray(project.memberNames, 10, 100) }
+          : {}),
         ...mutableFields,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     } else {
-      await updateDoc(doc(db, 'projects', project.id), {
+      batch.update(doc(db, 'projects', project.id), {
         ...mutableFields,
         ...(options?.updateMembership
-          ? { memberIds: sanitizeStringArray(project.memberIds, 10, 128) }
+          ? {
+              memberIds: sanitizeStringArray(project.memberIds, 10, 128),
+              ...(project.memberNames
+                ? { memberNames: sanitizeStringArray(project.memberNames, 10, 100) }
+                : {})
+            }
           : {}),
         updatedAt: serverTimestamp()
       });
     }
+    if (project.teamId) {
+      batch.set(doc(db, 'teams', project.teamId, 'resourceRefs', refId), {
+        id: refId,
+        teamId: project.teamId,
+        resourceType: 'project',
+        resourceId: project.id,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }
@@ -1905,7 +2140,16 @@ export async function saveProject(
 export async function deleteProject(projectId: string): Promise<void> {
   const path = `projects/${projectId}`;
   try {
-    await deleteDoc(doc(db, 'projects', projectId));
+    const snap = await getDoc(doc(db, 'projects', projectId)).catch(() => null);
+    const teamId = snap?.exists() ? (snap.data() as Partial<Project>).teamId : undefined;
+    if (teamId) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'projects', projectId));
+      batch.delete(doc(db, 'teams', teamId, 'resourceRefs', `proj_${projectId}`));
+      await batch.commit();
+    } else {
+      await deleteDoc(doc(db, 'projects', projectId));
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -1981,8 +2225,10 @@ export async function saveSubmission(
   };
 
   try {
+    const batch = writeBatch(db);
+    const refId = `sub_${submission.id}`;
     if (isNew) {
-      await setDoc(doc(db, 'submissions', submission.id), {
+      batch.set(doc(db, 'submissions', submission.id), {
         id: submission.id,
         hackathonId: submission.hackathonId,
         organizerId: submission.organizerId,
@@ -1997,11 +2243,21 @@ export async function saveSubmission(
         updatedAt: serverTimestamp()
       });
     } else {
-      await updateDoc(doc(db, 'submissions', submission.id), {
+      batch.update(doc(db, 'submissions', submission.id), {
         ...mutableFields,
         updatedAt: serverTimestamp()
       });
     }
+    if (submission.teamId) {
+      batch.set(doc(db, 'teams', submission.teamId, 'resourceRefs', refId), {
+        id: refId,
+        teamId: submission.teamId,
+        resourceType: 'submission',
+        resourceId: submission.id,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }
@@ -2216,6 +2472,16 @@ export async function saveEvaluation(
       }
     }
     const desiredScores = Array.from(dedupedMap.values());
+    if (desiredScores.length > MAX_RUBRIC_CRITERIA) {
+      throw new Error(
+        `Maximum ${MAX_RUBRIC_CRITERIA} judging rubric criteria allowed (received ${desiredScores.length}).`
+      );
+    }
+    if (options?.rubric && options.rubric.length > MAX_RUBRIC_CRITERIA) {
+      throw new Error(
+        `Maximum ${MAX_RUBRIC_CRITERIA} judging rubric criteria allowed in hackathon rubric.`
+      );
+    }
 
     if (conflict) {
       if (!sanitizeString(evaluation.conflictReason || '', 500).trim()) {
@@ -2418,39 +2684,225 @@ export async function listOrganizerEvaluations(organizerId: string): Promise<Eva
   }
 }
 
-// --- Hackathon Results ---
+// --- Hackathon Results (Normalized /entries/{submissionId} + bounded topRankings <= 10) ---
+function clampScore100(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round((Math.min(100, Math.max(0, num)) + Number.EPSILON) * 100) / 100;
+}
+
+function sanitizeRankingEntry(item: RankedSubmissionResult): RankedSubmissionResult {
+  const submissionId = sanitizeString(item.submissionId || '', 128);
+  if (!submissionId) {
+    throw new Error('Each ranking entry must include a valid submissionId.');
+  }
+  const rank = Math.round(Number(item.rank));
+  if (!Number.isInteger(rank) || rank < 1 || rank > 5000) {
+    throw new Error(`Invalid ranking position (${item.rank}) for submission ${submissionId}.`);
+  }
+  const teamId = sanitizeString(item.teamId || '', 128);
+  return {
+    submissionId,
+    teamId,
+    teamName: sanitizeString(item.teamName || '', 100),
+    projectTitle: sanitizeString(item.projectTitle || '', 140),
+    track: sanitizeString(item.track || '', 100),
+    averageScore: clampScore100(item.averageScore),
+    normalizedScore: clampScore100(item.normalizedScore),
+    judgeCount: Math.min(100, Math.max(0, Math.round(Number(item.judgeCount) || 0))),
+    disagreementSpread: clampScore100(item.disagreementSpread),
+    anomalyFlag: Boolean(item.anomalyFlag),
+    rank,
+    explanation: sanitizeString(item.explanation || '', 500)
+  };
+}
+
+function buildNormalizedEntryDocPayload(
+  hackathonId: string,
+  organizerId: string,
+  entry: RankedSubmissionResult
+): NormalizedHackathonResultEntry {
+  const payload: Record<string, unknown> = {
+    id: entry.submissionId,
+    hackathonId,
+    organizerId,
+    submissionId: entry.submissionId,
+    teamName: entry.teamName,
+    projectTitle: entry.projectTitle,
+    track: entry.track,
+    averageScore: entry.averageScore,
+    normalizedScore: entry.normalizedScore,
+    judgeCount: entry.judgeCount,
+    disagreementSpread: entry.disagreementSpread,
+    anomalyFlag: entry.anomalyFlag,
+    rank: entry.rank,
+    explanation: entry.explanation,
+    updatedAt: serverTimestamp()
+  };
+  if (entry.teamId) {
+    payload.teamId = entry.teamId;
+  }
+  return payload as unknown as NormalizedHackathonResultEntry;
+}
+
+function buildTopRankingSummaryItem(entry: RankedSubmissionResult): RankedSubmissionResult {
+  const item: Record<string, unknown> = {
+    submissionId: entry.submissionId,
+    teamName: entry.teamName,
+    projectTitle: entry.projectTitle,
+    track: entry.track,
+    averageScore: entry.averageScore,
+    normalizedScore: entry.normalizedScore,
+    judgeCount: entry.judgeCount,
+    disagreementSpread: entry.disagreementSpread,
+    anomalyFlag: entry.anomalyFlag,
+    rank: entry.rank,
+    explanation: entry.explanation
+  };
+  if (entry.teamId) {
+    item.teamId = entry.teamId;
+  }
+  return item as unknown as RankedSubmissionResult;
+}
+
 export async function saveHackathonResults(
   results: Omit<HackathonResults, 'publishedAt' | 'updatedAt'>
 ): Promise<void> {
   const path = `hackathonResults/${results.hackathonId}`;
   try {
-    const existing = await getDoc(doc(db, 'hackathonResults', results.hackathonId));
-    const batch = writeBatch(db);
-    if (existing.exists()) {
-      batch.update(doc(db, 'hackathonResults', results.hackathonId), {
-        published: Boolean(results.published),
-        rankings: results.rankings.slice(0, 100),
-        ...(results.published ? { publishedAt: serverTimestamp() } : {}),
-        updatedAt: serverTimestamp()
-      });
-    } else {
-      batch.set(doc(db, 'hackathonResults', results.hackathonId), {
+    const rawList = Array.isArray(results.rankings) ? results.rankings : [];
+    const seenIds = new Set<string>();
+    const normalizedList: RankedSubmissionResult[] = [];
+    for (const rawItem of rawList) {
+      const clean = sanitizeRankingEntry(rawItem);
+      if (seenIds.has(clean.submissionId)) {
+        throw new Error(`Duplicate submissionId in rankings: ${clean.submissionId}.`);
+      }
+      seenIds.add(clean.submissionId);
+      normalizedList.push(clean);
+    }
+    normalizedList.sort((a, b) => a.rank - b.rank);
+
+    const topRankings = normalizedList.slice(0, 10).map(buildTopRankingSummaryItem);
+    const totalEntries = normalizedList.length;
+
+    const parentRef = doc(db, 'hackathonResults', results.hackathonId);
+    const existing = await getDoc(parentRef);
+    const existingEntriesSnap = await Promise.resolve(
+      getDocs(collection(db, 'hackathonResults', results.hackathonId, 'entries'))
+    ).catch(() => null);
+    const staleEntryIds = (existingEntriesSnap?.docs || [])
+      .map((d) => d.id)
+      .filter((entryId) => !seenIds.has(entryId));
+
+    const totalOps =
+      1 + staleEntryIds.length + normalizedList.length + (results.published ? 1 : 0);
+
+    if (totalOps <= 450) {
+      const batch = writeBatch(db);
+      if (existing.exists()) {
+        batch.update(parentRef, {
+          published: Boolean(results.published),
+          rankings: [],
+          topRankings,
+          totalEntries,
+          ...(results.published ? { publishedAt: serverTimestamp() } : {}),
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        batch.set(parentRef, {
+          hackathonId: results.hackathonId,
+          organizerId: results.organizerId,
+          published: Boolean(results.published),
+          rankings: [],
+          topRankings,
+          totalEntries,
+          ...(results.published ? { publishedAt: serverTimestamp() } : {}),
+          updatedAt: serverTimestamp()
+        });
+      }
+      for (const staleId of staleEntryIds) {
+        batch.delete(doc(db, 'hackathonResults', results.hackathonId, 'entries', staleId));
+      }
+      for (const entry of normalizedList) {
+        batch.set(
+          doc(db, 'hackathonResults', results.hackathonId, 'entries', entry.submissionId),
+          buildNormalizedEntryDocPayload(results.hackathonId, results.organizerId, entry)
+        );
+      }
+      if (results.published) {
+        batch.update(doc(db, 'hackathons', results.hackathonId), {
+          resultsPublished: true,
+          status: 'completed',
+          updatedAt: serverTimestamp()
+        });
+      }
+      await batch.commit();
+      return;
+    }
+
+    // Staged safe commit when > 450 writes: keep parent published=false while writing subcollection chunks,
+    // then atomically flip published + topRankings + hackathons status in final commit.
+    if (!existing.exists()) {
+      const prepBatch = writeBatch(db);
+      prepBatch.set(parentRef, {
         hackathonId: results.hackathonId,
         organizerId: results.organizerId,
-        published: Boolean(results.published),
-        rankings: results.rankings.slice(0, 100),
-        ...(results.published ? { publishedAt: serverTimestamp() } : {}),
+        published: false,
+        rankings: [],
+        topRankings: [],
+        totalEntries: 0,
         updatedAt: serverTimestamp()
       });
+      await prepBatch.commit();
+    } else {
+      const prepBatch = writeBatch(db);
+      prepBatch.update(parentRef, {
+        published: false,
+        rankings: [],
+        topRankings: [],
+        totalEntries: 0,
+        updatedAt: serverTimestamp()
+      });
+      await prepBatch.commit();
     }
+
+    for (let i = 0; i < staleEntryIds.length; i += 400) {
+      const delBatch = writeBatch(db);
+      for (const staleId of staleEntryIds.slice(i, i + 400)) {
+        delBatch.delete(doc(db, 'hackathonResults', results.hackathonId, 'entries', staleId));
+      }
+      await delBatch.commit();
+    }
+
+    for (let i = 0; i < normalizedList.length; i += 400) {
+      const chunkBatch = writeBatch(db);
+      for (const entry of normalizedList.slice(i, i + 400)) {
+        chunkBatch.set(
+          doc(db, 'hackathonResults', results.hackathonId, 'entries', entry.submissionId),
+          buildNormalizedEntryDocPayload(results.hackathonId, results.organizerId, entry)
+        );
+      }
+      await chunkBatch.commit();
+    }
+
+    const finalBatch = writeBatch(db);
+    finalBatch.update(parentRef, {
+      published: Boolean(results.published),
+      rankings: [],
+      topRankings,
+      totalEntries,
+      ...(results.published ? { publishedAt: serverTimestamp() } : {}),
+      updatedAt: serverTimestamp()
+    });
     if (results.published) {
-      batch.update(doc(db, 'hackathons', results.hackathonId), {
+      finalBatch.update(doc(db, 'hackathons', results.hackathonId), {
         resultsPublished: true,
         status: 'completed',
         updatedAt: serverTimestamp()
       });
     }
-    await batch.commit();
+    await finalBatch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -2461,7 +2913,20 @@ export async function listPublishedResults(): Promise<HackathonResults[]> {
   try {
     const q = query(collection(db, 'hackathonResults'), where('published', '==', true));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as HackathonResults);
+    return snap.docs.map((d) => {
+      const data = d.data() as HackathonResults;
+      const summary =
+        Array.isArray(data.rankings) && data.rankings.length > 0
+          ? data.rankings
+          : Array.isArray(data.topRankings)
+            ? data.topRankings
+            : [];
+      return {
+        ...data,
+        rankings: [...summary].sort((a, b) => a.rank - b.rank),
+        totalEntries: data.totalEntries ?? summary.length
+      };
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -2471,7 +2936,32 @@ export async function getHackathonResults(hackathonId: string): Promise<Hackatho
   const path = `hackathonResults/${hackathonId}`;
   try {
     const snap = await getDoc(doc(db, 'hackathonResults', hackathonId));
-    return snap.exists() ? (snap.data() as HackathonResults) : null;
+    if (!snap.exists()) return null;
+    const data = snap.data() as HackathonResults;
+    const entriesSnap = await Promise.resolve(
+      getDocs(collection(db, 'hackathonResults', hackathonId, 'entries'))
+    ).catch(() => null);
+    if (entriesSnap && Array.isArray(entriesSnap.docs) && entriesSnap.docs.length > 0) {
+      const normalized = entriesSnap.docs
+        .map((d) => d.data() as NormalizedHackathonResultEntry)
+        .sort((a, b) => a.rank - b.rank);
+      return {
+        ...data,
+        rankings: normalized,
+        totalEntries: data.totalEntries ?? normalized.length
+      };
+    }
+    const fallback =
+      Array.isArray(data.rankings) && data.rankings.length > 0
+        ? data.rankings
+        : Array.isArray(data.topRankings)
+          ? data.topRankings
+          : [];
+    return {
+      ...data,
+      rankings: [...fallback].sort((a, b) => a.rank - b.rank),
+      totalEntries: data.totalEntries ?? fallback.length
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
   }
@@ -2587,11 +3077,12 @@ export async function listDerivedUserActivity(userId: string): Promise<DerivedAc
   }
 
   for (const res of pubResults) {
+    const count = res.totalEntries ?? res.rankings.length ?? res.topRankings?.length ?? 0;
     derived.push({
       id: `drv_res_${res.hackathonId}`,
       type: 'results',
       title: `Official Results Published (${res.hackathonId})`,
-      message: `${res.rankings.length} team ranking(s) are now available on the dashboard.`,
+      message: `${count} team ranking(s) are now available on the dashboard.`,
       link: '/app',
       timestampMs: toTimestampMs(res.publishedAt) || toTimestampMs(res.updatedAt)
     });

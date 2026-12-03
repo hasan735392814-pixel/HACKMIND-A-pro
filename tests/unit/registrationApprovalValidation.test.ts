@@ -6,6 +6,7 @@ const mockSetDoc = vi.fn();
 const mockDeleteDoc = vi.fn(async (..._args: unknown[]) => undefined);
 const mockWriteBatchSet = vi.fn();
 const mockWriteBatchUpdate = vi.fn();
+const mockWriteBatchDelete = vi.fn();
 const mockWriteBatchCommit = vi.fn();
 const mockTxGet = vi.fn();
 const mockTxUpdate = vi.fn();
@@ -28,7 +29,7 @@ const mockAuthState: {
 vi.mock('firebase/firestore', () => ({
   getFirestore: vi.fn(() => ({})),
   arrayUnion: vi.fn((val) => ({ __op: 'arrayUnion', val })),
-  collection: vi.fn((_, col) => `collection:${col}`),
+  collection: vi.fn((_, ...segments: string[]) => `collection:${segments.join('/')}`),
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
   query: vi.fn((colRef, ...constraints) => ({ colRef, constraints })),
   where: vi.fn((field, op, value) => ({ field, op, value })),
@@ -48,7 +49,7 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: vi.fn(() => ({
     set: mockWriteBatchSet,
     update: mockWriteBatchUpdate,
-    delete: vi.fn(),
+    delete: mockWriteBatchDelete,
     commit: mockWriteBatchCommit
   }))
 }));
@@ -70,11 +71,13 @@ import {
   approveOwnPendingRegistration,
   createTeamWithLeader,
   joinTeamByCode,
+  leaveTeam,
   listOrganizerRegistrations,
   listUserRegistrations,
   normalizeHackathonDoc,
   reapplyForHackathon,
   registerForHackathon,
+  removeTeamMember,
   resolveApprovedRegistrationForHackathon,
   respondToTeamInvitation,
   rotateTeamJoinCode,
@@ -1534,7 +1537,264 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     expect(rotatedPrivateSet).toBeDefined();
     expect(rotatedPrivateSet?.[1]).not.toHaveProperty('expiresAt');
   });
+
+  it('M. Phase 3 team membership sync updates projects, submissions, and transfers ownerId on leaveTeam, removeTeamMember, and joinTeamByCode', async () => {
+    // 1. leaveTeam transfers ownerId to team.leaderId and syncs reduced roster onto project + submission
+    vi.clearAllMocks();
+    mockWriteBatchCommit.mockResolvedValue(undefined);
+    mockAuthState.currentUser = {
+      uid: 'member_2',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
+
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'teams/team_sync') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'team_sync',
+            hackathonId: 'hack_1',
+            organizerId: 'org_1',
+            leaderId: 'leader_1',
+            memberIds: ['leader_1', 'member_2'],
+            memberNames: ['Leader One', 'Member Two'],
+            status: 'forming'
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    mockGetDocs.mockImplementation(async (q: unknown) => {
+      const colRef = typeof q === 'string' ? q : (q as { colRef?: string })?.colRef;
+      if (colRef === 'collection:teams/team_sync/members') {
+        return {
+          docs: [
+            { id: 'leader_1', data: () => ({ uid: 'leader_1', displayName: 'Leader One' }) },
+            { id: 'member_2', data: () => ({ uid: 'member_2', displayName: 'Member Two' }) }
+          ]
+        };
+      }
+      if (colRef === 'collection:teams/team_sync/resourceRefs') {
+        return { docs: [] };
+      }
+      if (colRef === 'collection:projects') {
+        return {
+          docs: [
+            {
+              id: 'proj_sync',
+              data: () => ({
+                id: 'proj_sync',
+                teamId: 'team_sync',
+                ownerId: 'member_2',
+                memberIds: ['leader_1', 'member_2'],
+                memberNames: ['Leader One', 'Member Two']
+              })
+            }
+          ]
+        };
+      }
+      if (colRef === 'collection:submissions') {
+        return {
+          docs: [
+            {
+              id: 'sub_sync',
+              data: () => ({
+                id: 'sub_sync',
+                teamId: 'team_sync',
+                ownerId: 'member_2',
+                memberIds: ['leader_1', 'member_2'],
+                memberNames: ['Leader One', 'Member Two']
+              })
+            }
+          ]
+        };
+      }
+      return { docs: [] };
+    });
+
+    await leaveTeam('team_sync', 'member_2');
+    expect(mockWriteBatchUpdate).toHaveBeenCalledWith(
+      'teams/team_sync',
+      expect.objectContaining({
+        memberIds: ['leader_1'],
+        memberNames: ['Leader One']
+      })
+    );
+    expect(mockWriteBatchDelete).toHaveBeenCalledWith('teams/team_sync/members/member_2');
+    expect(mockWriteBatchUpdate).toHaveBeenCalledWith(
+      'projects/proj_sync',
+      expect.objectContaining({
+        memberIds: ['leader_1'],
+        memberNames: ['Leader One'],
+        ownerId: 'leader_1'
+      })
+    );
+    expect(mockWriteBatchUpdate).toHaveBeenCalledWith(
+      'submissions/sub_sync',
+      expect.objectContaining({
+        memberIds: ['leader_1'],
+        memberNames: ['Leader One'],
+        ownerId: 'leader_1'
+      })
+    );
+
+    // 2. removeTeamMember transfers ownerId from removed member to leader and preserves remaining members
+    vi.clearAllMocks();
+    mockWriteBatchCommit.mockResolvedValue(undefined);
+    mockAuthState.currentUser = {
+      uid: 'leader_1',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'teams/team_sync') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'team_sync',
+            hackathonId: 'hack_1',
+            organizerId: 'org_1',
+            leaderId: 'leader_1',
+            memberIds: ['leader_1', 'member_2', 'member_3'],
+            memberNames: ['Leader One', 'Member Two', 'Member Three'],
+            status: 'forming'
+          })
+        };
+      }
+      if (path === 'projects/proj_ref_only') {
+        return {
+          exists: () => true,
+          id: 'proj_ref_only',
+          data: () => ({
+            id: 'proj_ref_only',
+            teamId: 'team_sync',
+            ownerId: 'member_2',
+            memberIds: ['leader_1', 'member_2', 'member_3']
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+    mockGetDocs.mockImplementation(async (q: unknown) => {
+      const colRef = typeof q === 'string' ? q : (q as { colRef?: string })?.colRef;
+      if (colRef === 'collection:teams/team_sync/members') {
+        return {
+          docs: [
+            { id: 'leader_1', data: () => ({ uid: 'leader_1', displayName: 'Leader One' }) },
+            { id: 'member_2', data: () => ({ uid: 'member_2', displayName: 'Member Two' }) },
+            { id: 'member_3', data: () => ({ uid: 'member_3', displayName: 'Member Three' }) }
+          ]
+        };
+      }
+      if (colRef === 'collection:teams/team_sync/resourceRefs') {
+        return {
+          docs: [
+            {
+              id: 'proj_proj_ref_only',
+              data: () => ({
+                id: 'proj_proj_ref_only',
+                teamId: 'team_sync',
+                resourceType: 'project',
+                resourceId: 'proj_ref_only'
+              })
+            }
+          ]
+        };
+      }
+      return { docs: [] };
+    });
+
+    await removeTeamMember('team_sync', 'member_2');
+    expect(mockWriteBatchUpdate).toHaveBeenCalledWith(
+      'projects/proj_ref_only',
+      expect.objectContaining({
+        memberIds: ['leader_1', 'member_3'],
+        memberNames: ['Leader One', 'Member Three'],
+        ownerId: 'leader_1'
+      })
+    );
+    expect(mockWriteBatchDelete).toHaveBeenCalledWith('teams/team_sync/members/member_2');
+
+    // 3. joinTeamByCode propagates expanded memberIds/memberNames to resourceRefs
+    vi.clearAllMocks();
+    mockWriteBatchCommit.mockResolvedValue(undefined);
+    mockAuthState.currentUser = {
+      uid: 'u_joiner',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (String(path).startsWith('teamJoinCodes/')) {
+        return {
+          exists: () => true,
+          data: () => ({ teamId: 'team_sync', hackathonId: 'hack_1', leaderId: 'leader_1', active: true })
+        };
+      }
+      if (path === 'registrations/hack_1_u_joiner') {
+        return {
+          exists: () => true,
+          id: 'hack_1_u_joiner',
+          data: () => ({ id: 'hack_1_u_joiner', hackathonId: 'hack_1', userId: 'u_joiner', status: 'approved' })
+        };
+      }
+      if (path === 'teams/team_sync') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'team_sync',
+            hackathonId: 'hack_1',
+            leaderId: 'leader_1',
+            memberIds: ['leader_1', 'u_joiner'],
+            memberNames: ['Leader One', 'Joiner Builder']
+          })
+        };
+      }
+      if (path === 'projects/proj_ref_only') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'proj_ref_only',
+            teamId: 'team_sync',
+            memberIds: ['leader_1'],
+            memberNames: ['Leader One']
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+    mockGetDocs.mockImplementation(async (q: unknown) => {
+      const colRef = typeof q === 'string' ? q : (q as { colRef?: string })?.colRef;
+      if (colRef === 'collection:teams/team_sync/resourceRefs') {
+        return {
+          docs: [
+            {
+              id: 'proj_proj_ref_only',
+              data: () => ({
+                id: 'proj_proj_ref_only',
+                teamId: 'team_sync',
+                resourceType: 'project',
+                resourceId: 'proj_ref_only'
+              })
+            }
+          ]
+        };
+      }
+      return { docs: [] };
+    });
+
+    await joinTeamByCode('HM-00112233445566778899AABBCCDDEEFF', 'u_joiner', 'Joiner Builder');
+    expect(mockWriteBatchUpdate).toHaveBeenCalledWith(
+      'projects/proj_ref_only',
+      expect.objectContaining({
+        memberIds: ['leader_1', 'u_joiner'],
+        memberNames: ['Leader One', 'Joiner Builder']
+      })
+    );
+  });
 });
+
 
 
 

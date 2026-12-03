@@ -57,6 +57,8 @@ export function cloneCanonicalDefaultRubric(): RubricCriterion[] {
   return CANONICAL_DEFAULT_RUBRIC.map((item) => ({ ...item }));
 }
 
+export const MAX_RUBRIC_CRITERIA = 8;
+
 const VALID_CRITERION_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export function roundWeightedScore(value: number): number {
@@ -72,8 +74,12 @@ export function validateRubricWeights(rubric: RubricCriterion[]): {
   if (!Array.isArray(rubric) || rubric.length === 0) {
     return { valid: false, sum: 0, error: 'Rubric must contain at least one criterion.' };
   }
-  if (rubric.length > 12) {
-    return { valid: false, sum: 0, error: 'Rubric cannot exceed 12 criteria.' };
+  if (rubric.length > MAX_RUBRIC_CRITERIA) {
+    return {
+      valid: false,
+      sum: 0,
+      error: `Rubric cannot exceed ${MAX_RUBRIC_CRITERIA} criteria.`
+    };
   }
   const seenIds = new Set<string>();
   let sum = 0;

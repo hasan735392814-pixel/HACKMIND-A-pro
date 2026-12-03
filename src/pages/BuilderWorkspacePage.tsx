@@ -574,13 +574,22 @@ export function BuilderWorkspacePage() {
     setErrorMsg('');
     try {
       const targetId = editingExisting?.id || generateFirestoreId('proj');
+      const syncedMemberIds = team ? team.memberIds : editingExisting!.memberIds;
+      const syncedMemberNames = team ? team.memberNames : editingExisting?.memberNames;
+      const membershipChanged = Boolean(
+        editingExisting &&
+          team &&
+          (editingExisting.memberIds.length !== team.memberIds.length ||
+            !editingExisting.memberIds.every((id, idx) => id === team.memberIds[idx]))
+      );
       const payload: Omit<Project, 'createdAt' | 'updatedAt'> = {
         id: targetId,
         hackathonId: editingExisting?.hackathonId || team!.hackathonId,
         organizerId: editingExisting?.organizerId || team!.organizerId,
         teamId: editingExisting?.teamId || team!.id,
         ownerId: editingExisting?.ownerId || user.uid,
-        memberIds: editingExisting?.memberIds || team!.memberIds,
+        memberIds: syncedMemberIds,
+        ...(syncedMemberNames ? { memberNames: syncedMemberNames } : {}),
         title: projectTitle,
         problemStatement,
         proposedSolution,
@@ -592,7 +601,11 @@ export function BuilderWorkspacePage() {
         aiMentorApprovedSummary: editingExisting?.aiMentorApprovedSummary || '',
         status: projectStatus
       };
-      await saveProject(payload, !editingExisting);
+      await saveProject(
+        payload,
+        !editingExisting,
+        membershipChanged ? { updateMembership: true } : undefined
+      );
       resetProjectForm();
       await loadWorkspace();
       setActiveProject(payload);

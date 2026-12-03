@@ -71,8 +71,8 @@ export interface FirebaseConfigStatus {
   source: 'env' | 'incomplete';
 }
 
-export const TARGET_FIREBASE_PROJECT_ID = 'hackmind-ai';
-export const TARGET_FIREBASE_APP_ID = '1:695233244494:web:54c11e3a797bdc6c7fc21f';
+export const TARGET_FIREBASE_PROJECT_ID = 'hackmind-ai-pro';
+export const TARGET_FIREBASE_APP_ID = '';
 export const TARGET_FIRESTORE_DATABASE_ID = '(default)';
 
 const MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]{4,}$/i;
