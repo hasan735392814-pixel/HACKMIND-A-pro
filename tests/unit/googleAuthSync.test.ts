@@ -163,12 +163,35 @@ describe('Google User Profile & Role Synchronization (Mocked Unit Tests)', () =>
     expect(res.profile).toBeNull();
   });
 
-  it('sanitizes non-HTTP or overlong Google photoURL values to satisfy Firestore security rules', () => {
+  it('sanitizes non-HTTP, whitespace, or overlong Google photoURL values and normalizes scheme casing to satisfy Firestore rules', () => {
     expect(sanitizeOptionalPhotoUrl('https://lh3.googleusercontent.com/photo.png')).toBe(
       'https://lh3.googleusercontent.com/photo.png'
     );
+    expect(sanitizeOptionalPhotoUrl('HTTPS://lh3.googleusercontent.com/photo.png')).toBe(
+      'https://lh3.googleusercontent.com/photo.png'
+    );
+    expect(sanitizeOptionalPhotoUrl('https://lh3.googleusercontent.com/my photo.png')).toBe('');
     expect(sanitizeOptionalPhotoUrl('data:image/png;base64,AAA')).toBe('');
     expect(sanitizeOptionalPhotoUrl(`https://example.com/${'a'.repeat(500)}`)).toBe('');
     expect(sanitizeOptionalPhotoUrl(null)).toBe('');
+  });
+
+  it('falls back to email prefix or Builder when Google displayName is whitespace-only', async () => {
+    const user = createGoogleUser({
+      displayName: '   \t  ',
+      email: 'hasan735392814@gmail.com',
+      photoURL: 'HTTPS://lh3.googleusercontent.com/a/avatar.png'
+    });
+
+    await syncUserRecordsOnAuth(user, { requestedRole: 'participant', locale: 'en' });
+
+    expect(mockUpsertUserProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uid: 'google_uid_123',
+        displayName: 'hasan735392814',
+        photoUrl: 'https://lh3.googleusercontent.com/a/avatar.png'
+      }),
+      true
+    );
   });
 });

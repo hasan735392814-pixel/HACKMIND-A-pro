@@ -467,6 +467,7 @@ export function DiagnosticsPage() {
     if (appCheckProbe) {
       return {
         ...appCheck,
+        initialized: appCheckProbe.initialized,
         lastTokenVerifiedAt: appCheckProbe.ok ? appCheckProbe.checkedAt : appCheck.lastTokenVerifiedAt,
         lastTokenError: appCheckProbe.ok
           ? null
@@ -568,6 +569,13 @@ export function DiagnosticsPage() {
                 {isAr
                   ? `تنبيه: App ID الفعلي (${fbConfig.appId}) يختلف عن appletConfig (${fbConfig.appletConfigAppId}).`
                   : `Note: Active VITE_FIREBASE_APP_ID (${fbConfig.appId}) differs from appletConfig (${fbConfig.appletConfigAppId}).`}
+              </p>
+            )}
+            {fbConfig.projectIdMismatch && (
+              <p className="text-red-600 dark:text-red-400">
+                {isAr
+                  ? `تحذير: المشروع النشط (${fbConfig.projectId}) يختلف عن المشروع المستهدف (hackmind-ai-pro).`
+                  : `Warning: Active Firebase projectId (${fbConfig.projectId}) differs from target project (hackmind-ai-pro).`}
               </p>
             )}
           </div>

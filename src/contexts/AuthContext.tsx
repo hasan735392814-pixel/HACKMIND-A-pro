@@ -28,6 +28,7 @@ import {
   upsertUserProfile
 } from '../services/firebase/firestoreService';
 import type { AccountRole, UserPrivateInfo, UserProfile } from '../types/domain';
+import { sanitizeOptionalHttpUrl, sanitizeString } from '../utils/validation';
 
 interface AuthContextValue {
   user: User | null;
@@ -55,9 +56,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function sanitizeOptionalPhotoUrl(url: string | null | undefined): string {
-  const trimmed = typeof url === 'string' ? url.trim() : '';
-  if (!trimmed || trimmed.length > 500) return '';
-  return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+  return sanitizeOptionalHttpUrl(url, 500);
 }
 
 export interface AuthSyncDefaults {
@@ -77,11 +76,18 @@ const inFlightSyncByUid = new Map<
 
 let pendingGoogleAuthDefaults: { requestedRole: AccountRole; locale: 'en' | 'ar' } | null = null;
 
-export async function ensureVerifiedIdToken(firebaseUser: User): Promise<void> {
-  if (!firebaseUser.emailVerified) return;
+export async function ensureVerifiedIdToken(firebaseUser: User): Promise<boolean> {
+  if (!firebaseUser.emailVerified) return false;
   const tokenResult = await firebaseUser.getIdTokenResult().catch(() => null);
-  if (!tokenResult?.claims?.email_verified) {
+  if (tokenResult?.claims?.email_verified === true) {
+    return true;
+  }
+  try {
     await firebaseUser.getIdToken(true);
+    const refreshedResult = await firebaseUser.getIdTokenResult().catch(() => null);
+    return refreshedResult ? refreshedResult.claims?.email_verified === true : true;
+  } catch {
+    return false;
   }
 }
 
@@ -99,7 +105,7 @@ export async function syncUserRecordsOnAuth(
   }
 
   const runSync = (async () => {
-    await ensureVerifiedIdToken(firebaseUser).catch(() => {});
+    const tokenVerifiedReady = await ensureVerifiedIdToken(firebaseUser).catch(() => false);
 
     let profileReadFailed = false;
     let privReadFailed = false;
@@ -116,7 +122,7 @@ export async function syncUserRecordsOnAuth(
       checkIsAdminUser(firebaseUser.uid).catch(() => false)
     ]);
 
-    if (!profileReadFailed && !prof && firebaseUser.emailVerified) {
+    if (!profileReadFailed && !prof && firebaseUser.emailVerified && tokenVerifiedReady) {
       let pending: { displayName?: string; requestedRole?: AccountRole; locale?: 'en' | 'ar' } | null = null;
       if (typeof localStorage !== 'undefined') {
         const pendingRaw = localStorage.getItem(`hackmind_pending_reg_${firebaseUser.uid}`);
@@ -134,13 +140,15 @@ export async function syncUserRecordsOnAuth(
       const requestedRole =
         pending?.requestedRole || defaults?.requestedRole || googleHint?.requestedRole || 'participant';
 
+      const safeDisplayName =
+        sanitizeString(pending?.displayName || '', 80) ||
+        sanitizeString(firebaseUser.displayName || '', 80) ||
+        sanitizeString(firebaseUser.email?.split('@')[0] || '', 80) ||
+        'Builder';
+
       const initialProfile: Omit<UserProfile, 'approvedRole' | 'createdAt' | 'updatedAt'> = {
         uid: firebaseUser.uid,
-        displayName:
-          pending?.displayName ||
-          firebaseUser.displayName ||
-          firebaseUser.email?.split('@')[0] ||
-          'Builder',
+        displayName: safeDisplayName,
         title: '',
         bio: '',
         skills: [],
@@ -185,7 +193,7 @@ export async function syncUserRecordsOnAuth(
       return { profile: createdProf, privateInfo: createdPriv, isAdmin: adminFlag };
     }
 
-    if (!privReadFailed && !priv && firebaseUser.emailVerified) {
+    if (!privReadFailed && !priv && firebaseUser.emailVerified && tokenVerifiedReady) {
       const privPayload: Omit<UserPrivateInfo, 'updatedAt'> = {
         uid: firebaseUser.uid,
         email: firebaseUser.email || '',

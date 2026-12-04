@@ -35,6 +35,7 @@ export type AIExecutionStage =
 
 export type AIFailureCategory =
   | 'app_check'
+  | 'access_denied'
   | 'timeout'
   | 'aborted'
   | 'network'

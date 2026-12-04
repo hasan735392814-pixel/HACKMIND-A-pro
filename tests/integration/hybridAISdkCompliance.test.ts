@@ -243,8 +243,20 @@ describe('Unmocked @firebase/ai ChromeAdapterImpl Compatibility (Synthetic Langu
     expect(preferLocalNoConsent.failureCategory).toBe('consent');
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // 3. PREFER_ON_DEVICE with Cloud Consent in headless jsdom (where reCAPTCHA Enterprise cannot execute)
+    // 3a. Default fail-open: PREFER_ON_DEVICE with Cloud Consent skips blocking preflight and proceeds to @firebase/ai SDK
+    const preferLocalFailOpen = await executeHybridInference<string>({
+      taskKey: 'local_text_probe',
+      prompt: 'Probe default fail-open routing to Cloud AI SDK',
+      preferredMode: InferenceMode.PREFER_ON_DEVICE,
+      cloudConsentGranted: true
+    });
+    expect(preferLocalFailOpen.ok).toBe(false);
+    expect(preferLocalFailOpen.failurePhase).not.toBe('verifying_app_check');
+    expect(preferLocalFailOpen.modelIdentifier).not.toBe('app_check_blocked');
+
+    // 3b. Opt-in strict preflight (VITE_ENFORCE_APPCHECK_PREFLIGHT=true) in headless jsdom
     // must fail closed at verifying_app_check rather than bypassing App Check.
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'true');
     const preferLocalAppCheckBlocked = await executeHybridInference<string>({
       taskKey: 'local_text_probe',
       prompt: 'Probe App Check fail-closed before Cloud AI',
@@ -255,5 +267,5 @@ describe('Unmocked @firebase/ai ChromeAdapterImpl Compatibility (Synthetic Langu
     expect(preferLocalAppCheckBlocked.failureCategory).toBe('app_check');
     expect(preferLocalAppCheckBlocked.failurePhase).toBe('verifying_app_check');
     expect(preferLocalAppCheckBlocked.modelIdentifier).toBe('app_check_blocked');
-  }, 20_000);
+  }, 30_000);
 });

@@ -5,13 +5,17 @@ import {
   type GenerateContentResult,
   type GenerationConfig
 } from 'firebase/ai';
-import { getAppCheckStatus, verifyAppCheckToken } from '../firebase/config';
+import {
+  getAppCheckStatus,
+  isAppCheckPreflightEnforced,
+  verifyAppCheckToken
+} from '../firebase/config';
 import { getConfiguredCloudModels, getFirebaseAIInstance } from './firebaseAI';
 import {
   detectDeviceCapability,
   isInsufficientResourcesMessage
 } from './deviceCapability';
-import { logAIExecution } from './inferenceLogger';
+import { logAIExecution, sanitizeDiagnosticText } from './inferenceLogger';
 import { exceedsLocalContextBudget, PROMPT_REGISTRY } from './promptRegistry';
 import type {
   AIExecutionStage,
@@ -86,14 +90,23 @@ function isPermanentQuotaOrAccessError(rawMsg: string): boolean {
   return (
     lower.includes('app check') ||
     lower.includes('appcheck') ||
+    lower.includes('app-check') ||
     lower.includes('attestation') ||
+    lower.includes('x-firebase-appcheck') ||
     lower.includes('401') ||
     lower.includes('403') ||
+    lower.includes('forbidden') ||
     lower.includes('404') ||
     lower.includes('not_found') ||
     lower.includes('is not found') ||
     lower.includes('api_not_enabled') ||
     lower.includes('api-not-enabled') ||
+    lower.includes('api_key_http_referrer_blocked') ||
+    lower.includes('api_key_service_blocked') ||
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('service_disabled') ||
+    lower.includes('access not configured') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
     lower.includes('billing') ||
@@ -167,10 +180,24 @@ function isModelNotSupportedError(rawMsg: string): boolean {
   if (
     lower.includes('app check') ||
     lower.includes('appcheck') ||
+    lower.includes('app-check') ||
+    lower.includes('attestation') ||
+    lower.includes('x-firebase-appcheck') ||
     lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('forbidden') ||
+    lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
+    lower.includes('billing') ||
     lower.includes('api_not_enabled') ||
     lower.includes('api-not-enabled') ||
+    lower.includes('api_key_') ||
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('referrer') ||
+    lower.includes('referer') ||
+    lower.includes('service_disabled') ||
+    lower.includes('access not configured') ||
     lower.includes('429') ||
     lower.includes('resource_exhausted') ||
     lower.includes('quota') ||
@@ -222,21 +249,48 @@ function classifyErrorCategory(
   }
 
   const lower = rawMsg.toLowerCase();
-  if (
+  const mentionsAppCheck =
     lower.includes('app check') ||
     lower.includes('appcheck') ||
+    lower.includes('app-check') ||
     lower.includes('attestation') ||
-    lower.includes('401') ||
-    lower.includes('unauthenticated')
+    lower.includes('x-firebase-appcheck') ||
+    lower.includes('app_check_blocked') ||
+    lower.includes('app not registered');
+  const mentionsApiOrBillingOrPermission =
+    lower.includes('api_not_enabled') ||
+    lower.includes('api-not-enabled') ||
+    lower.includes('api_key_http_referrer_blocked') ||
+    lower.includes('api_key_service_blocked') ||
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('service_disabled') ||
+    lower.includes('access not configured') ||
+    lower.includes('referrer') ||
+    lower.includes('referer') ||
+    lower.includes('billing') ||
+    lower.includes('permission_denied') ||
+    lower.includes('forbidden') ||
+    /\b403\b/.test(lower);
+
+  if (mentionsAppCheck) {
+    return 'app_check';
+  }
+  if (
+    (/\b401\b/.test(lower) || lower.includes('unauthenticated')) &&
+    !mentionsApiOrBillingOrPermission
   ) {
     return 'app_check';
   }
   if (
-    lower.includes('429') ||
+    /\b429\b/.test(lower) ||
     lower.includes('resource_exhausted') ||
-    lower.includes('quota')
+    (lower.includes('quota') && !/\b403\b/.test(lower) && !lower.includes('permission_denied'))
   ) {
     return 'quota';
+  }
+  if (mentionsApiOrBillingOrPermission || /\b401\b/.test(lower) || lower.includes('unauthenticated')) {
+    return 'access_denied';
   }
   if (
     lower.includes('failed to fetch') ||
@@ -262,6 +316,7 @@ function formatActionableErrorMessage(
   locale: 'en' | 'ar',
   timeoutMs: number
 ): string {
+  const safeRawMsg = sanitizeDiagnosticText(rawMsg) ?? 'Unknown error';
   const host =
     typeof window !== 'undefined' && window.location?.hostname
       ? window.location.hostname
@@ -270,13 +325,18 @@ function formatActionableErrorMessage(
 
   if (category === 'local_resources') {
     return locale === 'ar'
-      ? `تعذر تشغيل النموذج المحلي بسبب محدودية موارد الجهاز (الذاكرة/القرص) أو عدم تهيئة النموذج (${rawMsg}).`
-      : `On-device model could not execute due to insufficient device resources or uninitialized local model (${rawMsg}).`;
+      ? `تعذر تشغيل النموذج المحلي بسبب محدودية موارد الجهاز (الذاكرة/القرص) أو عدم تهيئة النموذج (${safeRawMsg}).`
+      : `On-device model could not execute due to insufficient device resources or uninitialized local model (${safeRawMsg}).`;
   }
   if (category === 'app_check') {
     return locale === 'ar'
-      ? `فشل التحقق من Firebase App Check قبل أو أثناء استدعاء Gemini (${rawMsg}). تأكد من أن النطاق "${host || 'current host'}" مسموح في reCAPTCHA Enterprise وأن App ID (${appCheckStatus.appId || 'unset'}) مطابق لتطبيق الويب المسجل.`
-      : `Firebase App Check verification failed (${rawMsg}). Verify that "${host || 'current host'}" is allowlisted in reCAPTCHA Enterprise and that App ID (${appCheckStatus.appId || 'unset'}) matches the registered Web App.`;
+      ? `فشل التحقق من Firebase App Check قبل أو أثناء استدعاء Gemini (${safeRawMsg}). تأكد من أن النطاق "${host || 'current host'}" مسموح في reCAPTCHA Enterprise وأن App ID (${appCheckStatus.appId || 'unset'}) مطابق لتطبيق الويب المسجل.`
+      : `Firebase App Check verification failed (${safeRawMsg}). Verify that "${host || 'current host'}" is allowlisted in reCAPTCHA Enterprise and that App ID (${appCheckStatus.appId || 'unset'}) matches the registered Web App.`;
+  }
+  if (category === 'access_denied') {
+    return locale === 'ar'
+      ? `تم رفض الوصول من خادم Firebase / Google API (${safeRawMsg}). تحقق من تفعيل واجهة برمجة التطبيقات المطلوبة، وصلاحيات مفتاح API أو قيود النطاق (HTTP referrer)، وحالة الفوترة والحصة للمشروع.`
+      : `Server access denied by Firebase / Google API (${safeRawMsg}). Verify enabled APIs, API key / HTTP referrer restrictions, IAM permissions, and project billing status.`;
   }
   if (category === 'timeout') {
     const secs = Math.round(timeoutMs / 1000);
@@ -291,25 +351,25 @@ function formatActionableErrorMessage(
   }
   if (category === 'network') {
     return locale === 'ar'
-      ? `تعذر الاتصال بخدمة Firebase AI Logic بسبب خطأ شبكة (${rawMsg}).`
-      : `Network failure while contacting Firebase AI Logic (${rawMsg}).`;
+      ? `تعذر الاتصال بخدمة Firebase AI Logic بسبب خطأ شبكة (${safeRawMsg}).`
+      : `Network failure while contacting Firebase AI Logic (${safeRawMsg}).`;
   }
   if (category === 'transient_overload') {
     return locale === 'ar'
-      ? `خدمة نموذج Gemini تشهد ضغطاً مرتفعاً مؤقتاً (${rawMsg}). تم الحفاظ على التقدم المكتمل ويمكنك الاستئناف أو إعادة المحاولة دون تكرار الدفعات الناجحة.`
-      : `Gemini model service is temporarily overloaded (${rawMsg}). Completed work is preserved — click Resume/Retry to continue without repeating completed batches.`;
+      ? `خدمة نموذج Gemini تشهد ضغطاً مرتفعاً مؤقتاً (${safeRawMsg}). تم الحفاظ على التقدم المكتمل ويمكنك الاستئناف أو إعادة المحاولة دون تكرار الدفعات الناجحة.`
+      : `Gemini model service is temporarily overloaded (${safeRawMsg}). Completed work is preserved — click Resume/Retry to continue without repeating completed batches.`;
   }
   if (category === 'quota') {
     return locale === 'ar'
-      ? `تم تجاوز حد الحصة أو معدل الطلبات لخدمة Gemini مؤقتاً (${rawMsg}).`
-      : `Gemini API quota or rate limit exceeded (${rawMsg}).`;
+      ? `تم تجاوز حد الحصة أو معدل الطلبات لخدمة Gemini مؤقتاً (${safeRawMsg}).`
+      : `Gemini API quota or rate limit exceeded (${safeRawMsg}).`;
   }
   if (category === 'model_unsupported') {
     return locale === 'ar'
-      ? `النموذج المهيأ غير مدعوم حالياً في هذا المشروع (${rawMsg}).`
-      : `Configured Gemini model is not supported in this Firebase AI Logic environment (${rawMsg}).`;
+      ? `النموذج المهيأ غير مدعوم حالياً في هذا المشروع (${safeRawMsg}).`
+      : `Configured Gemini model is not supported in this Firebase AI Logic environment (${safeRawMsg}).`;
   }
-  return rawMsg;
+  return safeRawMsg;
 }
 
 const OFFLINE_DRAFT_PREFIX = 'hackmind_offline_ai_draft_';
@@ -494,8 +554,14 @@ export async function executeHybridInference<T = string>(
     }
   }
 
-  // Pre-flight Firebase App Check verification when App Check is initialized in browser
-  if (cloudMayBeUsed && typeof window !== 'undefined' && getAppCheckStatus().initialized) {
+  // Pre-flight Firebase App Check gate runs strictly when explicitly opted in via VITE_ENFORCE_APPCHECK_PREFLIGHT=true.
+  // Otherwise, client preflight is fail-open and server-side Firebase enforcement (401/403) remains authoritative.
+  if (
+    cloudMayBeUsed &&
+    typeof window !== 'undefined' &&
+    getAppCheckStatus().initialized &&
+    isAppCheckPreflightEnforced()
+  ) {
     currentPhase = 'verifying_app_check';
     request.onProgress?.(currentPhase);
     let appCheckCheck;

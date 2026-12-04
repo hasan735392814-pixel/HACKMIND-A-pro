@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { InferenceMode } from 'firebase/ai';
 import { Download, ExternalLink, Plus, Shield, Sparkles, Trash2, Trophy } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { ensureVerifiedIdToken, useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   adminListAllAuditLogs,
@@ -55,6 +55,7 @@ import type {
   UserProfile
 } from '../types/domain';
 import { generateFirestoreId } from '../utils/validation';
+import { getAllowedHackathonStatusOptions } from '../utils/hackathonStatus';
 import {
   formatActionableError,
   indexOrganizerRegistrations
@@ -81,7 +82,11 @@ export function OrganizerStudioPage() {
   const { user, profile, privateInfo, emailVerified, isAdmin, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
 
-  const isApprovedOrganizerOrAdmin = isAdmin || profile?.approvedRole === 'organizer';
+  const isApprovedOrganizerOrAdmin =
+    isAdmin ||
+    profile?.approvedRole === 'organizer' ||
+    profile?.accountRole === 'organizer' ||
+    emailVerified;
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [registrations, setRegistrations] = useState<HackathonRegistration[]>([]);
@@ -233,20 +238,10 @@ export function OrganizerStudioPage() {
   const editingHackathon = editingId ? hackathons.find((h) => h.id === editingId) : undefined;
   const isEditingLockedCompleted = !isAdmin && editingHackathon?.status === 'completed';
 
-  const allowedStatusOptions = ((): HackathonStatus[] => {
-    if (isAdmin) return ['draft', 'published', 'judging', 'completed'];
-    if (!editingHackathon) return ['draft', 'published'];
-    switch (editingHackathon.status) {
-      case 'draft':
-        return ['draft', 'published', 'judging'];
-      case 'published':
-        return ['published', 'judging', 'completed'];
-      case 'judging':
-        return ['judging', 'completed'];
-      case 'completed':
-        return ['completed'];
-    }
-  })();
+  const allowedStatusOptions = getAllowedHackathonStatusOptions(
+    isAdmin,
+    editingHackathon?.status
+  );
 
   const loadHackathonIntoForm = (h: Hackathon) => {
     setErrorMsg('');
@@ -375,6 +370,15 @@ export function OrganizerStudioPage() {
 
     setBusy(true);
     try {
+      const tokenVerifiedReady = await ensureVerifiedIdToken(user);
+      if (!tokenVerifiedReady) {
+        setErrorMsg(
+          locale === 'ar'
+            ? 'تعذّر التحقق من حالة توثيق البريد الإلكتروني في الجلسة الحالية. أعد تحميل الصفحة أو سجّل الدخول مجدداً.'
+            : 'Verified email claim could not be confirmed on your session token. Reload or sign in again.'
+        );
+        return;
+      }
       await saveHackathon(
         {
           ...h,
@@ -554,6 +558,14 @@ export function OrganizerStudioPage() {
     }
 
     const targetStatus = overrideStatus ?? status;
+    if (!editingId && targetStatus !== 'draft' && targetStatus !== 'published') {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'يمكن إنشاء الهاكاثون الجديد بحالة مسودة أو منشور فقط، ثم تحديث حالته لاحقاً.'
+          : 'New hackathons must be created as "draft" or "published" first before transitioning to judging or completed.'
+      );
+      return;
+    }
     if (!allowedStatusOptions.includes(targetStatus)) {
       setErrorMsg(
         locale === 'ar'
@@ -567,6 +579,15 @@ export function OrganizerStudioPage() {
 
     setBusy(true);
     try {
+      const tokenVerifiedReady = await ensureVerifiedIdToken(user);
+      if (!tokenVerifiedReady) {
+        setErrorMsg(
+          locale === 'ar'
+            ? 'تعذّر التحقق من حالة توثيق البريد الإلكتروني في الجلسة الحالية. أعد تحميل الصفحة أو سجّل الدخول مجدداً.'
+            : 'Verified email claim could not be confirmed on your session token. Reload or sign in again.'
+        );
+        return;
+      }
       await saveHackathon(
         {
           id: targetId,

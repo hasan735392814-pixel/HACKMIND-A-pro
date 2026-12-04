@@ -65,6 +65,7 @@ export interface FirebaseConfigStatus {
   appId: string;
   appletConfigAppId: string;
   appIdMismatch: boolean;
+  projectIdMismatch: boolean;
   configured: boolean;
   missingKeys: string[];
   initialized: boolean;
@@ -165,6 +166,7 @@ export function getFirebaseConfigStatus(): FirebaseConfigStatus {
     appId: configuredAppId,
     appletConfigAppId,
     appIdMismatch: Boolean(configuredAppId && appletConfigAppId && configuredAppId !== appletConfigAppId),
+    projectIdMismatch: resolvedClientConfig.projectId !== TARGET_FIREBASE_PROJECT_ID,
     configured: resolvedClientConfig.configured,
     missingKeys: [...resolvedClientConfig.missingKeys],
     initialized: true,
@@ -245,13 +247,18 @@ function getAppCheckRuntimeState(): AppCheckRuntimeState {
   return g[APP_CHECK_STATE_SYMBOL];
 }
 
-const APP_CHECK_PROVIDER_TIMEOUT_MS = 3_500;
-const APP_CHECK_TIMEOUT_COOLDOWN_MS = 30_000;
+const APP_CHECK_PROVIDER_TIMEOUT_MS = 10_000;
+const APP_CHECK_TIMEOUT_COOLDOWN_MS = 10_000;
 let appCheckProviderCooldownUntil = 0;
 let appCheckCooldownGeneration = 0;
 let bypassAppCheckCooldownOnce = false;
 let standardTokenGeneration = 0;
 let inFlightStandardToken: { generation: number; promise: Promise<unknown> } | null = null;
+
+export function isAppCheckPreflightEnforced(overrides?: { envValue?: string }): boolean {
+  const raw = overrides?.envValue ?? import.meta.env.VITE_ENFORCE_APPCHECK_PREFLIGHT ?? '';
+  return String(raw).trim().toLowerCase() === 'true';
+}
 
 export function resetAppCheckStateForTests(): void {
   const g = globalThis as Record<symbol, AppCheckRuntimeState | undefined>;
@@ -422,12 +429,11 @@ export function initAppCheckSafely(overrides?: {
   const debugModeEnabled = isDev && hasExplicitDebugToken;
 
   try {
-    if (debugModeEnabled) {
-      (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
-        normalizedDebugLower === 'true' ? true : candidateDebugToken;
-    }
-
     if (siteKey) {
+      if (debugModeEnabled) {
+        (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
+          normalizedDebugLower === 'true' ? true : candidateDebugToken;
+      }
       const provider = wrapAppCheckProviderWithTimeout(
         new ReCaptchaEnterpriseProvider(siteKey),
         getCurrentBrowserHostname()
@@ -469,8 +475,9 @@ export function initAppCheckSafely(overrides?: {
         hostname: getCurrentBrowserHostname(),
         lastTokenVerifiedAt: null,
         lastTokenError: null,
-        reason:
-          'Missing VITE_RECAPTCHA_ENTERPRISE_SITE_KEY; App Check stays inactive in client while enforcement is disabled.'
+        reason: debugModeEnabled
+          ? 'VITE_APPCHECK_DEBUG_TOKEN is set, but VITE_RECAPTCHA_ENTERPRISE_SITE_KEY is also required to initialize Firebase App Check.'
+          : 'Missing VITE_RECAPTCHA_ENTERPRISE_SITE_KEY; App Check stays inactive in client while enforcement is disabled.'
       };
       if (isDev && !state.diagnosticLogged) {
         state.diagnosticLogged = true;

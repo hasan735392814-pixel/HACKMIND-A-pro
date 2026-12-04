@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hackathon } from '../../src/types/domain';
 import { resolveOverviewStats } from '../../src/utils/dashboardMetrics';
+import { getAllowedHackathonStatusOptions } from '../../src/utils/hackathonStatus';
 
 const mockGetDocs = vi.fn();
+const mockGetDoc = vi.fn();
 const mockSetDoc = vi.fn();
 const mockUpdateDoc = vi.fn();
 const mockWhere = vi.fn((field: string, op: string, value: unknown) => ({ field, op, value }));
@@ -14,7 +16,7 @@ vi.mock('firebase/firestore', () => ({
   query: vi.fn((col, ...constraints) => ({ col, constraints })),
   where: (field: string, op: string, value: unknown) => mockWhere(field, op, value),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
-  getDoc: vi.fn(),
+  getDoc: (...args: unknown[]) => mockGetDoc(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   deleteDoc: vi.fn(),
@@ -74,6 +76,7 @@ describe('Organizer Publishing Lifecycle, Doc Normalization & Diagnostics (Mocke
     vi.clearAllMocks();
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
+    mockGetDoc.mockResolvedValue({ exists: () => false });
   });
 
   it('creates a draft hackathon with organizerName fallback and transitions draft -> published via updateDoc', async () => {
@@ -201,4 +204,30 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
     ]);
     expect(res.queryErrors[0].message).toContain('Missing or insufficient permissions.');
   });
+
+  it('restricts new hackathon creation status options to draft and published even for admins', () => {
+    expect(getAllowedHackathonStatusOptions(true)).toEqual(['draft', 'published']);
+    expect(getAllowedHackathonStatusOptions(false)).toEqual(['draft', 'published']);
+    expect(getAllowedHackathonStatusOptions(true, 'draft')).toEqual([
+      'draft',
+      'published',
+      'judging',
+      'completed'
+    ]);
+    expect(getAllowedHackathonStatusOptions(false, 'completed')).toEqual(['completed']);
+  });
+
+  it('sanitizes invalid coverImageUrl to empty string and surfaces non-PII diag metadata on permission error', async () => {
+    await saveHackathon(buildDraftInput({ coverImageUrl: 'javascript:alert(1)' }), true);
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ col: 'hackathons', id: 'hack_m5xyz_123456' }),
+      expect.objectContaining({ coverImageUrl: '' })
+    );
+
+    mockSetDoc.mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
+    await expect(saveHackathon(buildDraftInput({ status: 'published' }), true)).rejects.toThrow(
+      /\[diag isNew=true status=published/
+    );
+  });
 });
+

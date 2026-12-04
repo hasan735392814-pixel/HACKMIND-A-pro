@@ -22,6 +22,20 @@ const SCOPED_STORAGE_KEY_PREFIX = 'hackmind_ai_diagnostics_logs_v2';
 const INCOMPLETE_CONFIG_SEGMENT = 'incomplete_config';
 const MAX_LOCAL_LOGS = 50;
 
+export function sanitizeDiagnosticText(input: string | undefined): string | undefined {
+  if (typeof input !== 'string') return undefined;
+  const trimmed = input.trim();
+  if (!trimmed) return undefined;
+
+  let cleaned = redactSecrets(trimmed).sanitized;
+  // Redact App Check HTTP headers, debug token globals, and any loose JWT/token-like headers
+  cleaned = cleaned
+    .replace(/(x-firebase-appcheck\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED_SECRET]')
+    .replace(/(firebase_appcheck_debug_token\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED_SECRET]')
+    .replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, '[REDACTED_SECRET]');
+  return cleaned;
+}
+
 export interface AIActivityScope {
   userId?: string | null;
   projectId?: string | null;
@@ -342,8 +356,13 @@ export async function logAIExecution(params: {
   resultPreview?: string;
 }): Promise<void> {
   const safePreview = params.resultPreview
-    ? redactSecrets(params.resultPreview).sanitized.replace(/\s+/g, ' ').trim().slice(0, 220)
+    ? (sanitizeDiagnosticText(params.resultPreview) ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 220)
     : undefined;
+  const safeFallbackReason = sanitizeDiagnosticText(params.fallbackReason);
+  const safeErrorMessage = sanitizeDiagnosticText(params.errorMessage);
 
   const entry: AIExecutionLogItem = {
     id: generateFirestoreId('ai'),
@@ -354,10 +373,10 @@ export async function logAIExecution(params: {
     modelIdentifier: params.modelIdentifier,
     durationMs: Number.isFinite(params.durationMs) ? Math.max(0, Math.round(params.durationMs)) : 0,
     fallbackOccurred: params.fallbackOccurred,
-    fallbackReason: params.fallbackReason,
+    ...(safeFallbackReason ? { fallbackReason: safeFallbackReason } : {}),
     ...(params.failureCategory ? { failureCategory: params.failureCategory } : {}),
     ...(params.failurePhase ? { failurePhase: params.failurePhase } : {}),
-    errorMessage: params.errorMessage,
+    ...(safeErrorMessage ? { errorMessage: safeErrorMessage } : {}),
     ...(safePreview ? { resultPreview: safePreview } : {}),
     executedAt: new Date().toISOString()
   };

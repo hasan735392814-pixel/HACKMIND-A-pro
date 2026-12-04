@@ -306,7 +306,7 @@ describe('Firebase App Check Client Integration', () => {
     expect((self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN).toBeUndefined();
   });
 
-  it('bounds hanging ReCaptchaEnterpriseProvider.getToken calls under Firestore 10s timeout and fast-fails during cooldown', async () => {
+  it('bounds hanging ReCaptchaEnterpriseProvider.getToken calls under 10s timeout and fast-fails during 10s cooldown', async () => {
     vi.useFakeTimers();
     vi.resetModules();
     vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '6Lc_STALL_TEST_KEY');
@@ -343,19 +343,19 @@ describe('Firebase App Check Client Integration', () => {
     expect(typeof wrappedGetToken).toBe('function');
 
     const firstAttempt = wrappedGetToken!();
-    const assertion = expect(firstAttempt).rejects.toThrow(/timed out after 4s/i);
-    await vi.advanceTimersByTimeAsync(3_600);
+    const assertion = expect(firstAttempt).rejects.toThrow(/timed out after 10s/i);
+    await vi.advanceTimersByTimeAsync(10_100);
     await assertion;
 
-    // Subsequent call during cooldown rejects immediately without waiting another 3.5s
+    // Subsequent call during 10s cooldown rejects immediately without waiting another 10s
     await expect(wrappedGetToken!()).rejects.toThrow(/temporarily skipped after prior timeout/i);
     expect(mockProviderGetToken).toHaveBeenCalledTimes(1);
 
-    // Even after 30s cooldown expires, if originalGetToken is STILL unsettled, reuses in-flight promise instead of accumulating
-    await vi.advanceTimersByTimeAsync(31_000);
+    // Even after 10s cooldown expires, if originalGetToken is STILL unsettled, reuses in-flight promise instead of accumulating
+    await vi.advanceTimersByTimeAsync(10_500);
     const reusedAttempt = wrappedGetToken!();
-    const reusedAssertion = expect(reusedAttempt).rejects.toThrow(/timed out after 4s/i);
-    await vi.advanceTimersByTimeAsync(3_600);
+    const reusedAssertion = expect(reusedAttempt).rejects.toThrow(/timed out after 10s/i);
+    await vi.advanceTimersByTimeAsync(10_100);
     await reusedAssertion;
     expect(mockProviderGetToken).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
@@ -408,15 +408,15 @@ describe('Firebase App Check Client Integration', () => {
       throw new Error('Expected wrapped App Check provider.getToken');
     }
 
-    // 1. Gen 1 times out at 3.5s and enters cooldown
+    // 1. Gen 1 times out at 10s and enters cooldown
     const gen1Req = wrappedGetToken(false);
-    const gen1Expect = expect(gen1Req).rejects.toThrow(/timed out after 4s/i);
-    await vi.advanceTimersByTimeAsync(3_600);
+    const gen1Expect = expect(gen1Req).rejects.toThrow(/timed out after 10s/i);
+    await vi.advanceTimersByTimeAsync(10_100);
     await gen1Expect;
 
-    // 2. Explicit forceRefresh bypasses cooldown and launches Gen 2, which also times out at 3.5s
+    // 2. Explicit forceRefresh bypasses cooldown and launches Gen 2, which also times out at 10s
     const forceProbe = verifyAppCheckToken({ forceRefresh: true, timeoutMs: 12_000 });
-    await vi.advanceTimersByTimeAsync(3_600);
+    await vi.advanceTimersByTimeAsync(10_100);
     const forceProbeResult = await forceProbe;
     expect(forceProbeResult.ok).toBe(false);
     expect(forceProbeResult.errorCode).toBe('timeout');
@@ -477,8 +477,8 @@ describe('Firebase App Check Client Integration', () => {
 
     // Trigger standard timeout -> standard cooldown is now active
     const stdReq = wrappedGetToken(false);
-    const stdExpect = expect(stdReq).rejects.toThrow(/timed out after 4s/i);
-    await vi.advanceTimersByTimeAsync(3_600);
+    const stdExpect = expect(stdReq).rejects.toThrow(/timed out after 10s/i);
+    await vi.advanceTimersByTimeAsync(10_100);
     await stdExpect;
     await expect(wrappedGetToken(false)).rejects.toThrow(/temporarily skipped after prior timeout/i);
 
@@ -486,7 +486,7 @@ describe('Firebase App Check Client Integration', () => {
     await expect(wrappedGetToken(true)).resolves.toEqual({ token: 'limited-use-jwt-token' });
     await expect(wrappedGetToken(false)).rejects.toThrow(/temporarily skipped after prior timeout/i);
 
-    // Hung limited-use request is bounded by 3.5s timeout and handles late rejection cleanly
+    // Hung limited-use request is bounded by 10s timeout and handles late rejection cleanly
     let rejectHungLimited!: (err: Error) => void;
     mockProviderGetToken.mockImplementationOnce(
       () =>
@@ -496,10 +496,42 @@ describe('Firebase App Check Client Integration', () => {
     );
     const hungLimited = wrappedGetToken(true);
     const hungLimitedExpect = expect(hungLimited).rejects.toThrow(/limited-use token acquisition timed out/i);
-    await vi.advanceTimersByTimeAsync(3_600);
+    await vi.advanceTimersByTimeAsync(10_100);
     await hungLimitedExpect;
     rejectHungLimited(new Error('late limited failure'));
     await Promise.resolve();
     vi.useRealTimers();
+  });
+
+  it('does not pollute global FIREBASE_APPCHECK_DEBUG_TOKEN when siteKey is missing and evaluates VITE_ENFORCE_APPCHECK_PREFLIGHT safely', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', '');
+    vi.stubEnv('VITE_APPCHECK_DEBUG_TOKEN', 'true');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const {
+      initAppCheckSafely,
+      isAppCheckPreflightEnforced,
+      resetAppCheckStateForTests
+    } = await import('../../src/services/firebase/config');
+
+    resetAppCheckStateForTests();
+    const status = initAppCheckSafely({
+      envSiteKey: '',
+      configSiteKey: '',
+      debugToken: 'true',
+      isDev: true
+    });
+    expect(status.initialized).toBe(false);
+    expect(status.debugModeEnabled).toBe(false);
+    expect(status.reason).toContain('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY');
+    expect((self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN).toBeUndefined();
+
+    expect(isAppCheckPreflightEnforced({ envValue: undefined })).toBe(false);
+    expect(isAppCheckPreflightEnforced({ envValue: '' })).toBe(false);
+    expect(isAppCheckPreflightEnforced({ envValue: 'false' })).toBe(false);
+    expect(isAppCheckPreflightEnforced({ envValue: '0' })).toBe(false);
+    expect(isAppCheckPreflightEnforced({ envValue: 'true' })).toBe(true);
+    expect(isAppCheckPreflightEnforced({ envValue: ' TRUE ' })).toBe(true);
   });
 });

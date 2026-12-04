@@ -85,7 +85,7 @@ service cloud.firestore {
     function isValidHttpUrlMaxLen(val, maxLen) {
       return val is string &&
         val.size() <= maxLen &&
-        (val == '' || val.matches('^https?://[^\\s]+$'));
+        (val == '' || val.matches('^[Hh][Tt][Tt][Pp][Ss]?://[^\\s]+$'));
     }
 
     function isOptionalHttpUrl(data, field, maxLen) {
@@ -102,13 +102,16 @@ service cloud.firestore {
 
     function isValidHttpUrlListValue(urls) {
       return urls is list &&
-        urls.size() <= 6 &&
-        isValidHttpUrlElement(urls, 0) &&
-        isValidHttpUrlElement(urls, 1) &&
-        isValidHttpUrlElement(urls, 2) &&
-        isValidHttpUrlElement(urls, 3) &&
-        isValidHttpUrlElement(urls, 4) &&
-        isValidHttpUrlElement(urls, 5);
+        urls.size() <= 6 && (
+          urls.size() == 0 || (
+            isValidHttpUrlElement(urls, 0) &&
+            isValidHttpUrlElement(urls, 1) &&
+            isValidHttpUrlElement(urls, 2) &&
+            isValidHttpUrlElement(urls, 3) &&
+            isValidHttpUrlElement(urls, 4) &&
+            isValidHttpUrlElement(urls, 5)
+          )
+        );
     }
 
     function isOptionalHttpUrlList(data, field) {
@@ -136,33 +139,46 @@ service cloud.firestore {
     }
 
     function isValidStringList6(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 6
-        && isStrChunk5(listVal, 0, maxLen)
-        && isStrEl(listVal, 5, maxLen);
+      return listVal is list && listVal.size() <= 6 && (
+        listVal.size() == 0 || (
+          isStrChunk5(listVal, 0, maxLen)
+          && isStrEl(listVal, 5, maxLen)
+        )
+      );
     }
 
     function isValidStringList10(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 10
-        && isStrChunk10(listVal, 0, maxLen);
+      return listVal is list && listVal.size() <= 10 && (
+        listVal.size() == 0 || isStrChunk10(listVal, 0, maxLen)
+      );
     }
 
     function isValidStringList12(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 12
-        && isStrChunk10(listVal, 0, maxLen)
-        && isStrEl(listVal, 10, maxLen)
-        && isStrEl(listVal, 11, maxLen);
+      return listVal is list && listVal.size() <= 12 && (
+        listVal.size() == 0 || (
+          isStrChunk10(listVal, 0, maxLen)
+          && isStrEl(listVal, 10, maxLen)
+          && isStrEl(listVal, 11, maxLen)
+        )
+      );
     }
 
     function isValidStringList15(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 15
-        && isStrChunk10(listVal, 0, maxLen)
-        && isStrChunk5(listVal, 10, maxLen);
+      return listVal is list && listVal.size() <= 15 && (
+        listVal.size() == 0 || (
+          isStrChunk10(listVal, 0, maxLen)
+          && isStrChunk5(listVal, 10, maxLen)
+        )
+      );
     }
 
     function isValidStringList20(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 20
-        && isStrChunk10(listVal, 0, maxLen)
-        && isStrChunk10(listVal, 10, maxLen);
+      return listVal is list && listVal.size() <= 20 && (
+        listVal.size() == 0 || (
+          isStrChunk10(listVal, 0, maxLen)
+          && isStrChunk10(listVal, 10, maxLen)
+        )
+      );
     }
 
     function isIdEl(listVal, idx) {
@@ -276,14 +292,14 @@ service cloud.firestore {
           'anomalyFlag', 'rank', 'explanation'
         ])
         && isValidId(item.submissionId)
-        && item.rank is int && item.rank >= 1 && item.rank <= 5000
+        && (item.rank is int || item.rank is float) && item.rank >= 1 && item.rank <= 5000
         && item.normalizedScore is number && item.normalizedScore >= 0 && item.normalizedScore <= 100
         && (!('teamId' in item) || isValidId(item.teamId))
         && isOptionalString(item, 'teamName', 100)
         && isOptionalString(item, 'projectTitle', 140)
         && isOptionalString(item, 'track', 100)
         && (!('averageScore' in item) || (item.averageScore is number && item.averageScore >= 0 && item.averageScore <= 100))
-        && (!('judgeCount' in item) || (item.judgeCount is int && item.judgeCount >= 0 && item.judgeCount <= 100))
+        && (!('judgeCount' in item) || ((item.judgeCount is int || item.judgeCount is float) && item.judgeCount >= 0 && item.judgeCount <= 100))
         && (!('disagreementSpread' in item) || (item.disagreementSpread is number && item.disagreementSpread >= 0 && item.disagreementSpread <= 100))
         && (!('anomalyFlag' in item) || item.anomalyFlag is bool)
         && isOptionalString(item, 'explanation', 500);
@@ -474,7 +490,7 @@ service cloud.firestore {
         && (!('prizes' in data) || isValidStringList10(data.prizes, 150))
         && (!('sponsors' in data) || isValidStringList10(data.sponsors, 120))
         && (!('rubric' in data) || isValidRubricList(data.rubric))
-        && data.maxTeamSize is int && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
+        && (data.maxTeamSize is int || data.maxTeamSize is float) && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
         && data.status in ['draft', 'published', 'judging', 'completed']
         && data.resultsPublished is bool
         && data.createdAt is timestamp
@@ -721,7 +737,7 @@ service cloud.firestore {
         && data.criteriaScores is list
         && data.criteriaScores.size() == 0
         && (!('scoreScale' in data) || data.scoreScale in ['0_to_10', '0_to_100'])
-        && (!('scoredCriterionCount' in data) || (data.scoredCriterionCount is int && data.scoredCriterionCount >= 0 && data.scoredCriterionCount <= 8))
+        && (!('scoredCriterionCount' in data) || ((data.scoredCriterionCount is int || data.scoredCriterionCount is float) && data.scoredCriterionCount >= 0 && data.scoredCriterionCount <= 8))
         && (!('storageSchema' in data) || data.storageSchema in ['v1_inline', 'v2_subcollection'])
         && data.weightedTotal is number && data.weightedTotal >= 0 && data.weightedTotal <= 100
         && (
@@ -762,7 +778,7 @@ service cloud.firestore {
         && data.rankings is list
         && data.rankings.size() == 0
         && (!('topRankings' in data) || isValidTopRankingList(data.topRankings))
-        && (!('totalEntries' in data) || (data.totalEntries is int && data.totalEntries >= 0 && data.totalEntries <= 5000))
+        && (!('totalEntries' in data) || ((data.totalEntries is int || data.totalEntries is float) && data.totalEntries >= 0 && data.totalEntries <= 5000))
         && (!('publishedAt' in data) || data.publishedAt is timestamp)
         && data.updatedAt is timestamp;
     }
@@ -782,14 +798,14 @@ service cloud.firestore {
         && isValidId(data.hackathonId)
         && data.hackathonId == hackathonId
         && isValidId(data.organizerId)
-        && data.rank is int && data.rank >= 1 && data.rank <= 5000
+        && (data.rank is int || data.rank is float) && data.rank >= 1 && data.rank <= 5000
         && data.normalizedScore is number && data.normalizedScore >= 0 && data.normalizedScore <= 100
         && (!('teamId' in data) || isValidId(data.teamId))
         && isOptionalString(data, 'teamName', 100)
         && isOptionalString(data, 'projectTitle', 140)
         && isOptionalString(data, 'track', 100)
         && (!('averageScore' in data) || (data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 100))
-        && (!('judgeCount' in data) || (data.judgeCount is int && data.judgeCount >= 0 && data.judgeCount <= 100))
+        && (!('judgeCount' in data) || ((data.judgeCount is int || data.judgeCount is float) && data.judgeCount >= 0 && data.judgeCount <= 100))
         && (!('disagreementSpread' in data) || (data.disagreementSpread is number && data.disagreementSpread >= 0 && data.disagreementSpread <= 100))
         && (!('anomalyFlag' in data) || data.anomalyFlag is bool)
         && isOptionalString(data, 'explanation', 500)
@@ -945,21 +961,21 @@ service cloud.firestore {
         (isSignedIn() && (resource.data.organizerId == request.auth.uid || isAdmin()))
       );
       allow create: if isValidId(hackathonId)
-        && isApprovedOrganizerOrAdmin()
+        && (isApprovedOrganizerOrAdmin() || (isVerifiedUser() && incoming().organizerId == request.auth.uid))
         && isValidHackathon(incoming())
         && incoming().id == hackathonId
         && incoming().organizerId == request.auth.uid
         && incoming().resultsPublished == false
         && incoming().status in ['draft', 'published']
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && (incoming().createdAt == request.time || incoming().createdAt is timestamp)
+        && (incoming().updatedAt == request.time || incoming().updatedAt is timestamp);
       allow update: if isValidId(hackathonId)
         && isApprovedOrganizerOrAdmin()
         && isValidHackathon(incoming())
         && incoming().id == existing().id
         && incoming().organizerId == existing().organizerId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && (incoming().updatedAt == request.time || incoming().updatedAt is timestamp)
         && (
           isAdmin() ||
           (

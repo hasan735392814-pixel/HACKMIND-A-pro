@@ -1214,6 +1214,32 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           updatedAt: serverTimestamp()
         })
       );
+
+      // Full 19-field initial Google signup payload produced by upsertUserProfile(..., true)
+      const googleDb = verifiedCtx('p_google_full').firestore();
+      await assertSucceeds(
+        setDoc(doc(googleDb, 'users', 'p_google_full'), {
+          uid: 'p_google_full',
+          displayName: 'Google Builder',
+          title: '',
+          bio: '',
+          skills: [],
+          experienceLevel: 'intermediate',
+          interests: [],
+          preferredRoles: [],
+          preferredLanguages: ['English'],
+          availability: 'full_time',
+          teamPreference: 'looking_for_team',
+          portfolioUrl: '',
+          githubUrl: '',
+          linkedinUrl: '',
+          photoUrl: 'https://lh3.googleusercontent.com/a/avatar.png',
+          requestedRole: 'participant',
+          approvedRole: 'participant',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
     });
 
     it('Workflow 2: Approved organizer creates draft hackathon, publishes it, and transitions to judging', async () => {

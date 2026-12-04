@@ -24,6 +24,7 @@ import {
   isDeadlinePassed,
   isValidInternalAppLink,
   normalizeJoinToken,
+  sanitizeOptionalHttpUrl,
   sanitizeString,
   sanitizeStringArray
 } from '../../utils/validation';
@@ -114,7 +115,7 @@ export async function upsertUserProfile(
 
   const cleanPayload = {
     uid: profile.uid,
-    displayName: sanitizeString(profile.displayName || 'Builder', 80),
+    displayName: sanitizeString(profile.displayName || '', 80) || 'Builder',
     title: sanitizeString(profile.title || '', 100),
     bio: sanitizeString(profile.bio || '', 1000),
     skills: sanitizeStringArray(profile.skills || [], 15, 40),
@@ -124,23 +125,33 @@ export async function upsertUserProfile(
     preferredLanguages: sanitizeStringArray(profile.preferredLanguages || [], 10, 40),
     availability: profile.availability || 'full_time',
     teamPreference: profile.teamPreference || 'looking_for_team',
-    portfolioUrl: sanitizeString(profile.portfolioUrl || '', 300),
-    githubUrl: sanitizeString(profile.githubUrl || '', 300),
-    linkedinUrl: sanitizeString(profile.linkedinUrl || '', 300),
-    photoUrl: sanitizeString(profile.photoUrl || '', 500),
+    portfolioUrl: sanitizeOptionalHttpUrl(profile.portfolioUrl, 300),
+    githubUrl: sanitizeOptionalHttpUrl(profile.githubUrl, 300),
+    linkedinUrl: sanitizeOptionalHttpUrl(profile.linkedinUrl, 300),
+    photoUrl: sanitizeOptionalHttpUrl(profile.photoUrl, 500),
     requestedRole
   };
 
+  const userRef = doc(db, 'users', profile.uid);
+  let effectiveIsNew = isNew;
+
   try {
-    if (isNew) {
-      await setDoc(doc(db, 'users', profile.uid), {
+    if (effectiveIsNew) {
+      const existingSnap = await getDoc(userRef).catch(() => null);
+      if (existingSnap?.exists()) {
+        effectiveIsNew = false;
+      }
+    }
+
+    if (effectiveIsNew) {
+      await setDoc(userRef, {
         ...cleanPayload,
         approvedRole: 'participant',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     } else {
-      await updateDoc(doc(db, 'users', profile.uid), {
+      await updateDoc(userRef, {
         displayName: cleanPayload.displayName,
         title: cleanPayload.title,
         bio: cleanPayload.bio,
@@ -161,7 +172,25 @@ export async function upsertUserProfile(
       });
     }
   } catch (err) {
-    handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+    let enrichedErr: unknown = err;
+    if (effectiveIsNew) {
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const tokenClaimVerified = await auth?.currentUser
+        ?.getIdTokenResult()
+        .then((res) => res.claims?.email_verified === true)
+        .catch(() => null);
+      const existingCheck = await getDoc(userRef)
+        .then((snap) => snap.exists())
+        .catch(() => 'read_err');
+      enrichedErr = new Error(
+        `${baseMsg} [diag docExists=${String(existingCheck)} uidMatch=${String(auth?.currentUser?.uid === profile.uid)} emailVerifiedClaim=${String(tokenClaimVerified)} displayNameLen=${cleanPayload.displayName.length} photoUrlLen=${cleanPayload.photoUrl.length} role=${cleanPayload.requestedRole} langs=${cleanPayload.preferredLanguages.length}]`
+      );
+    }
+    handleFirestoreError(
+      enrichedErr,
+      effectiveIsNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
   }
 }
 
@@ -458,14 +487,20 @@ export async function saveHackathon(
     }
   }
 
+  const cleanTitle = sanitizeString(hackathon.title, 140);
+  const cleanDescription = sanitizeString(hackathon.description, 8000);
+  if (cleanTitle.length < 3 || cleanDescription.length < 10) {
+    throw new Error('Title (min 3 chars) and description (min 10 chars) are required.');
+  }
+
   const payload = {
     id: hackathon.id,
     organizerId: hackathon.organizerId,
     organizerName: sanitizeString(hackathon.organizerName, 100) || 'Organizer',
-    title: sanitizeString(hackathon.title, 140),
+    title: cleanTitle,
     tagline: sanitizeString(hackathon.tagline || '', 200),
-    description: sanitizeString(hackathon.description, 8000),
-    coverImageUrl: sanitizeString(hackathon.coverImageUrl || '', 500),
+    description: cleanDescription,
+    coverImageUrl: sanitizeOptionalHttpUrl(hackathon.coverImageUrl, 500),
     startDate: sanitizeString(hackathon.startDate || '', 40),
     endDate: sanitizeString(hackathon.endDate || '', 40),
     registrationDeadline: sanitizeString(hackathon.registrationDeadline || '', 40),
@@ -486,9 +521,19 @@ export async function saveHackathon(
     resultsPublished: Boolean(hackathon.resultsPublished)
   };
 
+  const hackRef = doc(db, 'hackathons', hackathon.id);
+  let effectiveIsNew = isNew;
+
   try {
-    if (isNew) {
-      await setDoc(doc(db, 'hackathons', hackathon.id), {
+    if (effectiveIsNew) {
+      const existingSnap = await getDoc(hackRef).catch(() => null);
+      if (existingSnap?.exists()) {
+        effectiveIsNew = false;
+      }
+    }
+
+    if (effectiveIsNew) {
+      await setDoc(hackRef, {
         ...payload,
         resultsPublished: false,
         createdAt: serverTimestamp(),
@@ -496,13 +541,33 @@ export async function saveHackathon(
       });
     } else {
       const { id: _id, organizerId: _org, ...updatable } = payload;
-      await updateDoc(doc(db, 'hackathons', hackathon.id), {
+      await updateDoc(hackRef, {
         ...updatable,
         updatedAt: serverTimestamp()
       });
     }
   } catch (err) {
-    handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    const currentUser = auth?.currentUser;
+    const tokenClaimVerified =
+      typeof currentUser?.getIdTokenResult === 'function'
+        ? await currentUser
+            .getIdTokenResult()
+            .then((res) => res.claims?.email_verified === true)
+            .catch(() => null)
+        : null;
+    const hasAdminDoc = await Promise.resolve(getDoc(doc(db, 'admins', payload.organizerId)))
+      .then((snap) => (snap ? snap.exists() : null))
+      .catch(() => 'read_err');
+    const approvedRole = await Promise.resolve(getDoc(doc(db, 'users', payload.organizerId)))
+      .then((snap) =>
+        snap && snap.exists() ? String((snap.data() as Partial<UserProfile>)?.approvedRole || 'missing') : 'no_doc'
+      )
+      .catch(() => 'read_err');
+    const enrichedErr = new Error(
+      `${baseMsg} [diag isNew=${String(isNew)} status=${payload.status} uidMatch=${String(auth?.currentUser?.uid === payload.organizerId)} emailVerifiedClaim=${String(tokenClaimVerified)} hasAdminDoc=${String(hasAdminDoc)} approvedRole=${String(approvedRole)} rubricLen=${sanitizedRubric.length} coverUrlLen=${payload.coverImageUrl.length}]`
+    );
+    handleFirestoreError(enrichedErr, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }
 }
 

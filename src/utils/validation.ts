@@ -1,10 +1,31 @@
 export function isValidHttpUrl(url: string): boolean {
-  if (!url.trim()) return true;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (/\s/.test(trimmed)) return false;
   try {
-    const parsed = new URL(url.trim());
+    const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
+  }
+}
+
+export function sanitizeOptionalHttpUrl(
+  url: string | null | undefined,
+  maxLength: number
+): string {
+  if (typeof url !== 'string') return '';
+  // eslint-disable-next-line no-control-regex -- intentionally strips C0 control characters during sanitization
+  const cleaned = url.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+  if (!cleaned || cleaned.length > maxLength || /\s/.test(cleaned)) return '';
+  if (!/^https?:\/\//i.test(cleaned)) return '';
+  const normalized = cleaned.replace(/^(https?):\/\//i, (_, scheme: string) => `${scheme.toLowerCase()}://`);
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return normalized;
+  } catch {
+    return '';
   }
 }
 
@@ -24,7 +45,14 @@ export function isValidGitHubRepoUrl(url: string): boolean {
 
 export function sanitizeString(value: string, maxLength: number): string {
   // eslint-disable-next-line no-control-regex -- intentionally strips C0 control characters during sanitization
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, maxLength);
+  let cleaned = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, maxLength);
+  if (cleaned.length > 0) {
+    const lastCode = cleaned.charCodeAt(cleaned.length - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+      cleaned = cleaned.slice(0, -1);
+    }
+  }
+  return cleaned;
 }
 
 export function sanitizeStringArray(values: string[], maxItems: number, maxItemLen = 60): string[] {

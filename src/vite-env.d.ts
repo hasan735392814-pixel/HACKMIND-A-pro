@@ -11,6 +11,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_FIRESTORE_DATABASE_ID?: string;
   readonly VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?: string;
   readonly VITE_APPCHECK_DEBUG_TOKEN?: string;
+  readonly VITE_ENFORCE_APPCHECK_PREFLIGHT?: string;
   readonly VITE_FIREBASE_AI_CLOUD_MODEL?: string;
   readonly VITE_FIREBASE_AI_HEAVY_CLOUD_MODEL?: string;
 }

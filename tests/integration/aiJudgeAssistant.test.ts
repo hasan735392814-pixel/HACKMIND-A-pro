@@ -41,7 +41,7 @@ import {
 describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked Submissions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal('window', { location: { hostname: 'hackmind-ai.ai.studio' } });
+    vi.stubGlobal('window', { location: { hostname: 'hackmind-ai-pro.ai.studio' } });
     vi.stubGlobal('navigator', {
       userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0',
       onLine: true
@@ -54,7 +54,7 @@ describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked
       autoRefreshEnabled: true,
       debugModeEnabled: false,
       appId: '1:695233244494:web:54c11e3a797bdc6c7fc21f',
-      hostname: 'hackmind-ai.ai.studio',
+      hostname: 'hackmind-ai-pro.ai.studio',
       lastTokenVerifiedAt: null,
       lastTokenError: null,
       reason: 'Firebase App Check active'
@@ -65,31 +65,98 @@ describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked
       tokenPresent: true,
       errorCode: null,
       message: 'Valid Firebase App Check token verified.',
-      hostname: 'hackmind-ai.ai.studio',
+      hostname: 'hackmind-ai-pro.ai.studio',
       appId: '1:695233244494:web:54c11e3a797bdc6c7fc21f',
-      projectId: 'hackmind-ai',
+      projectId: 'hackmind-ai-pro',
       verifiedAt: '2026-11-20T00:00:00.000Z'
     });
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
-  it('blocks cloud Gemini inference before network call when App Check verification fails (dummy token / 403 / timeout)', async () => {
-    mockVerifyAppCheckToken.mockResolvedValueOnce({
+  it('allows fail-open preflight by default while strictly enforcing server 401/403 rejections and opt-in VITE_ENFORCE_APPCHECK_PREFLIGHT=true', async () => {
+    mockVerifyAppCheckToken.mockResolvedValue({
       ok: false,
       initialized: true,
       tokenPresent: false,
       errorCode: 'attestation_failed',
       message: 'AppCheck: 403 error. App attestation failed.',
-      hostname: 'hackmind-ai.ai.studio',
-      appId: '1:695233244494:web:54c11e3a797bdc6c7fc21f',
-      projectId: 'hackmind-ai',
+      hostname: 'hackmind-ai-pro.ai.studio',
+      appId: '1:999999999999:web:synthetic000000000001',
+      projectId: 'hackmind-ai-pro',
       verifiedAt: '2026-11-20T00:00:00.000Z'
     });
 
+    // 1. Default fail-open: client preflight does NOT block when Enforcement is disabled
+    mockGenerateContent.mockResolvedValueOnce({
+      response: {
+        text: () =>
+          JSON.stringify({
+            verifiedEvidence: ['[src/app.ts:L1] Verified while App Check enforcement is off'],
+            teamClaims: [],
+            missingEvidence: [],
+            technicalObservations: [],
+            potentialRisks: [],
+            suggestedQuestions: []
+          }),
+        inferenceSource: InferenceSource.IN_CLOUD
+      }
+    });
+    const failOpenRes = await executeHybridInference({
+      taskKey: 'judge_evidence',
+      prompt: 'Audit submission with enforcement disabled',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      useHeavyCloudModel: true,
+      cloudConsentGranted: true,
+      locale: 'en'
+    });
+    expect(failOpenRes.ok).toBe(true);
+    expect(getGenerativeModel).toHaveBeenCalledTimes(1);
+    expect(mockVerifyAppCheckToken).not.toHaveBeenCalled();
+
+    // 2. Server-side 403 App Check rejection is never bypassed or retried
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValueOnce(
+      new Error('403 PERMISSION_DENIED: AppCheck attestation failed.')
+    );
+    const serverAppCheck403 = await executeHybridInference({
+      taskKey: 'judge_evidence',
+      prompt: 'Audit submission with server enforcement on',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      useHeavyCloudModel: true,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2,
+      locale: 'en'
+    });
+    expect(serverAppCheck403.ok).toBe(false);
+    expect(serverAppCheck403.failureCategory).toBe('app_check');
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    // 3. Server-side 403 non-App-Check (API referrer / billing) is classified as access_denied (not app_check)
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValueOnce(
+      new Error('403 PERMISSION_DENIED: Requests from referer blocked (API_KEY_HTTP_REFERRER_BLOCKED)')
+    );
+    const serverAccess403 = await executeHybridInference({
+      taskKey: 'judge_evidence',
+      prompt: 'Audit submission with restricted API key',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      useHeavyCloudModel: true,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2,
+      locale: 'en'
+    });
+    expect(serverAccess403.ok).toBe(false);
+    expect(serverAccess403.failureCategory).toBe('access_denied');
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    // 4. Explicit opt-in VITE_ENFORCE_APPCHECK_PREFLIGHT=true enforces client fail-closed preflight
+    vi.clearAllMocks();
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'true');
     const stages: string[] = [];
     const res = await executeHybridInference({
       taskKey: 'judge_evidence',
@@ -105,7 +172,7 @@ describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked
     expect(res.failureCategory).toBe('app_check');
     expect(res.modelIdentifier).toBe('app_check_blocked');
     expect(res.errorMessage).toContain('Firebase App Check');
-    expect(res.errorMessage).toContain('hackmind-ai.ai.studio');
+    expect(res.errorMessage).toContain('hackmind-ai-pro.ai.studio');
     expect(stages).toEqual(['preflight', 'verifying_app_check']);
     expect(getGenerativeModel).not.toHaveBeenCalled();
     expect(mockGenerateContent).not.toHaveBeenCalled();
@@ -147,7 +214,8 @@ describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked
   });
 
   it('immediately cancels in-flight analysis when caller aborts during App Check or model call', async () => {
-    // 1. Abort during stalled App Check pre-flight
+    // 1. Abort during stalled App Check pre-flight (when opt-in preflight is enforced)
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'true');
     mockVerifyAppCheckToken.mockImplementationOnce(() => new Promise(() => {}));
     const controller1 = new AbortController();
     const pending1 = executeHybridInference({
@@ -164,7 +232,8 @@ describe('AI Judge Evidence Assistant — Reliability, Abort, App Check & Mocked
     expect(res1.failureCategory).toBe('aborted');
     expect(mockGenerateContent).not.toHaveBeenCalled();
 
-    // 2. Abort during model generation
+    // 2. Abort during model generation (default fail-open preflight)
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'false');
     const controller2 = new AbortController();
     mockGenerateContent.mockImplementationOnce(
       (_prompt: string, opts?: { signal?: AbortSignal }) =>

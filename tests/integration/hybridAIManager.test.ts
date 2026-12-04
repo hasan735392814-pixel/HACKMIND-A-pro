@@ -85,6 +85,7 @@ function createMemoryStorage(): Storage {
 describe('Hybrid AI Engine & Bilingual Parity', () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     resetConfigMocksToActual();
@@ -578,6 +579,7 @@ describe('Hybrid AI Engine & Bilingual Parity', () => {
       userAgent: 'Mozilla/5.0 (Linux; Android 15) Mobile Chrome/140.0.0.0',
       onLine: true
     });
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'true');
     mockGetAppCheckStatus.mockReturnValue({
       initialized: true,
       provider: 'recaptcha_enterprise',
@@ -666,7 +668,8 @@ describe('Hybrid AI Engine & Bilingual Parity', () => {
     expect(preflightRes.failureCategory).toBe('consent');
     expect(preflightRes.sdkInferenceSource).toBeNull();
 
-    // 2. verifying_app_check failure + caller abort during App Check
+    // 2. verifying_app_check failure + caller abort during App Check (when explicitly opted in)
+    vi.stubEnv('VITE_ENFORCE_APPCHECK_PREFLIGHT', 'true');
     mockGetAppCheckStatus.mockReturnValue({
       initialized: true,
       provider: 'recaptcha_enterprise',
@@ -920,5 +923,133 @@ describe('Hybrid AI Engine & Bilingual Parity', () => {
     expect(unconfirmed.ok).toBe(false);
     expect(unconfirmed.statusIndicator).toBe('FAILED');
     expect(unconfirmed.sdkInferenceSource).toBeNull();
+  });
+
+  it('keeps client preflight fail-open by default, distinguishes 401/403 server errors without unsafe retry/fallback, and redacts tokens from logs', async () => {
+    vi.stubGlobal('localStorage', createMemoryStorage());
+    vi.stubGlobal('window', { location: { hostname: 'localhost' } });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/141.0.0.0',
+      onLine: true
+    });
+
+    mockGetAppCheckStatus.mockReturnValue({
+      initialized: true,
+      provider: 'recaptcha_enterprise',
+      siteKeyConfigured: true,
+      siteKeySource: 'env',
+      autoRefreshEnabled: true,
+      debugModeEnabled: false,
+      appId: '1:999999999999:web:synthetic000000000001',
+      hostname: 'localhost',
+      lastTokenVerifiedAt: null,
+      lastTokenError: 'AppCheck timed out',
+      reason: 'Active'
+    });
+
+    // 1. Default fail-open: even if App Check status is initialized & verifyAppCheckToken would fail,
+    // cloud inference proceeds to firebase/ai when VITE_ENFORCE_APPCHECK_PREFLIGHT is not true.
+    mockGenerateContent.mockResolvedValueOnce({
+      response: {
+        text: () => '{"summary":"Cloud ok without enforcement"}',
+        inferenceSource: InferenceSource.IN_CLOUD
+      }
+    });
+    const okRes = await executeHybridInference<{ summary: string }>({
+      taskKey: 'preliminary_summary',
+      prompt: 'Test fail-open preflight',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.data?.summary).toBe('Cloud ok without enforcement');
+    expect(mockVerifyAppCheckToken).not.toHaveBeenCalled();
+
+    // 2. 403 App Check rejection -> app_check, 0 retries, 0 model fallback
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValue(new Error('403 PERMISSION_DENIED: AppCheck attestation failed'));
+    const appCheck403 = await executeHybridInference({
+      taskKey: 'preliminary_summary',
+      prompt: 'Server App Check 403',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2
+    });
+    expect(appCheck403.ok).toBe(false);
+    expect(appCheck403.failureCategory).toBe('app_check');
+    expect(appCheck403.retryAttempts).toBeUndefined();
+    expect(appCheck403.fallbackOccurred).toBe(false);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    // 3. 403 API referrer / permissions / billing -> access_denied (NOT app_check), 0 retries, 0 fallback
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValue(
+      new Error('403 PERMISSION_DENIED: API_KEY_HTTP_REFERRER_BLOCKED')
+    );
+    const referrer403 = await executeHybridInference({
+      taskKey: 'preliminary_summary',
+      prompt: 'Server Referrer 403',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2
+    });
+    expect(referrer403.ok).toBe(false);
+    expect(referrer403.failureCategory).toBe('access_denied');
+    expect(referrer403.retryAttempts).toBeUndefined();
+    expect(referrer403.fallbackOccurred).toBe(false);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValue(
+      new Error('403 PERMISSION_DENIED: billing must be enabled on this project')
+    );
+    const billing403 = await executeHybridInference({
+      taskKey: 'preliminary_summary',
+      prompt: 'Server Billing 403',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2
+    });
+    expect(billing403.ok).toBe(false);
+    expect(billing403.failureCategory).toBe('access_denied');
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    // 4. 401 API key invalid -> access_denied; 401 UNAUTHENTICATED -> app_check; and JWT/header tokens redacted
+    vi.clearAllMocks();
+    mockGenerateContent.mockRejectedValueOnce(new Error('401 UNAUTHENTICATED: API key not valid'));
+    const invalidKey401 = await executeHybridInference({
+      taskKey: 'preliminary_summary',
+      prompt: 'Invalid key 401',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2
+    });
+    expect(invalidKey401.ok).toBe(false);
+    expect(invalidKey401.failureCategory).toBe('access_denied');
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    const leakedJwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.sig_secret_value_123456';
+    mockGenerateContent.mockRejectedValueOnce(
+      new Error(
+        `401 UNAUTHENTICATED: X-Firebase-AppCheck: ${leakedJwt} FIREBASE_APPCHECK_DEBUG_TOKEN=debug-uuid-secret-999`
+      )
+    );
+    const unauth401 = await executeHybridInference({
+      taskKey: 'preliminary_summary',
+      prompt: 'Token leak check 401',
+      preferredMode: InferenceMode.ONLY_IN_CLOUD,
+      cloudConsentGranted: true,
+      maxTransientRetries: 2
+    });
+    expect(unauth401.ok).toBe(false);
+    expect(unauth401.failureCategory).toBe('app_check');
+    expect(unauth401.errorMessage).not.toContain(leakedJwt);
+    expect(unauth401.errorMessage).not.toContain('debug-uuid-secret-999');
+    expect(unauth401.errorMessage).toContain('[REDACTED_SECRET]');
+
+    const recentErrLog = getAIActivitySummary().recentLogs[0];
+    expect(recentErrLog?.errorMessage).not.toContain(leakedJwt);
+    expect(recentErrLog?.errorMessage).not.toContain('debug-uuid-secret-999');
   });
 });

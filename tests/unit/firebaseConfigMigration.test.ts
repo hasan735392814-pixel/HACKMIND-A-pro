@@ -102,6 +102,7 @@ describe('Firebase Migration Config & Error Formatting', () => {
 
     expect(status.configured).toBe(true);
     expect(status.projectId).toBe('hackmind-ai-pro');
+    expect(status.projectIdMismatch).toBe(false);
     expect(status.firestoreDatabaseId).toBe('(default)');
     expect(mockInitializeFirestore).toHaveBeenCalledTimes(1);
     expect(mockInitializeFirestore).toHaveBeenCalledWith(
@@ -110,6 +111,20 @@ describe('Firebase Migration Config & Error Formatting', () => {
     );
     expect(mockGetFirestore).toHaveBeenCalledTimes(1);
     expect(mockGetFirestore.mock.calls[0]).toHaveLength(1);
+  });
+
+  it('flags projectIdMismatch when VITE_FIREBASE_PROJECT_ID does not match hackmind-ai-pro', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_api_key_placeholder');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:123456:web:abcdef');
+    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '123456');
+    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'hackmind-ai');
+
+    const { getFirebaseConfigStatus } = await import('../../src/services/firebase/config');
+    const status = getFirebaseConfigStatus();
+
+    expect(status.projectId).toBe('hackmind-ai');
+    expect(status.projectIdMismatch).toBe(true);
   });
 
   it('formats common Firebase Auth error codes in EN and AR without exposing raw stack', () => {
