@@ -1,0 +1,184 @@
+name: Lockfile Repair & Verification Diagnostic (Manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repair-and-verify-lockfile:
+    name: Regenerate package-lock.json (Node 24) & Verify CI Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main branch
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js 24 (>=24.12.0)
+        id: setup_node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify Node.js (>=24.12.0) and npm versions
+        id: check_node
+        run: |
+          set -euo pipefail
+          NODE_VER="$(node -v)"
+          NPM_VER="$(npm -v)"
+          echo "Node.js version: ${NODE_VER}"
+          echo "npm version: ${NPM_VER}"
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            if (maj !== 24 || min < 12) {
+              console.error(`Unsupported Node.js version: ${process.versions.node}. Required >=24.12.0 (major 24).`);
+              process.exit(1);
+            }
+          '
+          {
+            echo "NODE_VERSION=${NODE_VER}"
+            echo "NPM_VERSION=${NPM_VER}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java 21 (Temurin) for Firestore Emulator
+        id: setup_java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Verify Java 21 runtime
+        id: check_java
+        run: |
+          set -euo pipefail
+          JAVA_VER="$(java -version 2>&1 | head -n 1)"
+          echo "Java version: ${JAVA_VER}"
+          echo "JAVA_VERSION=${JAVA_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate package-lock.json cleanly from package.json
+        id: regen_lockfile
+        run: |
+          set -euo pipefail
+          rm -rf node_modules package-lock.json
+          mkdir -p lockfile-repair-artifacts
+          npm install --package-lock-only --ignore-scripts --include=optional --no-audit --no-fund 2>&1 | tee lockfile-repair-artifacts/npm-lockfile-regen.log
+          git diff --exit-code package.json
+          LOCK_SHA256="$(sha256sum package-lock.json | awk '{print $1}')"
+          echo "Generated package-lock.json SHA-256: ${LOCK_SHA256}"
+          echo "LOCK_SHA256=${LOCK_SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify clean install via npm ci --include=optional
+        id: npm_ci
+        run: |
+          set -euo pipefail
+          rm -rf node_modules
+          mkdir -p lockfile-repair-artifacts
+          npm ci --include=optional 2>&1 | tee lockfile-repair-artifacts/npm-ci.log
+          node -e '
+            const fs = require("fs");
+            const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+            const keys = Object.keys(lock.packages || {});
+            const checks = [
+              ["@tailwindcss/oxide", k => k.includes("@tailwindcss/oxide")],
+              ["@esbuild", k => k.includes("@esbuild/") || k === "node_modules/esbuild"],
+              ["lightningcss", k => k.includes("lightningcss")],
+              ["@rolldown/binding", k => k.includes("@rolldown/binding")],
+              ["fsevents", k => k.endsWith("/fsevents") || k === "node_modules/fsevents"],
+              ["napi-windows-process-start-time", k => k.includes("napi-windows-process-start-time")]
+            ];
+            const summary = checks.map(([name, fn]) => `${name}: ${keys.filter(fn).length} lockfile entries`).join("\n");
+            console.log(summary);
+            fs.writeFileSync("lockfile-repair-artifacts/optional-deps-check.txt", summary + "\n");
+          '
+
+      - name: Lint Firestore Security Rules
+        id: rules_lint
+        run: npx eslint firestore.rules
+
+      - name: TypeScript typecheck
+        id: typecheck
+        run: npx tsc --noEmit
+
+      - name: ESLint & TypeScript lint script
+        id: lint
+        run: npm run lint
+
+      - name: Run Unit, Integration, and Firestore Rules Spec tests
+        id: unit_and_spec_tests
+        run: npm test -- --reporter=verbose
+
+      - name: Run Production Build
+        id: prod_build
+        run: npm run build
+
+      - name: Run Firestore Emulator Security Rules suite (Java 21)
+        id: emulator_tests
+        run: ./node_modules/.bin/firebase emulators:exec --project demo-hackmind-test --only firestore "npx vitest run tests/security/firestoreRules.emulator.test.ts --reporter=verbose"
+
+      - name: Generate report and stage package-lock.json artifact
+        if: always()
+        run: |
+          mkdir -p lockfile-repair-artifacts
+          if [ -f package-lock.json ]; then
+            cp package-lock.json lockfile-repair-artifacts/package-lock.json
+            ACTUAL_SHA256="$(sha256sum package-lock.json | awk '{print $1}')"
+          else
+            ACTUAL_SHA256="MISSING"
+          fi
+          {
+            echo "=== HACKMIND AI PRO — Lockfile Repair & CI Verification Report ==="
+            echo "Repository: ${{ github.repository }}"
+            echo "Ref: ${{ github.ref }}"
+            echo "Base Commit SHA: ${{ github.sha }}"
+            echo "Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo "--- Runtime Versions ---"
+            echo "Node.js: ${{ steps.check_node.outputs.NODE_VERSION || 'not-recorded' }}"
+            echo "npm: ${{ steps.check_node.outputs.NPM_VERSION || 'not-recorded' }}"
+            echo "Java: ${{ steps.check_java.outputs.JAVA_VERSION || 'not-recorded' }}"
+            echo ""
+            echo "--- Step Outcomes ---"
+            echo "npm install --package-lock-only --ignore-scripts --include=optional --no-audit --no-fund: ${{ steps.regen_lockfile.outcome }}"
+            echo "npm ci --include=optional: ${{ steps.npm_ci.outcome }}"
+            echo "Lint Firestore Rules (npx eslint firestore.rules): ${{ steps.rules_lint.outcome }}"
+            echo "TypeScript (npx tsc --noEmit): ${{ steps.typecheck.outcome }}"
+            echo "Lint (npm run lint): ${{ steps.lint.outcome }}"
+            echo "Unit / Integration / Rules-Spec Tests (npm test): ${{ steps.unit_and_spec_tests.outcome }}"
+            echo "Production Build (npm run build): ${{ steps.prod_build.outcome }}"
+            echo "Firestore Emulator Suite (npm run test:rules): ${{ steps.emulator_tests.outcome }}"
+            echo ""
+            echo "--- Generated package-lock.json SHA-256 ---"
+            echo "SHA-256: ${ACTUAL_SHA256}"
+            echo ""
+            if [ -f lockfile-repair-artifacts/optional-deps-check.txt ]; then
+              echo "--- Optional Dependency Entries in Generated package-lock.json ---"
+              cat lockfile-repair-artifacts/optional-deps-check.txt
+              echo ""
+            fi
+            if [ -f lockfile-repair-artifacts/npm-lockfile-regen.log ]; then
+              echo "--- npm install --package-lock-only Output ---"
+              cat lockfile-repair-artifacts/npm-lockfile-regen.log
+              echo ""
+            fi
+            if [ -f lockfile-repair-artifacts/npm-ci.log ]; then
+              echo "--- npm ci --include=optional Output ---"
+              cat lockfile-repair-artifacts/npm-ci.log
+              echo ""
+            fi
+          } > lockfile-repair-artifacts/lockfile-repair-report.txt
+          cat lockfile-repair-artifacts/lockfile-repair-report.txt
+
+      - name: Upload repaired package-lock.json and verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockfile-repair-package-and-report
+          path: |
+            lockfile-repair-artifacts/package-lock.json
+            lockfile-repair-artifacts/lockfile-repair-report.txt
+          retention-days: 14
+          if-no-files-found: error
