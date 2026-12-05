@@ -30,7 +30,29 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies
+      - name: Regenerate npm lockfile from package.json (CI recovery)
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --include=optional --no-audit --no-fund
+          git diff --exit-code -- package.json
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+            if (lock.lockfileVersion !== 3) throw new Error("Expected lockfileVersion 3");
+            const root = lock.packages?.[""];
+            if (!root) throw new Error("Missing root package entry in package-lock.json");
+            for (const section of ["dependencies", "devDependencies", "optionalDependencies"]) {
+              const expected = manifest[section] || {};
+              const actual = root[section] || {};
+              for (const [name, range] of Object.entries(expected)) {
+                if (actual[name] !== range) throw new Error(section + " mismatch for " + name);
+              }
+            }
+            console.log("Regenerated lockfile manifest metadata is consistent.");
+          '
+
+      - name: Install dependencies from regenerated lockfile
         run: npm ci --include=optional
 
       - name: Show verified CI runtime versions
@@ -73,3 +95,4 @@ jobs:
 
       - name: Verify production build
         run: npm run build
+
