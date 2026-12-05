@@ -38,14 +38,18 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      let uid = request.auth != null ? request.auth.uid : '';
+      return uid != '' && isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(uid));
     }
 
     function isApprovedOrganizerOrAdmin() {
-      return isAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvedRole == 'organizer'
+      let uid = request.auth != null ? request.auth.uid : '';
+      return uid != '' && isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          get(/databases/$(database)/documents/users/$(uid)).data.approvedRole == 'organizer'
+        )
       );
     }
 
