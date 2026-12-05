@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, Send } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { FolderGit2, Plus, Send } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -17,10 +18,22 @@ import {
   isValidGitHubRepoUrl,
   isValidHttpUrl
 } from '../utils/validation';
+import { formatActionableError } from '../utils/registrationResolution';
 import {
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../services/hybridAI/inferenceManager';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  INPUT_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatSubmissionStatus } from '../i18n/statusLabels';
 
 export function SubmissionsPage() {
   const { user, emailVerified } = useAuth();
@@ -49,52 +62,82 @@ export function SubmissionsPage() {
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const populateFromProject = (p: Project, tms: Team[]) => {
+  const populateFromProject = useCallback((p: Project, tms: Team[]) => {
     const tm = tms.find((x) => x.id === p.teamId);
     setTitle(p.title);
     setProblemStatement(p.problemStatement || '');
     setProposedSolution(p.proposedSolution || '');
     setTechText((p.technologies || []).join(', '));
     setTrack(tm?.track || '');
-  };
+  }, []);
 
-  const loadAll = async () => {
-    if (!user) return;
+  const fetchSubmissionWorkspace = useCallback(async () => {
+    if (!user) return null;
     const [hacks, tms, projs, subs] = await Promise.all([
       listPublishedHackathons().catch(() => []),
       listUserTeams(user.uid).catch(() => []),
       listUserProjects(user.uid).catch(() => []),
       listUserSubmissions(user.uid).catch(() => [])
     ]);
-    setHackathons(hacks);
-    setTeams(tms);
-    setProjects(projs);
-    setSubmissions(subs);
-    if (projs.length > 0 && !selectedProjectId) {
-      setSelectedProjectId(projs[0].id);
-      populateFromProject(projs[0], tms);
+    return { hacks, tms, projs, subs };
+  }, [user]);
+
+  const loadAll = useCallback(async () => {
+    const data = await fetchSubmissionWorkspace();
+    if (!data) return;
+    setHackathons(data.hacks);
+    setTeams(data.tms);
+    setProjects(data.projs);
+    setSubmissions(data.subs);
+    if (data.projs.length > 0 && !selectedProjectId) {
+      setSelectedProjectId(data.projs[0].id);
+      populateFromProject(data.projs[0], data.tms);
     }
-  };
+  }, [fetchSubmissionWorkspace, populateFromProject, selectedProjectId]);
 
   useEffect(() => {
-    void loadAll();
-    const cached = loadOfflineDraftWork<{
-      title?: string;
-      shortDescription?: string;
-      fullDescription?: string;
-      githubUrl?: string;
-      demoUrl?: string;
-      videoUrl?: string;
-    }>('submission_form');
-    if (cached?.payload && !editingSub) {
-      if (cached.payload.title) setTitle(cached.payload.title);
-      if (cached.payload.shortDescription) setShortDescription(cached.payload.shortDescription);
-      if (cached.payload.fullDescription) setFullDescription(cached.payload.fullDescription);
-      if (cached.payload.githubUrl) setGithubUrl(cached.payload.githubUrl);
-      if (cached.payload.demoUrl) setDemoUrl(cached.payload.demoUrl);
-      if (cached.payload.videoUrl) setVideoUrl(cached.payload.videoUrl);
-    }
-  }, [user]);
+    let active = true;
+    void (async () => {
+      const data = await fetchSubmissionWorkspace();
+      if (!active) return;
+      if (data) {
+        setHackathons(data.hacks);
+        setTeams(data.tms);
+        setProjects(data.projs);
+        setSubmissions(data.subs);
+        if (data.projs.length > 0) {
+          setSelectedProjectId((prev) => {
+            if (prev) return prev;
+            populateFromProject(data.projs[0], data.tms);
+            return data.projs[0].id;
+          });
+        }
+      }
+      const cached = loadOfflineDraftWork<{
+        title?: string;
+        shortDescription?: string;
+        fullDescription?: string;
+        githubUrl?: string;
+        demoUrl?: string;
+        videoUrl?: string;
+      }>('submission_form');
+      if (cached?.payload) {
+        if (cached.payload.title) setTitle((prev) => prev || cached.payload.title || '');
+        if (cached.payload.shortDescription) {
+          setShortDescription((prev) => prev || cached.payload.shortDescription || '');
+        }
+        if (cached.payload.fullDescription) {
+          setFullDescription((prev) => prev || cached.payload.fullDescription || '');
+        }
+        if (cached.payload.githubUrl) setGithubUrl((prev) => prev || cached.payload.githubUrl || '');
+        if (cached.payload.demoUrl) setDemoUrl((prev) => prev || cached.payload.demoUrl || '');
+        if (cached.payload.videoUrl) setVideoUrl((prev) => prev || cached.payload.videoUrl || '');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [fetchSubmissionWorkspace, populateFromProject]);
 
   useEffect(() => {
     if (!editingSub && (title || shortDescription || fullDescription || githubUrl)) {
@@ -300,7 +343,7 @@ export function SubmissionsPage() {
             : 'Submission draft saved.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save submission');
+      setErrorMsg(formatActionableError(err, 'Failed to save submission'));
     } finally {
       setBusy(false);
     }
@@ -313,39 +356,30 @@ export function SubmissionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.submissions}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.submissions}
+        description={
+          locale === 'ar'
             ? 'تحقق من الروابط والمواعيد النهائية قبل التسليم النهائي للتحكيم.'
-            : 'Draft, validate URLs, enforce deadlines, and submit your team deliverables for evaluation.'}
-        </p>
-      </div>
+            : 'Draft, validate URLs, enforce deadlines, and submit your team deliverables for evaluation.'
+        }
+        icon={<FolderGit2 className="h-5 w-5" />}
+      />
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {feedback}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               {locale === 'ar' ? 'تسليمات الفريق' : 'Team Submissions'} ({submissions.length})
             </h2>
             {editingSub && (
               <button
                 type="button"
                 onClick={resetForNewSubmission}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-medium"
+                className={BTN_SECONDARY_CLS}
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'تسليم جديد' : 'New Submission'}</span>
@@ -353,43 +387,64 @@ export function SubmissionsPage() {
             )}
           </div>
           {submissions.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 text-xs text-slate-500">
-              {locale === 'ar'
-                ? 'لا توجد تسليمات بعد. أنشئ مشروعاً في مساحة المشاركين ثم أعد تسليمك هنا.'
-                : 'No submissions yet. Create a project in Builder Workspace, then prepare your submission here.'}
-            </div>
+            <EmptyStateCard
+              icon={<FolderGit2 className="h-5 w-5" />}
+              title={locale === 'ar' ? 'لا توجد تسليمات بعد' : 'No submissions yet'}
+              description={
+                locale === 'ar'
+                  ? 'أنشئ مشروعاً في مساحة المشاركين ثم جهّز تسليمك هنا.'
+                  : 'Create a project in Builder Workspace, then prepare your submission here.'
+              }
+              action={
+                <Link to="/app/builder" className={BTN_PRIMARY_CLS}>
+                  {t.sidebar.builder}
+                </Link>
+              }
+            />
           ) : (
-            submissions.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => loadSubmissionForEdit(sub)}
-                className={`w-full text-start rounded-xl border p-4 space-y-1 ${
-                  editingSub?.id === sub.id
-                    ? 'border-blue-500 bg-blue-500/5'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
-                }`}
-              >
-                <div className="text-xs text-blue-500 font-mono capitalize">{sub.status}</div>
-                <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                  {sub.title}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {sub.teamName} · {sub.track}
-                </div>
-              </button>
-            ))
+            submissions.map((sub) => {
+              const subTone =
+                sub.status === 'evaluated'
+                  ? 'success'
+                  : sub.status === 'under_review'
+                    ? 'warning'
+                    : sub.status === 'submitted'
+                      ? 'accent'
+                      : 'neutral';
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => loadSubmissionForEdit(sub)}
+                  className={`w-full text-start rounded-2xl border p-4 space-y-1.5 min-h-[44px] transition-colors ${
+                    editingSub?.id === sub.id
+                      ? 'border-indigo-500 bg-indigo-500/5 shadow-sm'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <StatusChip tone={subTone}>
+                    {formatSubmissionStatus(sub.status, locale)}
+                  </StatusChip>
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                    {sub.title}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {sub.teamName} · {sub.track}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
 
         <form
           onSubmit={(e) => void handleSaveSubmission(e, false)}
-          className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4"
+          className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm"
         >
           {selectedHackObj && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070B14] px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">{selectedHackObj.title}</span>
-              <span className="font-mono text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070B14] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-900 dark:text-white">{selectedHackObj.title}</span>
+              <span className="font-mono text-slate-500 tabular-nums">
                 {locale === 'ar' ? 'موعد التسليم:' : 'Due:'}{' '}
                 {selectedHackObj.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
               </span>
@@ -398,14 +453,14 @@ export function SubmissionsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'المشروع المرتبط' : 'Linked Project'}
               </label>
               <select
                 value={selectedProjectId}
                 onChange={(e) => handleProjectSelectionChange(e.target.value)}
                 disabled={Boolean(editingSub)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm disabled:opacity-60"
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="">
                   {locale === 'ar' ? 'اختر مشروعاً...' : 'Select project...'}
@@ -418,7 +473,7 @@ export function SubmissionsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'مسار المنافسة' : 'Competition Track'}
               </label>
               <input
@@ -426,14 +481,14 @@ export function SubmissionsPage() {
                 value={track}
                 onChange={(e) => setTrack(e.target.value)}
                 placeholder="Hybrid Edge AI"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'عنوان المشروع' : 'Project Title'}
               </label>
               <input
@@ -441,11 +496,11 @@ export function SubmissionsPage() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'ملخص قصير (حد أقصى 300 حرف)' : 'Short Pitch (max 300 chars)'}
               </label>
               <input
@@ -454,51 +509,51 @@ export function SubmissionsPage() {
                 maxLength={300}
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
               {locale === 'ar' ? 'الوصف التقني الكامل' : 'Full Technical Description'}
             </label>
             <textarea
               rows={4}
               value={fullDescription}
               onChange={(e) => setFullDescription(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'وصف المشكلة' : 'Problem Statement'}
               </label>
               <textarea
                 rows={2}
                 value={problemStatement}
                 onChange={(e) => setProblemStatement(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'الحل المقترح' : 'Proposed Solution'}
               </label>
               <textarea
                 rows={2}
                 value={proposedSolution}
                 onChange={(e) => setProposedSolution(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'رابط مستودع GitHub' : 'GitHub Repository URL'}
               </label>
               <input
@@ -506,11 +561,11 @@ export function SubmissionsPage() {
                 placeholder="https://github.com/org/repo"
                 value={githubUrl}
                 onChange={(e) => setGithubUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'رابط العرض المباشر' : 'Live Demo URL'}
               </label>
               <input
@@ -518,11 +573,11 @@ export function SubmissionsPage() {
                 placeholder="https://demo.example.com"
                 value={demoUrl}
                 onChange={(e) => setDemoUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar' ? 'رابط فيديو العرض' : 'Demo Video URL'}
               </label>
               <input
@@ -530,14 +585,14 @@ export function SubmissionsPage() {
                 placeholder="https://youtu.be/..."
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar'
                   ? 'التقنيات المستخدمة (مفصولة بفاصلة)'
                   : 'Technologies (comma-separated)'}
@@ -546,11 +601,11 @@ export function SubmissionsPage() {
                 type="text"
                 value={techText}
                 onChange={(e) => setTechText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {locale === 'ar'
                   ? 'روابط صور الواجهة (حتى 6 روابط، كل رابط في سطر)'
                   : 'Screenshot URLs (up to 6, one per line)'}
@@ -560,7 +615,7 @@ export function SubmissionsPage() {
                 value={screenshotUrlsText}
                 onChange={(e) => setScreenshotUrlsText(e.target.value)}
                 placeholder="https://..."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
           </div>
@@ -569,7 +624,7 @@ export function SubmissionsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+              className={BTN_SECONDARY_CLS}
             >
               {locale === 'ar' ? 'حفظ المسودة' : 'Save Draft'}
             </button>
@@ -577,7 +632,7 @@ export function SubmissionsPage() {
               type="button"
               disabled={busy}
               onClick={(e) => void handleSaveSubmission(e, true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className={BTN_PRIMARY_CLS}
             >
               <Send className="h-3.5 w-3.5" />
               <span>{locale === 'ar' ? 'تسليم المشروع نهائياً' : 'Submit Final Project'}</span>

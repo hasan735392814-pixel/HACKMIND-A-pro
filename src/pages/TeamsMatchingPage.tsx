@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
-import { Sparkles, UserPlus, XCircle } from 'lucide-react';
+import { Sparkles, UserPlus, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -24,6 +25,16 @@ import type { Hackathon, Team, TeamInvitation, UserProfile } from '../types/doma
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
 import { formatActionableError } from '../utils/registrationResolution';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatAvailability, formatInvitationStatus } from '../i18n/statusLabels';
 
 interface AIMatchAnalysis {
   compatibilityScore?: number;
@@ -49,8 +60,8 @@ export function TeamsMatchingPage() {
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadData = useCallback(async () => {
-    if (!user || !profile) return;
+  const fetchMatchingData = useCallback(async () => {
+    if (!user || !profile) return null;
     const [hacksRes, tmsRes, candidatesRes, invsRes] = await Promise.allSettled([
       listPublishedHackathons(),
       listUserTeams(user.uid),
@@ -64,20 +75,41 @@ export function TeamsMatchingPage() {
     const fetchedCandidates = candidatesRes.status === 'fulfilled' ? candidatesRes.value : (errors.push(formatActionableError(candidatesRes.reason, 'Failed to load teammates')), []);
     const invs = invsRes.status === 'fulfilled' ? invsRes.value : (errors.push(formatActionableError(invsRes.reason, 'Failed to load invitations')), []);
 
-    if (errors.length > 0) {
-      setErrorMsg(errors[0]);
-    }
-
-    setHackathons(hacks);
-    setMyTeams(tms);
-    setCandidates(fetchedCandidates);
-    setSelectedTeamId((prev) => (prev && tms.some((x) => x.id === prev) ? prev : tms[0]?.id || ''));
-    setInvitations(invs);
+    return { errors, hacks, tms, fetchedCandidates, invs };
   }, [user, profile]);
 
+  const applyMatchingData = useCallback(
+    (data: NonNullable<Awaited<ReturnType<typeof fetchMatchingData>>>) => {
+      if (data.errors.length > 0) {
+        setErrorMsg(data.errors[0]);
+      }
+      setHackathons(data.hacks);
+      setMyTeams(data.tms);
+      setCandidates(data.fetchedCandidates);
+      setSelectedTeamId((prev) =>
+        prev && data.tms.some((x) => x.id === prev) ? prev : data.tms[0]?.id || ''
+      );
+      setInvitations(data.invs);
+    },
+    []
+  );
+
+  const loadData = useCallback(async () => {
+    const data = await fetchMatchingData();
+    if (data) applyMatchingData(data);
+  }, [applyMatchingData, fetchMatchingData]);
+
   useEffect(() => {
-    void loadData();
-  }, [loadData, emailVerified]);
+    let active = true;
+    void (async () => {
+      const data = await fetchMatchingData();
+      if (!active || !data) return;
+      applyMatchingData(data);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [applyMatchingData, fetchMatchingData, emailVerified]);
 
   const selectedTeam = myTeams.find((tm) => tm.id === selectedTeamId) || myTeams[0] || null;
   const matches = useMemo(
@@ -190,7 +222,7 @@ export function TeamsMatchingPage() {
           : `Invitation sent to ${match.candidate.displayName}.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send invitation');
+      setErrorMsg(formatActionableError(err, 'Failed to send invitation'));
     } finally {
       setBusy(false);
     }
@@ -251,7 +283,7 @@ export function TeamsMatchingPage() {
       await loadData();
       setFeedback(locale === 'ar' ? 'تم إلغاء الدعوة.' : 'Invitation cancelled.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to cancel invitation');
+      setErrorMsg(formatActionableError(err, 'Failed to cancel invitation'));
     } finally {
       setBusy(false);
     }
@@ -261,18 +293,17 @@ export function TeamsMatchingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.teams}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.teams}
+        description={
+          locale === 'ar'
             ? 'مطابقة عادلة تعتمد فقط على المهارات والأدوار والخبرة والتفرغ دون أي تعيين تلقائي.'
-            : 'Fair skill, role, availability, and interest matching. You control every invitation and acceptance.'}
-        </p>
-      </div>
+            : 'Fair skill, role, availability, and interest matching. You control every invitation and acceptance.'
+        }
+        icon={<Users className="h-5 w-5" />}
+      />
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
         <InferenceModeSelector
           mode={aiMode}
           onChange={setAiMode}
@@ -281,20 +312,12 @@ export function TeamsMatchingPage() {
         />
       </div>
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {feedback}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Invitations */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
-        <h2 className="font-display text-base font-semibold">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
+        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
           {locale === 'ar' ? 'دعوات الفرق' : 'Team Invitations'} ({invitations.length})
         </h2>
         {invitations.length === 0 ? (
@@ -307,14 +330,25 @@ export function TeamsMatchingPage() {
           <div className="space-y-2">
             {invitations.map((inv) => {
               const isIncoming = inv.toUserId === user?.uid;
+              const invTone =
+                inv.status === 'accepted'
+                  ? 'success'
+                  : inv.status === 'rejected' || inv.status === 'cancelled'
+                    ? 'danger'
+                    : 'warning';
               return (
                 <div
                   key={inv.id}
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
-                  <div>
-                    <div className="font-semibold text-slate-900 dark:text-white">
-                      {inv.teamName} · {inv.roleOffered}
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {inv.teamName} · {inv.roleOffered}
+                      </span>
+                      <StatusChip tone={invTone}>
+                        {formatInvitationStatus(inv.status, locale)}
+                      </StatusChip>
                     </div>
                     <div className="text-slate-500">
                       {isIncoming
@@ -323,17 +357,16 @@ export function TeamsMatchingPage() {
                           : `From ${inv.fromUserName}`
                         : locale === 'ar'
                           ? `إلى ${inv.toUserName}`
-                          : `To ${inv.toUserName}`}{' '}
-                      · {locale === 'ar' ? 'الحالة:' : 'Status:'} {inv.status}
+                          : `To ${inv.toUserName}`}
                     </div>
                   </div>
                   {isIncoming && inv.status === 'pending' && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRespondInvitation(inv, true)}
-                        className="rounded-md bg-blue-600 px-3 py-1.5 font-semibold text-white"
+                        className={BTN_PRIMARY_CLS}
                       >
                         {t.common.accept}
                       </button>
@@ -341,7 +374,7 @@ export function TeamsMatchingPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRespondInvitation(inv, false)}
-                        className="rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1.5"
+                        className={BTN_SECONDARY_CLS}
                       >
                         {t.common.decline}
                       </button>
@@ -352,7 +385,7 @@ export function TeamsMatchingPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleCancelInvitation(inv)}
-                      className="inline-flex items-center gap-1 rounded-md border border-red-400/50 px-3 py-1.5 text-red-600 dark:text-red-400"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-400/50 px-3 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       <span>{t.common.cancel}</span>
@@ -368,15 +401,15 @@ export function TeamsMatchingPage() {
       {/* Matching Recommendations */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-base font-semibold">
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
             {locale === 'ar' ? 'زملاء الفريق المتوافقون' : 'Compatible Teammates'} (
             {visibleMatches.length})
           </h2>
-          {myTeams.length > 0 && (
+          {myTeams.length > 0 ? (
             <select
               value={selectedTeamId}
               onChange={(e) => setSelectedTeamId(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-1.5 text-xs"
+              className={SELECT_CLS}
             >
               {myTeams.map((tm) => (
                 <option key={tm.id} value={tm.id}>
@@ -388,15 +421,28 @@ export function TeamsMatchingPage() {
                 </option>
               ))}
             </select>
+          ) : (
+            <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
+              {locale === 'ar' ? 'أنشئ فريقاً في مساحة المشاركين' : 'Create a team in Builder Workspace'}
+            </Link>
           )}
         </div>
 
         {visibleMatches.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 text-xs text-slate-500">
-            {locale === 'ar'
-              ? 'لا يوجد مرشحون مطابقون حالياً. حدّث مهاراتك وتفضيل الفريق في ملفك الشخصي.'
-              : 'No matching candidates available right now. Update your Profile skills & team preference to appear in matching.'}
-          </div>
+          <EmptyStateCard
+            icon={<Users className="h-5 w-5" />}
+            title={locale === 'ar' ? 'لا يوجد مرشحون مطابقون حالياً' : 'No matching candidates available'}
+            description={
+              locale === 'ar'
+                ? 'حدّث مهاراتك وتفضيل الفريق في ملفك الشخصي لتظهر في المطابقة.'
+                : 'Update your Profile skills & team preference to appear in matching.'
+            }
+            action={
+              <Link to="/app/profile" className={BTN_PRIMARY_CLS}>
+                {t.sidebar.profile}
+              </Link>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleMatches.map((m) => {
@@ -412,21 +458,21 @@ export function TeamsMatchingPage() {
               return (
                 <div
                   key={m.candidate.uid}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3"
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-semibold text-slate-900 dark:text-white">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">
                         {m.candidate.displayName}
                       </div>
                       <div className="text-xs text-slate-500">
                         {m.candidate.title || m.candidate.experienceLevel} ·{' '}
-                        {m.candidate.availability.replace('_', ' ')}
+                        {formatAvailability(m.candidate.availability, locale)}
                       </div>
                     </div>
-                    <span className="font-mono text-sm font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+                    <StatusChip tone="accent" className="font-mono tabular-nums">
                       {m.score}% {locale === 'ar' ? 'توافق' : 'match'}
-                    </span>
+                    </StatusChip>
                   </div>
 
                   {m.candidate.skills?.length > 0 && (
@@ -463,7 +509,7 @@ export function TeamsMatchingPage() {
                       type="button"
                       disabled={busy || alreadyInvited || isSelectedTeamClosed || isSelectedTeamFull}
                       onClick={() => void handleInvite(m)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                      className={BTN_PRIMARY_CLS}
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       <span>
@@ -480,7 +526,7 @@ export function TeamsMatchingPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleAnalyzeWithAI(m)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold"
+                      className={BTN_SECONDARY_CLS}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>{locale === 'ar' ? 'تحليل التوافق بالذكاء' : 'AI Match Insight'}</span>
@@ -488,7 +534,7 @@ export function TeamsMatchingPage() {
                     <button
                       type="button"
                       onClick={() => setDismissedIds((prev) => [...prev, m.candidate.uid])}
-                      className="rounded-lg px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      className="inline-flex items-center justify-center rounded-xl px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
                     >
                       {locale === 'ar' ? 'تجاهل' : 'Ignore'}
                     </button>

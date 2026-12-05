@@ -1,0 +1,851 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
+import {
+  approveOwnPendingRegistration,
+  getHackathonById,
+  listUserRegistrations,
+  registerForHackathon,
+  withdrawParticipantRegistration,
+  reapplyForHackathon,
+  createNotification
+} from '../services/firebase/firestoreService';
+import type { Hackathon, HackathonRegistration } from '../types/domain';
+import { isDeadlinePassed } from '../utils/validation';
+import { formatActionableError } from '../utils/registrationResolution';
+import {
+  Clock,
+  Globe,
+  MapPin,
+  Trophy,
+  Users,
+  Award,
+  CheckCircle2,
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  ShieldCheck,
+  Send,
+  Layers,
+  Sparkles,
+  FileText
+} from 'lucide-react';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  SELECT_CLS,
+  StatusAlert
+} from '../components/common/SaaSUi';
+
+export function HackathonDetailPage() {
+  const { hackathonId } = useParams<{ hackathonId: string }>();
+  const { user, profile, emailVerified } = useAuth();
+  const { locale, t } = useLanguage();
+  const isRtl = locale === 'ar';
+
+  const [hackathon, setHackathon] = useState<Hackathon | null>(null);
+  const [registration, setRegistration] = useState<HackathonRegistration | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  // Registration modal / form state
+  const [preferredTrack, setPreferredTrack] = useState('');
+  const [motivation, setMotivation] = useState('');
+  const [showRegForm, setShowRegForm] = useState(false);
+
+  const fetchHackathonDetails = useCallback(async () => {
+    if (!hackathonId) return { h: null as Hackathon | null, found: null as HackathonRegistration | null };
+    const [h, regs] = await Promise.all([
+      getHackathonById(hackathonId).catch((err) => {
+        const msg = formatActionableError(err, '');
+        if (msg.toLowerCase().includes('missing or insufficient permissions')) {
+          return null;
+        }
+        throw err;
+      }),
+      user ? listUserRegistrations(user.uid).catch(() => []) : Promise.resolve([])
+    ]);
+    const found = h ? regs.find((r) => r.hackathonId === h.id) || null : null;
+    return { h, found };
+  }, [hackathonId, user]);
+
+  const reloadData = useCallback(async () => {
+    if (!hackathonId) return;
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const { h, found } = await fetchHackathonDetails();
+      setHackathon(h);
+      setRegistration(found);
+      if (h?.tracks && h.tracks.length > 0) {
+        setPreferredTrack((prev) => prev || h.tracks[0]);
+      }
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to load hackathon details'));
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchHackathonDetails, hackathonId]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { h, found } = await fetchHackathonDetails();
+        if (!active) return;
+        setHackathon(h);
+        setRegistration(found);
+        if (h?.tracks && h.tracks.length > 0) {
+          setPreferredTrack((prev) => prev || h.tracks[0]);
+        }
+        setErrorMsg('');
+      } catch (err) {
+        if (!active) return;
+        setErrorMsg(formatActionableError(err, 'Failed to load hackathon details'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [fetchHackathonDetails]);
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hackathon || !user) return;
+    if (!emailVerified) {
+      setErrorMsg(
+        isRtl
+          ? 'يلزم تأكيد البريد الإلكتروني أولاً قبل التسجيل في الهاكاثون.'
+          : 'Please verify your email address before registering for a hackathon.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const resolvedTrack = preferredTrack.trim() || hackathon.tracks?.[0] || 'General';
+      await registerForHackathon({
+        hackathonId: hackathon.id,
+        organizerId: hackathon.organizerId,
+        userId: user.uid,
+        userName: profile?.displayName || user.displayName || 'Participant',
+        userTitle: profile?.title || 'Builder',
+        preferredTrack: resolvedTrack,
+        motivation: motivation.trim()
+      });
+
+      await createNotification({
+        userId: user.uid,
+        type: 'registration',
+        title: isRtl ? 'تأكيد التسجيل في الهاكاثون' : 'Hackathon Registration Confirmed',
+        message: isRtl
+          ? `تم تسجيلك في ${hackathon.title}.`
+          : `You registered for ${hackathon.title}.`,
+        link: `/app/hackathons/${hackathon.id}`
+      }).catch(() => {});
+
+      setFeedback(isRtl ? 'تم تسجيلك بنجاح في الهاكاثون!' : 'Registered successfully for the hackathon!');
+      setShowRegForm(false);
+      await reloadData();
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Registration failed'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (!registration || !user) return;
+    if (!emailVerified) {
+      setErrorMsg(
+        isRtl
+          ? 'يلزم تأكيد البريد الإلكتروني أولاً لتحديث التسجيل.'
+          : 'Please verify your email address before updating your registration.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await withdrawParticipantRegistration({
+        registration,
+        actorId: user.uid,
+        actorName: profile?.displayName || user.displayName || 'Participant',
+        confirmed: true
+      });
+      setFeedback(isRtl ? 'تم سحب تسجيلك من الهاكاثون.' : 'Registration withdrawn.');
+      await reloadData();
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to withdraw registration'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReapply = async () => {
+    if (!registration || !user || !hackathon) return;
+    if (!emailVerified) {
+      setErrorMsg(
+        isRtl
+          ? 'يلزم تأكيد البريد الإلكتروني أولاً لإعادة تفعيل التسجيل.'
+          : 'Please verify your email address before re-activating your registration.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await reapplyForHackathon(registration.id, {
+        preferredTrack:
+          preferredTrack.trim() ||
+          registration.preferredTrack ||
+          hackathon.tracks?.[0] ||
+          'General',
+        motivation: motivation.trim() || registration.motivation || ''
+      });
+      setFeedback(isRtl ? 'تم إعادة تفعيل تسجيلك بنجاح.' : 'Registration re-activated successfully.');
+      await reloadData();
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to re-activate registration'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPending = async () => {
+    if (!registration || !user || !hackathon) return;
+    if (!emailVerified) {
+      setErrorMsg(
+        isRtl
+          ? 'يلزم تأكيد البريد الإلكتروني أولاً لتفعيل التسجيل.'
+          : 'Please verify your email address before confirming your registration.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await approveOwnPendingRegistration(registration.id, {
+        preferredTrack:
+          preferredTrack.trim() ||
+          registration.preferredTrack ||
+          hackathon.tracks?.[0] ||
+          'General',
+        motivation: motivation.trim() || registration.motivation || ''
+      });
+      setFeedback(isRtl ? 'تم تأكيد وتفعيل تسجيلك بنجاح.' : 'Registration confirmed and activated.');
+      await reloadData();
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to confirm registration'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const BackArrow = isRtl ? ArrowRight : ArrowLeft;
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
+          <span className="text-sm font-medium">{isRtl ? 'جارٍ تحميل الهاكاثون...' : 'Loading hackathon details...'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hackathon) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <AlertCircle className="mx-auto h-12 w-12 text-slate-400" />
+        <h2 className="mt-4 text-xl font-bold text-slate-900 dark:text-white font-display">
+          {isRtl ? 'لم يتم العثور على الهاكاثون' : 'Hackathon Not Found'}
+        </h2>
+        <p className="mt-2 text-sm text-slate-500">
+          {isRtl
+            ? 'الهاكاثون المطلوب غير متاح أو لم يتم نشره بعد.'
+            : 'The requested hackathon may be private, draft, or does not exist.'}
+        </p>
+        <Link
+          to="/app/discover"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+        >
+          <BackArrow className="h-4 w-4" />
+          <span>{isRtl ? 'العودة للدليل' : 'Back to Directory'}</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const isRegClosed = isDeadlinePassed(hackathon.registrationDeadline || '');
+  const isSubClosed = isDeadlinePassed(hackathon.submissionDeadline || '');
+  const isApproved = registration?.status === 'approved';
+  const isPending = registration?.status === 'pending';
+  const isRejected = registration?.status === 'rejected';
+  const isWithdrawn = registration?.status === 'withdrawn';
+  const localizedMode =
+    hackathon.mode === 'online'
+      ? t.common.online
+      : hackathon.mode === 'in_person'
+        ? t.common.inPerson
+        : t.common.hybrid;
+  const localizedStatus =
+    hackathon.status === 'published'
+      ? t.common.published
+      : hackathon.status === 'judging'
+        ? t.common.judging
+        : hackathon.status === 'completed'
+          ? t.common.completed
+          : t.common.draft;
+
+  return (
+    <div className="space-y-8">
+      {/* Back link */}
+      <div>
+        <Link
+          to="/app/discover"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+        >
+          <BackArrow className="h-4 w-4" />
+          <span>{isRtl ? 'العودة إلى دليل الهاكاثونات' : 'Back to Hackathons Directory'}</span>
+        </Link>
+      </div>
+
+      {/* Draft Preview Notice */}
+      {hackathon.status === 'draft' && (
+        <StatusAlert
+          tone="warning"
+          action={
+            <Link
+              to="/app/organizer"
+              className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 min-h-[40px] sm:min-h-[34px] text-xs font-semibold text-white hover:bg-amber-700"
+            >
+              {isRtl ? 'فتح استوديو المنظمين' : 'Open Organizer Studio'}
+            </Link>
+          }
+        >
+          {isRtl
+            ? 'هذا الهاكاثون لا يزال في وضع المسودة (خاص بالمنظم والمسؤولين) حتى يتم نشره.'
+            : 'This hackathon is currently in draft mode and visible only to its organizer and admins.'}
+        </StatusAlert>
+      )}
+
+      {/* Notifications */}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+
+      {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
+
+      {/* Hero Header Card */}
+      <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+        {/* Cover banner */}
+        <div className="h-48 w-full bg-gradient-to-r from-indigo-900 via-purple-900 to-slate-900 relative flex items-end p-6">
+          {hackathon.coverImageUrl && (
+            <img
+              src={hackathon.coverImageUrl}
+              alt={hackathon.title}
+              className="absolute inset-0 h-full w-full object-cover opacity-30"
+            />
+          )}
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-white/20 px-2.5 py-1 text-xs font-bold text-white backdrop-blur uppercase tracking-wider">
+              {localizedMode}
+            </span>
+            <span
+              className={`rounded-md px-2.5 py-1 text-xs font-bold ${
+                hackathon.status === 'published'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : hackathon.status === 'judging'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                    : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+              }`}
+            >
+              {localizedStatus}
+            </span>
+            {hackathon.resultsPublished && (
+              <span className="rounded-md bg-purple-500/20 border border-purple-500/30 px-2.5 py-1 text-xs font-bold text-purple-300">
+                {isRtl ? 'النتائج معلنة' : 'Results Published'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Content & Action Bar */}
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div className="space-y-2 max-w-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl font-display">
+                {hackathon.title}
+              </h1>
+              {hackathon.tagline && (
+                <p className="text-base font-medium text-slate-600 dark:text-slate-300">
+                  {hackathon.tagline}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 pt-2">
+                <span className="flex items-center gap-1.5">
+                  <Globe className="h-4 w-4 text-indigo-500" />
+                  <span>{hackathon.organizerName || 'Organizer'}</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4 text-slate-400" />
+                  <span>{hackathon.location || 'Global Remote'}</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Users className="h-4 w-4 text-slate-400" />
+                  <span>
+                    {isRtl ? 'الفريق كحد أقصى:' : 'Max Team:'} {hackathon.maxTeamSize || 4}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* Registration status badge / action */}
+            <div className="w-full sm:w-auto rounded-2xl border border-slate-100 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60 sm:min-w-[260px]">
+              {!emailVerified && user && (
+                <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                  {isRtl
+                    ? 'قم بتأكيد بريدك الإلكتروني لتفعيل التسجيل أو تعديله.'
+                    : 'Verify your email address to register or update participation.'}
+                </div>
+              )}
+              {isApproved ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">
+                    <CheckCircle2 className="h-5 w-5" />
+                    <span>{isRtl ? 'أنت مسجل في هذا الهاكاثون' : 'Registered & Confirmed'}</span>
+                  </div>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Link
+                      to="/app/builder"
+                      className={`${BTN_PRIMARY_CLS} w-full`}
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      <span>{isRtl ? 'مساحة بناء المشروع' : 'Builder Workspace'}</span>
+                    </Link>
+                    <Link
+                      to="/app/teams"
+                      className={`${BTN_SECONDARY_CLS} w-full`}
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      <span>{isRtl ? 'تشكيل أو الانضمام لفريق' : 'Teams & Teammates'}</span>
+                    </Link>
+                    <Link
+                      to="/app/submissions"
+                      className={`${BTN_SECONDARY_CLS} w-full`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{isRtl ? 'تسليم المشروع' : 'Project Submission'}</span>
+                    </Link>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting || !emailVerified}
+                    onClick={() => void handleWithdraw()}
+                    className="w-full min-h-[36px] text-center text-[11px] text-slate-400 hover:text-red-500 disabled:opacity-50 transition pt-1"
+                  >
+                    {isRtl ? 'سحب التسجيل' : 'Withdraw Registration'}
+                  </button>
+                </div>
+              ) : isPending ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-sm">
+                    <Clock className="h-5 w-5" />
+                    <span>{isRtl ? 'التسجيل قيد الانتظار' : 'Registration Pending'}</span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isRtl
+                      ? 'قم بتأكيد وتفعيل تسجيلك لتتمكن من إنشاء أو الانضمام إلى فريق.'
+                      : 'Confirm and activate your registration to create or join a team.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={submitting || isRegClosed || !emailVerified || hackathon.status !== 'published'}
+                    onClick={() => void handleConfirmPending()}
+                    className="w-full min-h-[44px] sm:min-h-[38px] rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition"
+                  >
+                    {isRtl ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate'}
+                  </button>
+                </div>
+              ) : isRejected ? (
+                <div className="space-y-2 text-center py-2">
+                  <AlertCircle className="mx-auto h-5 w-5 text-red-500" />
+                  <div className="text-xs font-bold text-red-600 dark:text-red-400">
+                    {isRtl ? 'تم رفض طلب التسجيل' : 'Registration Declined'}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isRtl
+                      ? 'قام منظم الهاكاثون برفض هذا التسجيل ولا يمكن إعادة إرساله.'
+                      : 'This registration was declined by the organizer and cannot be re-submitted.'}
+                  </p>
+                </div>
+              ) : isWithdrawn ? (
+                <div className="space-y-3">
+                  <div className="text-xs text-slate-500">
+                    {isRtl ? 'لقد قمت بسحب تسجيلك سابقاً.' : 'You previously withdrew your registration.'}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting || isRegClosed || !emailVerified || hackathon.status !== 'published'}
+                    onClick={() => void handleReapply()}
+                    className={`${BTN_PRIMARY_CLS} w-full`}
+                  >
+                    {isRtl ? 'إعادة التسجيل' : 'Re-activate Registration'}
+                  </button>
+                </div>
+              ) : isRegClosed ? (
+                <div className="text-center py-2">
+                  <Clock className="mx-auto h-5 w-5 text-amber-500 mb-1" />
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                  </span>
+                </div>
+              ) : hackathon.status !== 'published' ? (
+                <div className="text-center py-2 space-y-1">
+                  <Clock className="mx-auto h-5 w-5 text-blue-500 mb-1" />
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {hackathon.status === 'judging'
+                      ? isRtl
+                        ? 'الهاكاثون في مرحلة التحكيم'
+                        : 'Judging in Progress'
+                      : hackathon.status === 'completed'
+                        ? isRtl
+                          ? 'انتهى الهاكاثون'
+                          : 'Competition Completed'
+                        : isRtl
+                          ? 'مسودة غير منشورة'
+                          : 'Draft Preview'}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isRtl
+                      ? 'التسجيل متاح فقط عندما تكون حالة الهاكاثون منشورة.'
+                      : 'Registration is only open while the hackathon status is published.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                    {isRtl
+                      ? 'التسجيل مجاني ومتاح لجميع المطورين والمبتكرين.'
+                      : 'Free registration open for all developers and creators.'}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!emailVerified}
+                    onClick={() => setShowRegForm(true)}
+                    className={`${BTN_PRIMARY_CLS} w-full`}
+                  >
+                    {isRtl ? 'سجل في الهاكاثون الآن' : 'Register for Hackathon'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Timeline & Deadlines */}
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 dark:border-slate-800/80 pt-6">
+            <div>
+              <div className="text-[11px] text-slate-400">{isRtl ? 'تاريخ البدء' : 'Start Date'}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 tabular-nums">
+                {hackathon.startDate || 'TBD'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-400">{isRtl ? 'تاريخ الانتهاء' : 'End Date'}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 tabular-nums">
+                {hackathon.endDate || 'TBD'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-400">{isRtl ? 'موعد إغلاق التسجيل' : 'Registration Deadline'}</div>
+              <div
+                className={`font-semibold text-xs mt-0.5 tabular-nums ${
+                  isRegClosed ? 'text-red-500' : 'text-slate-800 dark:text-slate-200'
+                }`}
+              >
+                {hackathon.registrationDeadline || 'TBD'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-400">{isRtl ? 'الموعد النهائي للتسليم' : 'Submission Deadline'}</div>
+              <div
+                className={`font-semibold text-xs mt-0.5 tabular-nums ${
+                  isSubClosed ? 'text-red-500' : 'text-indigo-600 dark:text-indigo-400'
+                }`}
+              >
+                {hackathon.submissionDeadline || 'TBD'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Registration Modal */}
+      {showRegForm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowRegForm(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-[#0B1120]"
+          >
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white font-display">
+              {isRtl ? 'التسجيل في الهاكاثون' : 'Register for Hackathon'}
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {hackathon.title} — {hackathon.organizerName}
+            </p>
+
+            <form onSubmit={(e) => void handleRegister(e)} className="mt-5 space-y-4">
+              {hackathon.tracks && hackathon.tracks.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    {isRtl ? 'المسار المفضل' : 'Preferred Track'}
+                  </label>
+                  <select
+                    value={preferredTrack}
+                    onChange={(e) => setPreferredTrack(e.target.value)}
+                    className={`${SELECT_CLS} w-full`}
+                  >
+                    {hackathon.tracks.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {isRtl ? 'الدافع / ماذا تنوي أن تبني؟' : 'Motivation / What do you plan to build?'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                  placeholder={
+                    isRtl
+                      ? 'نبذة موجزة عن فكرتك أو المهارات التي تود تقديمها في الهاكاثون...'
+                      : 'Brief notes on your project idea or what you bring to a team...'
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-[#070B14] dark:text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRegForm(false)}
+                  className={BTN_SECONDARY_CLS}
+                >
+                  {isRtl ? 'إلغاء' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={BTN_PRIMARY_CLS}
+                >
+                  {submitting
+                    ? isRtl
+                      ? 'جارٍ التسجيل...'
+                      : 'Registering...'
+                    : isRtl
+                      ? 'تأكيد التسجيل'
+                      : 'Confirm Registration'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Main Sections Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left Column (2 Cols): Description, Tracks, Rubric */}
+        <div className="lg:col-span-2 space-y-8">
+          {/* About & Description */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white font-display flex items-center gap-2">
+              <FileText className="h-5 w-5 text-indigo-500" />
+              <span>{isRtl ? 'عن الهاكاثون والهدف' : 'About the Hackathon'}</span>
+            </h2>
+            <div className="mt-4 prose prose-sm dark:prose-invert max-w-none text-slate-600 dark:text-slate-300 text-xs leading-relaxed whitespace-pre-line">
+              {hackathon.description}
+            </div>
+          </section>
+
+          {/* Tracks */}
+          {hackathon.tracks && hackathon.tracks.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white font-display flex items-center gap-2">
+                <Layers className="h-5 w-5 text-indigo-500" />
+                <span>{isRtl ? 'مسارات المنافسة' : 'Competition Tracks'}</span>
+              </h2>
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {hackathon.tracks.map((track, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800/80 dark:bg-slate-900/50"
+                  >
+                    <div className="font-semibold text-slate-900 dark:text-white text-xs">{track}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Judging Rubric */}
+          {hackathon.rubric && hackathon.rubric.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white font-display flex items-center gap-2">
+                <Award className="h-5 w-5 text-amber-500" />
+                <span>{isRtl ? 'معايير التحكيم والتقييم' : 'Judging Rubric & Weights'}</span>
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {isRtl
+                  ? 'يتم تقييم المشاريع بشكل عادل ومستقل بناءً على هذه الأوزان المعلنة:'
+                  : 'Projects are evaluated fairly and independently based on these announced weights:'}
+              </p>
+
+              <div className="mt-4 space-y-3">
+                {hackathon.rubric.map((crit) => (
+                  <div
+                    key={crit.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-900/50"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-slate-900 dark:text-white text-xs">
+                        {crit.name}
+                      </div>
+                      {crit.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {crit.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 rounded-lg bg-indigo-500/10 px-2.5 py-1">
+                      {crit.weight}%
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Rules & Eligibility */}
+          {(hackathon.rules || hackathon.eligibility) && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white font-display flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-indigo-500" />
+                <span>{isRtl ? 'الشروط والأحكام والأهلية' : 'Rules & Eligibility'}</span>
+              </h2>
+              {hackathon.eligibility && (
+                <div className="mt-3">
+                  <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1">
+                    {isRtl ? 'أهلية المشاركة:' : 'Eligibility:'}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
+                    {hackathon.eligibility}
+                  </p>
+                </div>
+              )}
+              {hackathon.rules && (
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1">
+                    {isRtl ? 'قواعد المسابقة:' : 'Competition Rules:'}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
+                    {hackathon.rules}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* Right Column (1 Col): Prizes, Technologies, Organizers */}
+        <div className="space-y-6">
+          {/* Prizes */}
+          {hackathon.prizes && hackathon.prizes.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+              <h3 className="font-bold text-slate-900 dark:text-white font-display text-sm flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-amber-500" />
+                <span>{isRtl ? 'الجوائز والتكريم' : 'Prizes & Awards'}</span>
+              </h3>
+              <div className="mt-4 space-y-2.5">
+                {hackathon.prizes.map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2.5 rounded-xl border border-amber-200/60 bg-amber-50/50 p-3 text-xs font-semibold text-amber-900 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-300"
+                  >
+                    <Trophy className="h-4 w-4 shrink-0 text-amber-500" />
+                    <span>{p}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Technologies */}
+          {hackathon.technologies && hackathon.technologies.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+              <h3 className="font-bold text-slate-900 dark:text-white font-display text-sm flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-500" />
+                <span>{isRtl ? 'التقنيات المقترحة' : 'Technologies & Stacks'}</span>
+              </h3>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {hackathon.technologies.map((t, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Quick Links Card */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+            <h3 className="font-bold text-slate-900 dark:text-white font-display text-sm mb-3">
+              {isRtl ? 'روابط سريعة' : 'Quick Actions'}
+            </h3>
+            <div className="space-y-2 text-xs">
+              <Link
+                to="/app/teams"
+                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-slate-700 dark:text-slate-300"
+              >
+                <span>{isRtl ? 'العثور على زملاء فريق' : 'Find Teammates'}</span>
+                {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+              </Link>
+              <Link
+                to="/app/submissions"
+                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-slate-700 dark:text-slate-300"
+              >
+                <span>{isRtl ? 'إرسال مشروعك' : 'Submit Project'}</span>
+                {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+              </Link>
+              <Link
+                to="/app/mentor"
+                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-slate-700 dark:text-slate-300"
+              >
+                <span>{isRtl ? 'استشارة المرشد الذكي' : 'Consult AI Mentor'}</span>
+                {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

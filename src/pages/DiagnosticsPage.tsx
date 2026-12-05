@@ -234,17 +234,12 @@ export function DiagnosticsPage() {
     }
   };
 
-  const refreshCapability = useCallback(
+  const fetchCapabilityReport = useCallback(
     async (isManualRetry = false) => {
       if (capabilityBusyRef.current) return;
       const startSession = activeSessionRef.current;
       const opId = ++capabilityOpIdRef.current;
       capabilityBusyRef.current = true;
-      setChecking(true);
-      setCapabilityError(null);
-      if (isManualRetry) {
-        setCapabilityFeedback(null);
-      }
       try {
         const cap = isManualRetry
           ? await triggerLocalModelRetry(locale)
@@ -257,6 +252,7 @@ export function DiagnosticsPage() {
           return;
         }
         setCapability(cap);
+        setCapabilityError(null);
         if (isManualRetry) {
           setCapabilityFeedback(formatCapabilityFeedback(cap, locale, true));
         }
@@ -286,6 +282,19 @@ export function DiagnosticsPage() {
       }
     },
     [isAr, locale]
+  );
+
+  const refreshCapability = useCallback(
+    async (isManualRetry = false) => {
+      if (capabilityBusyRef.current) return;
+      setChecking(true);
+      setCapabilityError(null);
+      if (isManualRetry) {
+        setCapabilityFeedback(null);
+      }
+      await fetchCapabilityReport(isManualRetry);
+    },
+    [fetchCapabilityReport]
   );
 
   const initializeLocalModel = useCallback(async () => {
@@ -368,10 +377,9 @@ export function DiagnosticsPage() {
     }
   }, [capability, isAr, locale]);
 
-  const refreshFirestoreDiagnostics = useCallback(async () => {
+  const fetchFirestoreDiagnostics = useCallback(async () => {
     const startSession = activeSessionRef.current;
     const opId = ++firestoreOpIdRef.current;
-    setDiagLoading(true);
     try {
       const report = await runHackathonsDiagnostics();
       if (
@@ -410,10 +418,15 @@ export function DiagnosticsPage() {
     }
   }, []);
 
+  const refreshFirestoreDiagnostics = useCallback(async () => {
+    setDiagLoading(true);
+    await fetchFirestoreDiagnostics();
+  }, [fetchFirestoreDiagnostics]);
+
   useEffect(() => {
-    void refreshCapability(false);
-    void refreshFirestoreDiagnostics();
-  }, [refreshCapability, refreshFirestoreDiagnostics]);
+    void fetchCapabilityReport(false);
+    void fetchFirestoreDiagnostics();
+  }, [fetchCapabilityReport, fetchFirestoreDiagnostics]);
 
   useEffect(() => {
     const unsub = subscribeAIActivity(() => {

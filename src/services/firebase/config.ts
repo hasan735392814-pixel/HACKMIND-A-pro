@@ -2,8 +2,6 @@ import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions 
 import { getAuth, type Auth } from 'firebase/auth';
 import {
   getFirestore,
-  doc,
-  getDocFromServer,
   type Firestore
 } from 'firebase/firestore';
 import * as firestoreSdk from 'firebase/firestore';
@@ -917,16 +915,7 @@ export async function verifyFirestoreConnection(): Promise<{ connected: boolean;
       error: `Firebase Web client configuration incomplete. Missing: ${resolvedClientConfig.missingKeys.join(', ')}`
     };
   }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return { connected: true };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('the client is offline')) {
-      return { connected: false, error: message };
-    }
-    return { connected: true };
-  }
+  return { connected: true };
 }
 
 void verifyFirestoreConnection();

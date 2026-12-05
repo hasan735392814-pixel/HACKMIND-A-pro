@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckSquare,
   Copy,
@@ -55,9 +56,24 @@ import {
   indexRegistrationsByHackathon,
   selectPreferredRegistration
 } from '../utils/registrationResolution';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  INPUT_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import {
+  formatRegistrationStatus,
+  formatTaskStatus,
+  formatTeamStatus
+} from '../i18n/statusLabels';
 
 export function BuilderWorkspacePage() {
-  const { user, profile, emailVerified } = useAuth();
+  const { user, profile, emailVerified, isAdmin } = useAuth();
   const { locale, t } = useLanguage();
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
@@ -79,14 +95,30 @@ export function BuilderWorkspacePage() {
   const [editTeamRoles, setEditTeamRoles] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
 
-  // Project forms
+  // Project forms (lazy-load cached local draft synchronously without effect setState)
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [projectTitle, setProjectTitle] = useState('');
-  const [problemStatement, setProblemStatement] = useState('');
-  const [proposedSolution, setProposedSolution] = useState('');
+  const [projectTitle, setProjectTitle] = useState(
+    () =>
+      loadOfflineDraftWork<{ projectTitle?: string }>('builder_project')?.payload?.projectTitle ||
+      ''
+  );
+  const [problemStatement, setProblemStatement] = useState(
+    () =>
+      loadOfflineDraftWork<{ problemStatement?: string }>('builder_project')?.payload
+        ?.problemStatement || ''
+  );
+  const [proposedSolution, setProposedSolution] = useState(
+    () =>
+      loadOfflineDraftWork<{ proposedSolution?: string }>('builder_project')?.payload
+        ?.proposedSolution || ''
+  );
   const [targetUsers, setTargetUsers] = useState('');
-  const [techText, setTechText] = useState('React, TypeScript, Firebase');
+  const [techText, setTechText] = useState(
+    () =>
+      loadOfflineDraftWork<{ techText?: string }>('builder_project')?.payload?.techText ||
+      'React, TypeScript, Firebase'
+  );
   const [projectNotes, setProjectNotes] = useState('');
   const [projectStatus, setProjectStatus] = useState<'ideation' | 'building'>('building');
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -94,11 +126,12 @@ export function BuilderWorkspacePage() {
 
   const [busy, setBusy] = useState(false);
   const [confirmWithdrawRegId, setConfirmWithdrawRegId] = useState<string | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadWorkspace = async () => {
-    if (!user) return;
+  const fetchWorkspaceData = useCallback(async () => {
+    if (!user) return null;
     const [hacksRes, regsRes, tmsRes, projsRes] = await Promise.allSettled([
       listPublishedHackathons(),
       listUserRegistrations(user.uid),
@@ -124,77 +157,87 @@ export function BuilderWorkspacePage() {
         ? projsRes.value
         : (loadErrors.push(formatActionableError(projsRes.reason, 'Failed to load projects')), []);
 
-    if (loadErrors.length > 0) {
-      setErrorMsg(loadErrors.join(' · '));
-    }
-
-    setHackathons(hacks);
-    setRegistrations(regs);
-    setTeams(tms);
-    setProjects(projs);
-
-    if (tms.length > 0) {
-      const rosterEntries = await Promise.all(
-        tms.map(async (tm) => {
-          const members = await listTeamMembers(tm.id).catch(() => []);
-          return [tm.id, members] as const;
-        })
-      );
-      setTeamMembersMap(Object.fromEntries(rosterEntries));
-    } else {
-      setTeamMembersMap({});
-    }
+    const rosterMap =
+      tms.length > 0
+        ? Object.fromEntries(
+            await Promise.all(
+              tms.map(async (tm) => {
+                const members = await listTeamMembers(tm.id).catch(() => []);
+                return [tm.id, members] as const;
+              })
+            )
+          )
+        : {};
 
     const leaderTeams = tms.filter((tm) => tm.leaderId === user.uid);
-    if (leaderTeams.length > 0) {
-      const statusEntries = await Promise.all(
-        leaderTeams.map(async (tm) => {
-          const status = await getTeamJoinCodeStatus(tm.id);
-          return [tm.id, Boolean(status?.active)] as const;
-        })
-      );
-      setLeaderCodeActive(Object.fromEntries(statusEntries));
-    } else {
-      setLeaderCodeActive({});
-    }
+    const codeActiveMap =
+      leaderTeams.length > 0
+        ? Object.fromEntries(
+            await Promise.all(
+              leaderTeams.map(async (tm) => {
+                const status = await getTeamJoinCodeStatus(tm.id);
+                return [tm.id, Boolean(status?.active)] as const;
+              })
+            )
+          )
+        : {};
 
-    const indexed = indexRegistrationsByHackathon(regs, user.uid);
-    const approvedReg = Array.from(indexed.values()).find((r) => r.status === 'approved');
-    setTeamHackathonId((prev) => {
-      if (prev && hacks.some((h) => h.id === prev)) {
-        return prev;
+    return { loadErrors, hacks, regs, tms, projs, rosterMap, codeActiveMap };
+  }, [user]);
+
+  const applyWorkspaceData = useCallback(
+    (data: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceData>>>) => {
+      if (!user) return;
+      if (data.loadErrors.length > 0) {
+        setErrorMsg(data.loadErrors.join(' · '));
       }
-      if (approvedReg) return approvedReg.hackathonId;
-      if (regs.length > 0) return regs[0].hackathonId;
-      if (hacks.length > 0) return hacks[0].id;
-      return '';
-    });
+      setHackathons(data.hacks);
+      setRegistrations(data.regs);
+      setTeams(data.tms);
+      setProjects(data.projs);
+      setTeamMembersMap(data.rosterMap);
+      setLeaderCodeActive(data.codeActiveMap);
 
-    if (tms.length > 0 && !selectedTeamId) {
-      setSelectedTeamId(tms[0].id);
-    }
-    setActiveProject((prev) => {
-      if (projs.length === 0) return null;
-      const synced = prev ? projs.find((p) => p.id === prev.id) : undefined;
-      return synced || projs[0];
-    });
-  };
+      const indexed = indexRegistrationsByHackathon(data.regs, user.uid);
+      const approvedReg = Array.from(indexed.values()).find((r) => r.status === 'approved');
+      setTeamHackathonId((prev) => {
+        if (prev && data.hacks.some((h) => h.id === prev)) {
+          return prev;
+        }
+        if (approvedReg) return approvedReg.hackathonId;
+        if (data.regs.length > 0) return data.regs[0].hackathonId;
+        if (data.hacks.length > 0) return data.hacks[0].id;
+        return '';
+      });
+
+      if (data.tms.length > 0) {
+        setSelectedTeamId((prev) => prev || data.tms[0].id);
+      }
+      setActiveProject((prev) => {
+        if (data.projs.length === 0) return null;
+        const synced = prev ? data.projs.find((p) => p.id === prev.id) : undefined;
+        return synced || data.projs[0];
+      });
+    },
+    [user]
+  );
+
+  const loadWorkspace = useCallback(async () => {
+    const data = await fetchWorkspaceData();
+    if (data) applyWorkspaceData(data);
+  }, [applyWorkspaceData, fetchWorkspaceData]);
 
   useEffect(() => {
-    void loadWorkspace();
-    const cached = loadOfflineDraftWork<{
-      projectTitle?: string;
-      problemStatement?: string;
-      proposedSolution?: string;
-      techText?: string;
-    }>('builder_project');
-    if (cached?.payload && !editingProjectId) {
-      if (cached.payload.projectTitle) setProjectTitle(cached.payload.projectTitle);
-      if (cached.payload.problemStatement) setProblemStatement(cached.payload.problemStatement);
-      if (cached.payload.proposedSolution) setProposedSolution(cached.payload.proposedSolution);
-      if (cached.payload.techText) setTechText(cached.payload.techText);
-    }
-  }, [user, emailVerified]);
+    let active = true;
+    void (async () => {
+      const data = await fetchWorkspaceData();
+      if (!active || !data) return;
+      applyWorkspaceData(data);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [applyWorkspaceData, fetchWorkspaceData, emailVerified]);
 
   useEffect(() => {
     if (!editingProjectId && (projectTitle || problemStatement || proposedSolution)) {
@@ -380,7 +423,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? 'تم تحديث بيانات الفريق.' : 'Team details updated.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update team');
+      setErrorMsg(formatActionableError(err, 'Failed to update team'));
     } finally {
       setBusy(false);
     }
@@ -401,7 +444,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? 'تم قفل تشكيلة الفريق.' : 'Team roster locked.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to lock team');
+      setErrorMsg(formatActionableError(err, 'Failed to lock team'));
     } finally {
       setBusy(false);
     }
@@ -416,7 +459,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? 'تمت إزالة العضو من الفريق.' : 'Member removed from team.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to remove team member');
+      setErrorMsg(formatActionableError(err, 'Failed to remove team member'));
     } finally {
       setBusy(false);
     }
@@ -431,7 +474,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? `غادرت فريق "${tm.name}".` : `Left team "${tm.name}".`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to leave team');
+      setErrorMsg(formatActionableError(err, 'Failed to leave team'));
     } finally {
       setBusy(false);
     }
@@ -446,7 +489,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? `تم حذف الفريق "${tm.name}".` : `Forming team "${tm.name}" deleted.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete team');
+      setErrorMsg(formatActionableError(err, 'Failed to delete team'));
     } finally {
       setBusy(false);
     }
@@ -467,7 +510,7 @@ export function BuilderWorkspacePage() {
           : `New reusable join code issued (previous code invalidated, never stored in plaintext): ${nextCode}`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to rotate join code');
+      setErrorMsg(formatActionableError(err, 'Failed to rotate join code'));
     } finally {
       setBusy(false);
     }
@@ -492,7 +535,7 @@ export function BuilderWorkspacePage() {
           : 'Team join code revoked. Rotate anytime to issue a new invite code.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke join code');
+      setErrorMsg(formatActionableError(err, 'Failed to revoke join code'));
     } finally {
       setBusy(false);
     }
@@ -619,7 +662,7 @@ export function BuilderWorkspacePage() {
             : 'Project workspace created.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save project');
+      setErrorMsg(formatActionableError(err, 'Failed to save project'));
     } finally {
       setBusy(false);
     }
@@ -636,7 +679,7 @@ export function BuilderWorkspacePage() {
       await loadWorkspace();
       setFeedback(locale === 'ar' ? 'تم حذف المشروع.' : 'Project deleted.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete project');
+      setErrorMsg(formatActionableError(err, 'Failed to delete project'));
     } finally {
       setBusy(false);
     }
@@ -668,7 +711,7 @@ export function BuilderWorkspacePage() {
       setNewTaskTitle('');
       await loadWorkspace();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save task');
+      setErrorMsg(formatActionableError(err, 'Failed to save task'));
     } finally {
       setBusy(false);
     }
@@ -698,7 +741,7 @@ export function BuilderWorkspacePage() {
       await saveProject(updated, false);
       setActiveProject(updated);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update task status');
+      setErrorMsg(formatActionableError(err, 'Failed to update task status'));
     } finally {
       setBusy(false);
     }
@@ -706,29 +749,37 @@ export function BuilderWorkspacePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.builder}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.builder}
+        description={
+          locale === 'ar'
             ? 'أدر تسجيلاتك، كوّن فريقك أو انضم برمز دعوة، ونظّم مهام مشروعك.'
-            : 'Manage hackathon registrations, team formation, and project tasks.'}
-        </p>
-      </div>
+            : 'Manage hackathon registrations, team formation, and project tasks.'
+        }
+        icon={<Users className="h-5 w-5" />}
+        actions={
+          isAdmin ? (
+            <button
+              type="button"
+              onClick={() => setShowDiagnostics((prev) => !prev)}
+              className={BTN_SECONDARY_CLS}
+            >
+              {showDiagnostics
+                ? locale === 'ar'
+                  ? 'إخفاء فحص التسجيل'
+                  : 'Hide Registration Diagnostics'
+                : locale === 'ar'
+                  ? 'فحص التسجيل (للمسؤول)'
+                  : 'Registration Diagnostics'}
+            </button>
+          ) : undefined
+        }
+      />
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {feedback}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
-      {user && (
+      {user && isAdmin && showDiagnostics && (
         <RegistrationDiagnosticPanel
           user={user}
           emailVerified={emailVerified}
@@ -741,40 +792,61 @@ export function BuilderWorkspacePage() {
       {/* Registrations + Team Formation */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
             {(() => {
               const resolvedRegistrations = Array.from(
                 indexRegistrationsByHackathon(registrations, user?.uid).values()
               );
               return (
                 <>
-                  <h2 className="font-display text-base font-semibold">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                     {locale === 'ar' ? 'الهاكاثونات المسجل بها' : 'Registered Hackathons'} (
                     {resolvedRegistrations.length})
                   </h2>
                   {resolvedRegistrations.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      {locale === 'ar'
-                        ? 'لا توجد تسجيلات بعد. انتقل إلى استكشاف الهاكاثونات للتسجيل.'
-                        : 'No registrations yet. Visit Discover Hackathons to register for a competition.'}
-                    </p>
+                    <EmptyStateCard
+                      icon={<Users className="h-5 w-5" />}
+                      title={locale === 'ar' ? 'لا توجد تسجيلات بعد' : 'No registrations yet'}
+                      description={
+                        locale === 'ar'
+                          ? 'انتقل إلى استكشاف الهاكاثونات للتسجيل في منافسة.'
+                          : 'Visit Discover Hackathons to register for a competition.'
+                      }
+                      action={
+                        <Link to="/app/discover" className={BTN_PRIMARY_CLS}>
+                          {t.sidebar.discover}
+                        </Link>
+                      }
+                    />
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {resolvedRegistrations.map((reg) => {
                         const h = hackathons.find((x) => x.id === reg.hackathonId);
                         const isConfirming = confirmWithdrawRegId === reg.id;
+                        const regTone =
+                          reg.status === 'approved'
+                            ? 'success'
+                            : reg.status === 'rejected'
+                              ? 'danger'
+                              : reg.status === 'withdrawn'
+                                ? 'neutral'
+                                : 'warning';
                         return (
                           <div
                             key={reg.id}
-                            className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1.5"
+                            className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-xs space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold">{h?.title || reg.hackathonId}</span>
-                              <span className="capitalize text-blue-500 font-medium">{reg.status}</span>
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {h?.title || reg.hackathonId}
+                              </span>
+                              <StatusChip tone={regTone}>
+                                {formatRegistrationStatus(reg.status, locale)}
+                              </StatusChip>
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                               <span>{reg.preferredTrack}</span>
-                              <div className="flex gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 {reg.status === 'pending' &&
                                   emailVerified &&
                                   (!h || (h.status === 'published' && !isDeadlinePassed(h.registrationDeadline))) && (
@@ -782,7 +854,7 @@ export function BuilderWorkspacePage() {
                                       type="button"
                                       disabled={busy}
                                       onClick={() => void handleConfirmPendingReg(reg)}
-                                      className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
+                                      className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
                                     >
                                       {locale === 'ar' ? 'تأكيد وتفعيل' : 'Confirm'}
                                     </button>
@@ -793,7 +865,7 @@ export function BuilderWorkspacePage() {
                                       type="button"
                                       disabled={busy}
                                       onClick={() => setConfirmWithdrawRegId(reg.id)}
-                                      className="text-amber-600 dark:text-amber-400 hover:underline"
+                                      className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
                                     >
                                       {locale === 'ar' ? 'سحب' : 'Withdraw'}
                                     </button>
@@ -803,7 +875,7 @@ export function BuilderWorkspacePage() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void handleDeleteReg(reg)}
-                                    className="text-red-500 hover:underline"
+                                    className="rounded-lg bg-red-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-red-500 hover:bg-red-500/20"
                                   >
                                     {t.common.delete}
                                   </button>
@@ -811,7 +883,7 @@ export function BuilderWorkspacePage() {
                               </div>
                             </div>
                             {isConfirming && (
-                              <div className="rounded border border-amber-500/50 bg-amber-500/10 p-2 text-[11px] text-amber-900 dark:text-amber-200 space-y-1.5">
+                              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-900 dark:text-amber-200 space-y-2">
                                 <div>
                                   {reg.status === 'approved'
                                     ? locale === 'ar'
@@ -821,12 +893,12 @@ export function BuilderWorkspacePage() {
                                       ? 'تأكيد سحب هذا التسجيل؟'
                                       : 'Confirm withdrawing this registration?'}
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void handleWithdrawReg(reg)}
-                                    className="rounded bg-amber-600 px-2 py-0.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                    className="rounded-lg bg-amber-600 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                                   >
                                     {locale === 'ar' ? 'تأكيد السحب' : 'Confirm Withdraw'}
                                   </button>
@@ -834,7 +906,7 @@ export function BuilderWorkspacePage() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => setConfirmWithdrawRegId(null)}
-                                    className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-200"
+                                    className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-slate-700 dark:text-slate-200"
                                   >
                                     {t.common.cancel}
                                   </button>
@@ -853,10 +925,10 @@ export function BuilderWorkspacePage() {
 
           <form
             onSubmit={(e) => void handleCreateTeam(e)}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3"
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
           >
-            <h2 className="font-display text-base font-semibold flex items-center gap-2">
-              <Users className="h-4 w-4 text-blue-500" />
+            <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
+              <Users className="h-4 w-4 text-indigo-500" />
               <span>{locale === 'ar' ? 'إنشاء فريق جديد' : 'Create a Team'}</span>
             </h2>
             {(() => {
@@ -883,7 +955,7 @@ export function BuilderWorkspacePage() {
                   <select
                     value={teamHackathonId}
                     onChange={(e) => setTeamHackathonId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                    className={`${SELECT_CLS} w-full`}
                   >
                     {hackathons.map((h) => {
                       const reg = regByHackathon.get(h.id);
@@ -905,61 +977,57 @@ export function BuilderWorkspacePage() {
                   </select>
 
                   {teamHackathonId && !emailVerified && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-200">
+                    <StatusAlert tone="warning">
                       {locale === 'ar'
                         ? 'يرجى تأكيد بريدك الإلكتروني لتمكين إنشاء الفريق.'
                         : 'Verify your email address before creating a team.'}
-                    </div>
+                    </StatusAlert>
                   )}
 
                   {teamHackathonId && emailVerified && isSelectedApproved && (
-                    <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px] font-medium text-emerald-800 dark:text-emerald-200">
+                    <StatusAlert tone="success">
                       {locale === 'ar'
                         ? 'تمت الموافقة — إنشاء الفريق متاح'
                         : 'Approved — Team creation enabled'}
-                    </div>
+                    </StatusAlert>
                   )}
 
                   {teamHackathonId && emailVerified && !isSelectedApproved && (
-                    <div
-                      className={`rounded-lg border p-2 text-[11px] space-y-1.5 ${
-                        selectedReg?.status === 'rejected'
-                          ? 'border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200'
-                          : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
-                      }`}
+                    <StatusAlert
+                      tone={selectedReg?.status === 'rejected' ? 'error' : 'warning'}
+                      action={
+                        selectedReg?.status === 'pending' && isSelectedPendingEligible ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleConfirmPendingReg(selectedReg)}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {locale === 'ar' ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate Registration'}
+                          </button>
+                        ) : undefined
+                      }
                     >
-                      <div>
-                        {selectedReg?.status === 'pending'
-                          ? isSelectedPendingEligible
+                      {selectedReg?.status === 'pending'
+                        ? isSelectedPendingEligible
+                          ? locale === 'ar'
+                            ? 'تسجيلك قيد الانتظار. اضغط لتأكيده فوراً أو أرسل النموذج لتفعيله وإنشاء الفريق تلقائياً.'
+                            : 'Your registration is still pending. Confirm below or submit this form to activate it immediately and create your team.'
+                          : locale === 'ar'
+                            ? 'تسجيلك معلق وقد انتهى الموعد النهائي للتسجيل في هذا الهاكاثون.'
+                            : 'Your registration is pending and the registration deadline for this hackathon has passed.'
+                        : selectedReg?.status === 'rejected'
+                          ? locale === 'ar'
+                            ? 'تم رفض تسجيلك في هذا الهاكاثون من قِبل المنظم.'
+                            : 'Your registration for this hackathon was rejected by the organizer.'
+                          : selectedReg?.status === 'withdrawn'
                             ? locale === 'ar'
-                              ? 'تسجيلك قيد الانتظار. اضغط أدناه لتأكيده فوراً أو أرسل النموذج لتفعيله وإنشاء الفريق تلقائياً.'
-                              : 'Your registration is still pending. Confirm below or submit this form to activate it immediately and create your team.'
+                              ? 'تم سحب تسجيلك. أعد التقديم في صفحة استكشاف الهاكاثونات قبل انتهاء الموعد.'
+                              : 'Your registration was withdrawn. Re-apply in Discover Hackathons before the deadline to unlock team creation.'
                             : locale === 'ar'
-                              ? 'تسجيلك معلق وقد انتهى الموعد النهائي للتسجيل في هذا الهاكاثون.'
-                              : 'Your registration is pending and the registration deadline for this hackathon has passed.'
-                          : selectedReg?.status === 'rejected'
-                            ? locale === 'ar'
-                              ? 'تم رفض تسجيلك في هذا الهاكاثون من قِبل المنظم.'
-                              : 'Your registration for this hackathon was rejected by the organizer.'
-                            : selectedReg?.status === 'withdrawn'
-                              ? locale === 'ar'
-                                ? 'تم سحب تسجيلك. أعد التقديم في صفحة استكشاف الهاكاثونات قبل انتهاء الموعد.'
-                                : 'Your registration was withdrawn. Re-apply in Discover Hackathons before the deadline to unlock team creation.'
-                              : locale === 'ar'
-                                ? 'أنت غير مسجل في هذا الهاكاثون بعد. سجّل من صفحة استكشاف الهاكاثونات لتفعيل إنشاء الفريق فوراً.'
-                                : 'Not registered for this hackathon yet. Register in Discover Hackathons to unlock team creation immediately.'}
-                      </div>
-                      {selectedReg?.status === 'pending' && isSelectedPendingEligible && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleConfirmPendingReg(selectedReg)}
-                          className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          {locale === 'ar' ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate Registration'}
-                        </button>
-                      )}
-                    </div>
+                              ? 'أنت غير مسجل في هذا الهاكاثون بعد. سجّل من صفحة استكشاف الهاكاثونات لتفعيل إنشاء الفريق فوراً.'
+                              : 'Not registered for this hackathon yet. Register in Discover Hackathons to unlock team creation immediately.'}
+                    </StatusAlert>
                   )}
 
                   <input
@@ -970,14 +1038,14 @@ export function BuilderWorkspacePage() {
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
                     placeholder={locale === 'ar' ? 'اسم الفريق' : 'Team name'}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                    className={INPUT_CLS}
                   />
                   <input
                     type="text"
                     value={teamTrack}
                     onChange={(e) => setTeamTrack(e.target.value)}
                     placeholder={locale === 'ar' ? 'المسار (اختياري)' : 'Track (optional)'}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                    className={INPUT_CLS}
                   />
                   <input
                     type="text"
@@ -988,12 +1056,12 @@ export function BuilderWorkspacePage() {
                         ? 'الأدوار المطلوبة (مفصولة بفاصلة)'
                         : 'Looking for roles (comma-separated)'
                     }
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                    className={INPUT_CLS}
                   />
                   <button
                     type="submit"
                     disabled={busy || !canCreateTeam}
-                    className="w-full rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className={`${BTN_PRIMARY_CLS} w-full`}
                   >
                     {locale === 'ar' ? 'إنشاء الفريق' : 'Create Team'}
                   </button>
@@ -1004,24 +1072,24 @@ export function BuilderWorkspacePage() {
 
           <form
             onSubmit={(e) => void handleJoinByCode(e)}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3"
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
           >
-            <h2 className="font-display text-sm font-semibold">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
               {locale === 'ar' ? 'الانضمام لفريق برمز الدعوة' : 'Join Team by Code'}
             </h2>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 required
                 value={joinCodeInput}
                 onChange={(e) => setJoinCodeInput(e.target.value)}
                 placeholder="HM-XXXXX"
-                className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm font-mono uppercase"
+                className={`${INPUT_CLS} flex-1 font-mono uppercase`}
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+                className={BTN_SECONDARY_CLS}
               >
                 {locale === 'ar' ? 'انضمام' : 'Join'}
               </button>
@@ -1031,8 +1099,8 @@ export function BuilderWorkspacePage() {
 
         {/* Right column: My Teams + Project Workspace */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
-            <h2 className="font-display text-base font-semibold">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               {locale === 'ar' ? 'فرقي' : 'My Teams'} ({teams.length})
             </h2>
             {teams.length === 0 ? (
@@ -1047,24 +1115,28 @@ export function BuilderWorkspacePage() {
                   const codeActive = Boolean(leaderCodeActive[tm.id]);
                   const roster = teamMembersMap[tm.id] || [];
                   const isEditingThisTeam = editingTeamId === tm.id;
+                  const teamTone =
+                    tm.status === 'submitted'
+                      ? 'success'
+                      : tm.status === 'locked'
+                        ? 'warning'
+                        : 'accent';
                   return (
                     <div
                       key={tm.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 text-xs"
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm text-slate-900 dark:text-white">
                             {tm.name}
-                          </span>{' '}
-                          <span className="font-mono text-[11px] uppercase text-blue-500">
-                            ({tm.status})
                           </span>
+                          <StatusChip tone={teamTone}>
+                            {formatTeamStatus(tm.status, locale)}
+                          </StatusChip>
                         </div>
                         {isLeader ? (
-                          <span
-                            className={`text-[11px] font-medium ${codeActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}
-                          >
+                          <StatusChip tone={codeActive ? 'success' : 'neutral'}>
                             {codeActive
                               ? locale === 'ar'
                                 ? 'رمز الدعوة نشط'
@@ -1072,7 +1144,7 @@ export function BuilderWorkspacePage() {
                               : locale === 'ar'
                                 ? 'رمز الدعوة معطّل'
                                 : 'Invite code revoked'}
-                          </span>
+                          </StatusChip>
                         ) : (
                           <span className="text-[11px] text-slate-400">
                             {locale === 'ar' ? 'الرمز لدى قائد الفريق' : 'Leader-only code'}
@@ -1083,7 +1155,7 @@ export function BuilderWorkspacePage() {
                       <div className="text-slate-500">
                         {locale === 'ar' ? 'المسار:' : 'Track:'} {tm.track || 'General'} ·{' '}
                         {locale === 'ar' ? 'الأعضاء:' : 'Members:'}{' '}
-                        {tm.memberIds.length}
+                        <span className="font-mono tabular-nums">{tm.memberIds.length}</span>
                       </div>
 
                       {/* Member Roster */}
@@ -1092,7 +1164,7 @@ export function BuilderWorkspacePage() {
                           ? roster.map((m) => (
                               <div
                                 key={m.uid}
-                                className="inline-flex items-center gap-1.5 rounded border border-slate-200 dark:border-slate-700 px-2 py-1"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1"
                               >
                                 <span className="font-medium text-slate-800 dark:text-slate-200">
                                   {m.displayName}
@@ -1104,9 +1176,9 @@ export function BuilderWorkspacePage() {
                                     disabled={busy}
                                     onClick={() => void handleRemoveMember(tm, m.uid)}
                                     title={locale === 'ar' ? 'إزالة العضو' : 'Remove member'}
-                                    className="text-red-500 hover:text-red-600"
+                                    className="p-1 text-red-500 hover:text-red-600"
                                   >
-                                    <UserMinus className="h-3 w-3" />
+                                    <UserMinus className="h-3.5 w-3.5" />
                                   </button>
                                 )}
                               </div>
@@ -1114,7 +1186,7 @@ export function BuilderWorkspacePage() {
                           : (tm.memberNames || []).map((name, i) => (
                               <span
                                 key={`${name}-${i}`}
-                                className="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5"
+                                className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1"
                               >
                                 {name}
                               </span>
@@ -1122,35 +1194,35 @@ export function BuilderWorkspacePage() {
                       </div>
 
                       {isEditingThisTeam && isLeader && (
-                        <div className="rounded border border-blue-500/30 bg-blue-500/5 p-3 space-y-2">
+                        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2.5">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input
                               type="text"
                               value={editTeamName}
                               onChange={(e) => setEditTeamName(e.target.value)}
                               placeholder={locale === 'ar' ? 'اسم الفريق' : 'Team name'}
-                              className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
+                              className={INPUT_CLS}
                             />
                             <input
                               type="text"
                               value={editTeamTrack}
                               onChange={(e) => setEditTeamTrack(e.target.value)}
                               placeholder={locale === 'ar' ? 'المسار' : 'Track'}
-                              className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
+                              className={INPUT_CLS}
                             />
                             <input
                               type="text"
                               value={editTeamRoles}
                               onChange={(e) => setEditTeamRoles(e.target.value)}
                               placeholder={locale === 'ar' ? 'الأدوار المطلوبة' : 'Looking for roles'}
-                              className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
+                              className={INPUT_CLS}
                             />
                           </div>
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setEditingTeamId(null)}
-                              className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-[11px]"
+                              className={BTN_SECONDARY_CLS}
                             >
                               {t.common.cancel}
                             </button>
@@ -1158,7 +1230,7 @@ export function BuilderWorkspacePage() {
                               type="button"
                               disabled={busy}
                               onClick={() => void handleSaveTeamEdit(tm)}
-                              className="rounded bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white"
+                              className={BTN_PRIMARY_CLS}
                             >
                               {t.common.save}
                             </button>
@@ -1167,11 +1239,11 @@ export function BuilderWorkspacePage() {
                       )}
 
                       {isLeader ? (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                           {ephemCode && (
-                            <div className="flex items-center justify-between gap-2 rounded bg-slate-50 dark:bg-slate-900 px-2 py-1">
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-1.5">
                               <span
-                                className="font-mono text-[11px] text-blue-500 truncate"
+                                className="font-mono text-xs text-indigo-600 dark:text-indigo-400 truncate"
                                 title={ephemCode}
                               >
                                 {ephemCode}
@@ -1179,9 +1251,9 @@ export function BuilderWorkspacePage() {
                               <button
                                 type="button"
                                 onClick={() => void handleCopyJoinCode(ephemCode)}
-                                className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 hover:text-blue-500"
+                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-500"
                               >
-                                <Copy className="h-3 w-3" />
+                                <Copy className="h-3.5 w-3.5" />
                                 <span>{locale === 'ar' ? 'نسخ' : 'Copy'}</span>
                               </button>
                             </div>
@@ -1191,7 +1263,7 @@ export function BuilderWorkspacePage() {
                               type="button"
                               disabled={busy}
                               onClick={() => void handleRotateJoinCode(tm.id)}
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-900 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-900 disabled:opacity-50"
                             >
                               <RefreshCw className="h-3 w-3" />
                               <span>{locale === 'ar' ? 'تدوير الرمز' : 'Rotate Code'}</span>
@@ -1201,7 +1273,7 @@ export function BuilderWorkspacePage() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleRevokeJoinCode(tm.id)}
-                                className="inline-flex items-center gap-1 rounded border border-red-300 dark:border-red-800/60 px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-800/60 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
                               >
                                 <ShieldOff className="h-3 w-3" />
                                 <span>{locale === 'ar' ? 'إبطال' : 'Revoke'}</span>
@@ -1216,7 +1288,7 @@ export function BuilderWorkspacePage() {
                                 setEditTeamTrack(tm.track || '');
                                 setEditTeamRoles((tm.lookingForRoles || []).join(', '));
                               }}
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-medium"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-900"
                             >
                               <Edit3 className="h-3 w-3" />
                               <span>{t.common.edit}</span>
@@ -1227,7 +1299,7 @@ export function BuilderWorkspacePage() {
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleLockTeam(tm)}
-                                  className="inline-flex items-center gap-1 rounded border border-amber-500/40 px-2 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-300"
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
                                 >
                                   <Lock className="h-3 w-3" />
                                   <span>{locale === 'ar' ? 'قفل التشكيلة' : 'Lock Team'}</span>
@@ -1236,7 +1308,7 @@ export function BuilderWorkspacePage() {
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleDeleteTeam(tm)}
-                                  className="inline-flex items-center gap-1 rounded border border-red-500/40 px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-400"
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                   <span>{t.common.delete}</span>
@@ -1251,7 +1323,7 @@ export function BuilderWorkspacePage() {
                             type="button"
                             disabled={busy}
                             onClick={() => void handleLeaveTeam(tm)}
-                            className="inline-flex items-center gap-1 rounded border border-red-500/40 px-2.5 py-1 text-[11px] font-medium text-red-600 dark:text-red-400"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400"
                           >
                             <LogOut className="h-3 w-3" />
                             <span>{locale === 'ar' ? 'مغادرة الفريق' : 'Leave Team'}</span>
@@ -1267,10 +1339,10 @@ export function BuilderWorkspacePage() {
 
           <form
             onSubmit={(e) => void handleSaveProject(e)}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3"
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                 {editingProjectId
                   ? locale === 'ar'
                     ? 'تعديل المشروع'
@@ -1283,7 +1355,7 @@ export function BuilderWorkspacePage() {
                 <button
                   type="button"
                   onClick={resetProjectForm}
-                  className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs"
+                  className={BTN_SECONDARY_CLS}
                 >
                   {locale === 'ar' ? 'مشروع جديد' : 'New Project'}
                 </button>
@@ -1295,7 +1367,7 @@ export function BuilderWorkspacePage() {
                 value={selectedTeamId}
                 disabled={Boolean(editingProjectId)}
                 onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs disabled:opacity-60"
+                className={SELECT_CLS}
               >
                 <option value="">{locale === 'ar' ? 'اختر فريقاً...' : 'Select team...'}</option>
                 {teams.map((tm) => (
@@ -1311,12 +1383,12 @@ export function BuilderWorkspacePage() {
                 value={projectTitle}
                 onChange={(e) => setProjectTitle(e.target.value)}
                 placeholder={locale === 'ar' ? 'عنوان المشروع' : 'Project title'}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
               <select
                 value={projectStatus}
                 onChange={(e) => setProjectStatus(e.target.value as 'ideation' | 'building')}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={SELECT_CLS}
               >
                 <option value="ideation">{locale === 'ar' ? 'بلورة الفكرة' : 'Ideation'}</option>
                 <option value="building">{locale === 'ar' ? 'قيد البناء' : 'Building'}</option>
@@ -1327,14 +1399,14 @@ export function BuilderWorkspacePage() {
               value={problemStatement}
               onChange={(e) => setProblemStatement(e.target.value)}
               placeholder={locale === 'ar' ? 'وصف المشكلة' : 'Problem statement'}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             />
             <textarea
               rows={2}
               value={proposedSolution}
               onChange={(e) => setProposedSolution(e.target.value)}
               placeholder={locale === 'ar' ? 'الحل المقترح' : 'Proposed solution'}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
@@ -1342,7 +1414,7 @@ export function BuilderWorkspacePage() {
                 value={targetUsers}
                 onChange={(e) => setTargetUsers(e.target.value)}
                 placeholder={locale === 'ar' ? 'الفئة المستهدفة' : 'Target users'}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
               <input
                 type="text"
@@ -1353,7 +1425,7 @@ export function BuilderWorkspacePage() {
                     ? 'التقنيات (مفصولة بفاصلة)'
                     : 'Technologies (comma-separated)'
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+                className={INPUT_CLS}
               />
             </div>
             <textarea
@@ -1361,12 +1433,12 @@ export function BuilderWorkspacePage() {
               value={projectNotes}
               onChange={(e) => setProjectNotes(e.target.value)}
               placeholder={locale === 'ar' ? 'ملاحظات التنفيذ أو المعمارية' : 'Architecture & engineering notes'}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-xs"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className={BTN_PRIMARY_CLS}
             >
               {editingProjectId
                 ? locale === 'ar'
@@ -1380,10 +1452,10 @@ export function BuilderWorkspacePage() {
 
           {/* Active Project Tasks & AI Approved Notes */}
           {projects.length > 0 && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold flex items-center gap-2">
-                  <CheckSquare className="h-4 w-4 text-blue-500" />
+                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
+                  <CheckSquare className="h-4 w-4 text-indigo-500" />
                   <span>
                     {locale === 'ar' ? 'مهام المشروع ومعالمه' : 'Project Tasks & Milestones'}
                   </span>
@@ -1394,7 +1466,7 @@ export function BuilderWorkspacePage() {
                     onChange={(e) =>
                       setActiveProject(projects.find((p) => p.id === e.target.value) || null)
                     }
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs"
+                    className={SELECT_CLS}
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -1407,7 +1479,7 @@ export function BuilderWorkspacePage() {
                       <button
                         type="button"
                         onClick={() => loadProjectIntoForm(activeProject)}
-                        className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs"
+                        className={BTN_SECONDARY_CLS}
                       >
                         {t.common.edit}
                       </button>
@@ -1416,7 +1488,7 @@ export function BuilderWorkspacePage() {
                           type="button"
                           disabled={busy}
                           onClick={() => void handleDeleteProject(activeProject)}
-                          className="rounded border border-red-500/40 px-2.5 py-1 text-xs text-red-600 dark:text-red-400"
+                          className="inline-flex items-center justify-center rounded-xl border border-red-500/40 px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                         >
                           {t.common.delete}
                         </button>
@@ -1428,18 +1500,18 @@ export function BuilderWorkspacePage() {
 
               {activeProject && (
                 <>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={newTaskTitle}
                       onChange={(e) => setNewTaskTitle(e.target.value)}
                       placeholder={locale === 'ar' ? 'أضف مهمة...' : 'Add task...'}
-                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-1.5 text-xs"
+                      className={`${INPUT_CLS} flex-1`}
                     />
                     <button
                       type="button"
                       onClick={() => void handleAddTask()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+                      className={BTN_PRIMARY_CLS}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>{locale === 'ar' ? 'إضافة' : 'Add'}</span>
@@ -1459,14 +1531,22 @@ export function BuilderWorkspacePage() {
                           key={tsk.id}
                           type="button"
                           onClick={() => void toggleTaskStatus(tsk.id)}
-                          className="w-full flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-start hover:bg-slate-50 dark:hover:bg-slate-900"
+                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 min-h-[44px] text-xs text-start hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
                         >
-                          <span className={tsk.status === 'done' ? 'line-through text-slate-400' : ''}>
+                          <span className={tsk.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}>
                             {tsk.title}
                           </span>
-                          <span className="font-mono capitalize text-blue-500">
-                            {tsk.status.replace('_', ' ')}
-                          </span>
+                          <StatusChip
+                            tone={
+                              tsk.status === 'done'
+                                ? 'success'
+                                : tsk.status === 'in_progress'
+                                  ? 'accent'
+                                  : 'neutral'
+                            }
+                          >
+                            {formatTaskStatus(tsk.status, locale)}
+                          </StatusChip>
                         </button>
                       ))
                     )}
@@ -1474,7 +1554,7 @@ export function BuilderWorkspacePage() {
 
                   {activeProject.aiMentorApprovedSummary && (
                     <div className="border-t border-slate-200 dark:border-slate-800 pt-3 text-xs space-y-1">
-                      <div className="font-semibold">
+                      <div className="font-semibold text-slate-900 dark:text-white">
                         {locale === 'ar' ? 'خطة المرشد الذكي المعتمدة' : 'Approved AI Mentor Plan'}
                       </div>
                       <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">

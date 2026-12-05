@@ -19,6 +19,10 @@ import { DiagnosticsPage } from './pages/DiagnosticsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
 
+import { AdminConsolePage } from './pages/AdminConsolePage';
+import { HackathonDetailPage } from './pages/HackathonDetailPage';
+import { RoleGuard } from './components/auth/RoleGuard';
+
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
@@ -60,10 +64,30 @@ export default function App() {
                 }
               />
               <Route
+                path="/app/hackathons/:hackathonId"
+                element={
+                  <ProtectedRoute>
+                    <HackathonDetailPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/app/admin"
+                element={
+                  <ProtectedRoute>
+                    <RoleGuard requireAdmin>
+                      <AdminConsolePage />
+                    </RoleGuard>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/app/organizer"
                 element={
                   <ProtectedRoute>
-                    <OrganizerStudioPage />
+                    <RoleGuard requireOrganizerOrAdmin>
+                      <OrganizerStudioPage />
+                    </RoleGuard>
                   </ProtectedRoute>
                 }
               />
@@ -107,7 +131,9 @@ export default function App() {
                 path="/app/judging-v2"
                 element={
                   <ProtectedRoute>
-                    <EvidenceJudgingPage />
+                    <RoleGuard allowedRoles={['judge', 'organizer']}>
+                      <EvidenceJudgingPage />
+                    </RoleGuard>
                   </ProtectedRoute>
                 }
               />
@@ -115,7 +141,9 @@ export default function App() {
                 path="/app/sponsors"
                 element={
                   <ProtectedRoute>
-                    <SponsorAnalyticsPage />
+                    <RoleGuard allowedRoles={['organizer', 'sponsor']}>
+                      <SponsorAnalyticsPage />
+                    </RoleGuard>
                   </ProtectedRoute>
                 }
               />
@@ -123,7 +151,9 @@ export default function App() {
                 path="/app/diagnostics"
                 element={
                   <ProtectedRoute>
-                    <DiagnosticsPage />
+                    <RoleGuard requireAdmin>
+                      <DiagnosticsPage />
+                    </RoleGuard>
                   </ProtectedRoute>
                 }
               />

@@ -37,25 +37,42 @@ export function RegistrationDiagnosticPanel({
 
   const fbConfig = getFirebaseConfigStatus();
 
+  const fetchDiagnosticResults = useCallback(async () => {
+    if (!user) return null;
+    const [regDiag, compDiag] = await Promise.all([
+      inspectUserRegistrationsForDiagnostics(user.uid),
+      inspectCompositeRegistrationForDiagnostics(user.uid, selectedHackathonId)
+    ]);
+    return { regDiag, compDiag, checkedAt: new Date().toISOString() };
+  }, [user, selectedHackathonId]);
+
   const runDiagnostics = useCallback(async () => {
     if (!user) return;
     setRunning(true);
     try {
-      const [regDiag, compDiag] = await Promise.all([
-        inspectUserRegistrationsForDiagnostics(user.uid),
-        inspectCompositeRegistrationForDiagnostics(user.uid, selectedHackathonId)
-      ]);
-      setQueryResult(regDiag);
-      setCompositeResult(compDiag);
-      setLastRunAt(new Date().toISOString());
+      const res = await fetchDiagnosticResults();
+      if (!res) return;
+      setQueryResult(res.regDiag);
+      setCompositeResult(res.compDiag);
+      setLastRunAt(res.checkedAt);
     } finally {
       setRunning(false);
     }
-  }, [user, selectedHackathonId]);
+  }, [fetchDiagnosticResults, user]);
 
   useEffect(() => {
-    void runDiagnostics();
-  }, [runDiagnostics, emailVerified, builderStateRegistrations.length]);
+    let active = true;
+    void (async () => {
+      const res = await fetchDiagnosticResults();
+      if (!active || !res) return;
+      setQueryResult(res.regDiag);
+      setCompositeResult(res.compDiag);
+      setLastRunAt(res.checkedAt);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [fetchDiagnosticResults, emailVerified, builderStateRegistrations.length]);
 
   // Diagnostic Access Control: Only render for authenticated users inspecting their own UID.
   if (!user) {

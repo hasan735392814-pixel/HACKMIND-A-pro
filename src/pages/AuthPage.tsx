@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Globe, Info, Mail, Lock, User } from 'lucide-react';
+import { Globe, Info, Mail, Lock, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getFirebaseConfigStatus } from '../services/firebase/config';
 import type { AccountRole } from '../types/domain';
 import { formatFirebaseAuthError } from '../utils/firebaseErrors';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { StatusAlert } from '../components/common/SaaSUi';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
@@ -124,18 +125,18 @@ export function AuthPage() {
         <button
           type="button"
           onClick={toggleLocale}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 backdrop-blur px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500/40"
+          className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 backdrop-blur px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500/40"
         >
           <Globe className="h-3.5 w-3.5" />
           <span>{locale === 'en' ? 'العربية' : 'English'}</span>
         </button>
       </div>
 
-      <div className="relative z-10 mx-auto max-w-md w-full my-8 rounded-2xl border border-slate-200 dark:border-blue-500/20 bg-white dark:bg-[#0B1120] shadow-[0_0_40px_-15px_rgba(59,130,246,0.25)] overflow-hidden">
-        {/* Top Neon Accent Rim */}
+      <div className="relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-sm overflow-hidden">
+        {/* Top Accent Rim */}
         <div className="h-1 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
 
-        <div className="p-6 sm:p-8 space-y-6">
+        <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
           <div className="space-y-1">
             <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
               {mode === 'signin'
@@ -150,8 +151,7 @@ export function AuthPage() {
           </div>
 
         {!configStatus.configured && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+          <StatusAlert tone="warning">
             <div className="space-y-1">
               <div className="font-semibold">
                 {locale === 'ar'
@@ -164,19 +164,11 @@ export function AuthPage() {
                   : `Add these public client values to .env.local from Firebase Console → Project Settings → Web App: ${configStatus.missingKeys.join(', ')}`}
               </p>
             </div>
-          </div>
+          </StatusAlert>
         )}
 
-        {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-            {error}
-          </div>
-        )}
-        {message && (
-          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-            {message}
-          </div>
-        )}
+        {error && <StatusAlert tone="error">{error}</StatusAlert>}
+        {message && <StatusAlert tone="success">{message}</StatusAlert>}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           {mode === 'signup' && (
@@ -193,7 +185,7 @@ export function AuthPage() {
                     onChange={(e) => setDisplayName(e.target.value)}
                     maxLength={80}
                     required
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -205,7 +197,7 @@ export function AuthPage() {
                 <select
                   value={requestedRole}
                   onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="participant">{t.auth.roleParticipant}</option>
                   <option value="organizer">{t.auth.roleOrganizer}</option>
@@ -224,13 +216,13 @@ export function AuthPage() {
               {t.auth.email}
             </label>
             <div className="relative">
-              <Mail className="h-4 w-4 text-slate-400 absolute top-2.5 start-3" />
+              <Mail className="h-4 w-4 text-slate-400 absolute top-3.5 start-3" />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
           </div>
@@ -241,14 +233,14 @@ export function AuthPage() {
                 {t.auth.password}
               </label>
               <div className="relative">
-                <Lock className="h-4 w-4 text-slate-400 absolute top-2.5 start-3" />
+                <Lock className="h-4 w-4 text-slate-400 absolute top-3.5 start-3" />
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   minLength={6}
                   required
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -257,7 +249,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 transition-all"
+            className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 transition-all"
           >
             {busy
               ? t.common.loading
@@ -281,7 +273,7 @@ export function AuthPage() {
           type="button"
           disabled={busy}
           onClick={() => void handleGoogle()}
-          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+          className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
         >
           {t.auth.googleBtn}
         </button>
@@ -289,28 +281,28 @@ export function AuthPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
           {mode === 'signin' && (
             <>
-              <button type="button" onClick={() => setMode('signup')} className="hover:text-blue-500">
+              <button type="button" onClick={() => setMode('signup')} className="min-h-[36px] hover:text-indigo-500 font-medium">
                 {t.auth.switchToSignUp}
               </button>
-              <button type="button" onClick={() => setMode('reset')} className="hover:text-blue-500">
+              <button type="button" onClick={() => setMode('reset')} className="min-h-[36px] hover:text-indigo-500 font-medium">
                 {t.auth.forgotPassword}
               </button>
             </>
           )}
           {mode === 'signup' && (
-            <button type="button" onClick={() => setMode('signin')} className="hover:text-blue-500">
+            <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-indigo-500 font-medium">
               {t.auth.switchToSignIn}
             </button>
           )}
           {mode === 'reset' && (
-            <button type="button" onClick={() => setMode('signin')} className="hover:text-blue-500">
+            <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-indigo-500 font-medium">
               {t.auth.backToSignIn}
             </button>
           )}
         </div>
 
-        <div className="flex items-start gap-2 rounded-lg bg-slate-100 dark:bg-slate-900/70 p-3 text-[11px] text-slate-600 dark:text-slate-400">
-          <Info className="h-4 w-4 shrink-0 text-blue-500 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-xl bg-slate-100 dark:bg-slate-900/70 p-3 text-[11px] text-slate-600 dark:text-slate-400">
+          <Info className="h-4 w-4 shrink-0 text-indigo-500 mt-0.5" />
           <span>{t.auth.emailProviderHint}</span>
         </div>
       </div>

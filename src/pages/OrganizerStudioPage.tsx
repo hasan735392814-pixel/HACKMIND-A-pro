@@ -1,14 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
-import { Download, ExternalLink, Plus, Shield, Sparkles, Trash2, Trophy } from 'lucide-react';
+import {
+  Calendar,
+  Download,
+  ExternalLink,
+  FileCode2,
+  Plus,
+  Sparkles,
+  Trash2,
+  Trophy,
+  Users
+} from 'lucide-react';
 import { ensureVerifiedIdToken, useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
-  adminListAllAuditLogs,
-  adminListAllHackathons,
-  adminListAllUsers,
-  adminUpdateHackathonStatus,
-  adminUpdateUserApprovedRole,
   assignJudgeToHackathon,
   deleteDraftHackathon,
   deleteJudgeAssignment,
@@ -20,7 +26,6 @@ import {
   listOrganizerRegistrations,
   listOrganizerSubmissions,
   listOrganizerTeams,
-  listPendingRoleRequestsForAdmin,
   listSponsorRecords,
   recordAuditLog,
   reviewSponsorRequest,
@@ -38,8 +43,6 @@ import {
   validateRubricWeights
 } from '../services/judging/fairJudgingEngine';
 import type {
-  AccountRole,
-  AuditLogEntry,
   Evaluation,
   Hackathon,
   HackathonMode,
@@ -62,6 +65,27 @@ import {
 } from '../utils/registrationResolution';
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  INPUT_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import {
+  formatAccountRole,
+  formatAssignmentStatus,
+  formatHackathonMode,
+  formatHackathonStatus,
+  formatRegistrationStatus,
+  formatSponsorStatus,
+  formatSponsorTier,
+  formatSubmissionStatus,
+  formatTeamStatus
+} from '../i18n/statusLabels';
 
 interface AIHackathonDraft {
   tagline?: string;
@@ -76,17 +100,14 @@ interface AIHackathonDraft {
 
 const DEFAULT_RUBRIC: RubricCriterion[] = cloneCanonicalDefaultRubric();
 
-type StudioTab = 'events' | 'registrations' | 'teams' | 'judging' | 'results' | 'admin';
+type StudioTab = 'events' | 'registrations' | 'teams' | 'judging' | 'results';
 
 export function OrganizerStudioPage() {
   const { user, profile, privateInfo, emailVerified, isAdmin, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
 
   const isApprovedOrganizerOrAdmin =
-    isAdmin ||
-    profile?.approvedRole === 'organizer' ||
-    profile?.accountRole === 'organizer' ||
-    emailVerified;
+    Boolean(isAdmin || profile?.approvedRole === 'organizer');
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [registrations, setRegistrations] = useState<HackathonRegistration[]>([]);
@@ -98,12 +119,6 @@ export function OrganizerStudioPage() {
   const [sponsors, setSponsors] = useState<SponsorRecord[]>([]);
   const [sponsorTiers, setSponsorTiers] = useState<Record<string, SponsorRecord['tier']>>({});
 
-  // Admin state
-  const [pendingRoleUsers, setPendingRoleUsers] = useState<UserProfile[]>([]);
-  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
-  const [allPlatformHackathons, setAllPlatformHackathons] = useState<Hackathon[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-
   const [activeTab, setActiveTab] = useState<StudioTab>('events');
 
   // Form state
@@ -111,6 +126,7 @@ export function OrganizerStudioPage() {
   const [title, setTitle] = useState('');
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
+  const [coverImageUrl, setCoverImageUrl] = useState('');
   const [mode, setMode] = useState<HackathonMode>('online');
   const [location, setLocation] = useState('Global Remote');
   const [startDate, setStartDate] = useState('2026-12-01');
@@ -154,73 +170,77 @@ export function OrganizerStudioPage() {
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadAll = async () => {
-    if (!user) return;
+  const fetchStudioData = useCallback(async () => {
+    if (!user) return null;
     let studioLoadError = '';
-    const [hacks, regs, tms, subs, evals, jList, assigns, spList, roleReqs, adminUsers, adminHacks, adminLogs] =
-      await Promise.all([
-        listOrganizerHackathons(user.uid).catch((err) => {
-          studioLoadError =
-            err instanceof Error ? err.message : 'Failed to load organizer hackathons.';
-          return [] as Hackathon[];
-        }),
-        listOrganizerRegistrations(user.uid).catch(() => []),
-        listOrganizerTeams(user.uid).catch(() => []),
-        listOrganizerSubmissions(user.uid).catch(() => []),
-        listOrganizerEvaluations(user.uid).catch(() => []),
-        listJudgeDirectory().catch(() => []),
-        listJudgeAssignmentsByOrganizer(user.uid).catch(() => []),
-        listSponsorRecords(user.uid).catch(() => []),
-        isAdmin ? listPendingRoleRequestsForAdmin().catch(() => []) : Promise.resolve([]),
-        isAdmin ? adminListAllUsers().catch(() => []) : Promise.resolve([]),
-        isAdmin ? adminListAllHackathons().catch(() => []) : Promise.resolve([]),
-        isAdmin ? adminListAllAuditLogs().catch(() => []) : Promise.resolve([])
-      ]);
-    if (studioLoadError) {
-      setErrorMsg(studioLoadError);
-    }
-    setHackathons(hacks);
-    setRegistrations(regs);
-    setTeams(tms);
-    setSubmissions(subs);
-    setEvaluations(evals);
-    setJudges(jList);
-    setAssignments(assigns);
-    setSponsors(spList.filter((sp) => sp.organizerId === user.uid));
-    setPendingRoleUsers(roleReqs.filter((u) => u.requestedRole !== u.approvedRole));
-    setAllUsers(adminUsers);
-    setAllPlatformHackathons(adminHacks);
-    setAuditLogs(adminLogs);
-    if (hacks.length > 0 && !selectedHackathonId) {
-      setSelectedHackathonId(hacks[0].id);
-    }
-  };
+    const [hacks, regs, tms, subs, evals, jList, assigns, spList] = await Promise.all([
+      listOrganizerHackathons(user.uid).catch((err) => {
+        studioLoadError = formatActionableError(err, 'Failed to load organizer hackathons.');
+        return [] as Hackathon[];
+      }),
+      listOrganizerRegistrations(user.uid).catch(() => []),
+      listOrganizerTeams(user.uid).catch(() => []),
+      listOrganizerSubmissions(user.uid).catch(() => []),
+      listOrganizerEvaluations(user.uid).catch(() => []),
+      listJudgeDirectory().catch(() => []),
+      listJudgeAssignmentsByOrganizer(user.uid).catch(() => []),
+      listSponsorRecords(user.uid).catch(() => [])
+    ]);
+    return {
+      studioLoadError,
+      hacks,
+      regs,
+      tms,
+      subs,
+      evals,
+      jList,
+      assigns,
+      spList: spList.filter((sp) => sp.organizerId === user.uid)
+    };
+  }, [user]);
+
+  const applyStudioData = useCallback(
+    (data: NonNullable<Awaited<ReturnType<typeof fetchStudioData>>>) => {
+      if (data.studioLoadError) {
+        setErrorMsg(data.studioLoadError);
+      }
+      setHackathons(data.hacks);
+      setRegistrations(data.regs);
+      setTeams(data.tms);
+      setSubmissions(data.subs);
+      setEvaluations(data.evals);
+      setJudges(data.jList);
+      setAssignments(data.assigns);
+      setSponsors(data.spList);
+      setSelectedHackathonId((prev) => prev || data.hacks[0]?.id || '');
+    },
+    []
+  );
+
+  const loadAll = useCallback(async () => {
+    const data = await fetchStudioData();
+    if (data) applyStudioData(data);
+  }, [applyStudioData, fetchStudioData]);
 
   useEffect(() => {
-    void loadAll();
-  }, [user, isAdmin]);
-
-  // Pre-fill assigned submissions when judge + hackathon already have an assignment
-  useEffect(() => {
-    if (!selectedHackathonId || !selectedJudgeId) {
-      setSelectedSubIds([]);
-      return;
-    }
-    const existing = assignments.find(
-      (a) => a.hackathonId === selectedHackathonId && a.judgeId === selectedJudgeId
-    );
-    setSelectedSubIds(existing ? [...existing.assignedSubmissionIds] : []);
-  }, [selectedHackathonId, selectedJudgeId, assignments]);
+    let active = true;
+    void (async () => {
+      const data = await fetchStudioData();
+      if (!active || !data) return;
+      applyStudioData(data);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [applyStudioData, fetchStudioData]);
 
   // Load saved/published results doc when selectedHackathonId changes
   useEffect(() => {
-    if (!selectedHackathonId) {
-      setSavedResultsDoc(null);
-      setComputedRankings([]);
-      return;
-    }
+    let active = true;
+    if (!selectedHackathonId) return;
     void getHackathonResults(selectedHackathonId)
       .then((resDoc) => {
+        if (!active) return;
         setSavedResultsDoc(resDoc);
         if (resDoc?.rankings?.length) {
           setComputedRankings(resDoc.rankings);
@@ -229,8 +249,11 @@ export function OrganizerStudioPage() {
         }
       })
       .catch(() => {
-        setSavedResultsDoc(null);
+        if (active) setSavedResultsDoc(null);
       });
+    return () => {
+      active = false;
+    };
   }, [selectedHackathonId]);
 
   const hackathonTitleById = new Map(hackathons.map((h) => [h.id, h.title]));
@@ -251,6 +274,7 @@ export function OrganizerStudioPage() {
     setTagline(h.tagline || '');
     setDescription(h.description);
     setMode(h.mode);
+    setCoverImageUrl(h.coverImageUrl || '');
     setLocation(h.location || '');
     setStartDate(h.startDate || '');
     setEndDate(h.endDate || '');
@@ -274,6 +298,7 @@ export function OrganizerStudioPage() {
     setTitle('');
     setTagline('');
     setDescription('');
+    setCoverImageUrl('');
     setSponsorsText('');
     setStatus('draft');
     setRubric(DEFAULT_RUBRIC);
@@ -332,7 +357,7 @@ export function OrganizerStudioPage() {
           : `Draft hackathon "${h.title}" deleted.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete draft hackathon');
+      setErrorMsg(formatActionableError(err, 'Failed to delete draft hackathon'));
     } finally {
       setBusy(false);
     }
@@ -407,7 +432,7 @@ export function OrganizerStudioPage() {
           : `"${h.title}" published and is now visible in Discover Hackathons.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to publish hackathon');
+      setErrorMsg(formatActionableError(err, 'Failed to publish hackathon'));
     } finally {
       setBusy(false);
     }
@@ -598,7 +623,7 @@ export function OrganizerStudioPage() {
           title,
           tagline,
           description,
-          coverImageUrl: editingHackathon?.coverImageUrl || '',
+          coverImageUrl: (coverImageUrl || editingHackathon?.coverImageUrl || '').trim(),
           startDate,
           endDate,
           registrationDeadline: regDeadline,
@@ -642,7 +667,7 @@ export function OrganizerStudioPage() {
             : 'Hackathon saved.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save hackathon');
+      setErrorMsg(formatActionableError(err, 'Failed to save hackathon'));
     } finally {
       setBusy(false);
     }
@@ -677,7 +702,7 @@ export function OrganizerStudioPage() {
           : `Assigned ${judgeProfile.displayName} to ${selectedSubIds.length} submission(s). The judge can review and accept on their Judging Workspace.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Judge assignment failed');
+      setErrorMsg(formatActionableError(err, 'Judge assignment failed'));
     } finally {
       setBusy(false);
     }
@@ -696,7 +721,7 @@ export function OrganizerStudioPage() {
           : `Removed judge assignment for ${assignment.judgeName}.`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to remove judge assignment');
+      setErrorMsg(formatActionableError(err, 'Failed to remove judge assignment'));
     } finally {
       setBusy(false);
     }
@@ -783,7 +808,7 @@ export function OrganizerStudioPage() {
             : 'Draft rankings saved to Firestore.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save results');
+      setErrorMsg(formatActionableError(err, 'Failed to save results'));
     } finally {
       setBusy(false);
     }
@@ -813,7 +838,7 @@ export function OrganizerStudioPage() {
       await loadAll();
       setFeedback(
         locale === 'ar'
-          ? `تم تحديث تسجيل ${reg.userName} إلى ${nextStatus}.`
+          ? `تم تحديث تسجيل ${reg.userName} إلى ${formatRegistrationStatus(nextStatus, 'ar')}.`
           : `Registration for ${reg.userName} ${nextStatus}.`
       );
     } catch (err) {
@@ -847,57 +872,13 @@ export function OrganizerStudioPage() {
         details: `Sponsor ${sp.organizationName} ${nextStatus} (${chosenTier}).`
       }).catch(() => {});
       await loadAll();
-      setFeedback(`Sponsor request for ${sp.organizationName} ${nextStatus}.`);
+      setFeedback(
+        locale === 'ar'
+          ? `تم تحديث طلب رعاية ${sp.organizationName} إلى ${formatSponsorStatus(nextStatus, 'ar')}.`
+          : `Sponsor request for ${sp.organizationName} ${nextStatus}.`
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : `Failed to ${nextStatus} sponsor request`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAdminSetUserRole = async (target: UserProfile, nextRole: AccountRole) => {
-    if (!user || !isAdmin) return;
-    setBusy(true);
-    setErrorMsg('');
-    try {
-      await adminUpdateUserApprovedRole(target.uid, nextRole);
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Admin',
-        action: 'role_approved',
-        targetCollection: 'users',
-        targetId: target.uid,
-        hackathonId: '',
-        details: `Set approvedRole=${nextRole} (requested=${target.requestedRole}) for ${target.displayName}`
-      }).catch(() => {});
-      await loadAll();
-      setFeedback(`Updated approved role for ${target.displayName} to ${nextRole}.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update user role');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAdminHackathonStatus = async (h: Hackathon, nextStatus: HackathonStatus) => {
-    if (!user || !isAdmin) return;
-    setBusy(true);
-    setErrorMsg('');
-    try {
-      await adminUpdateHackathonStatus(h.id, nextStatus);
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Admin',
-        action: `hackathon_updated_${nextStatus}`,
-        targetCollection: 'hackathons',
-        targetId: h.id,
-        hackathonId: h.id,
-        details: `Admin set hackathon "${h.title}" status to ${nextStatus}`
-      }).catch(() => {});
-      await loadAll();
-      setFeedback(`Updated hackathon "${h.title}" status to ${nextStatus}.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update hackathon status');
+      setErrorMsg(formatActionableError(err, `Failed to ${nextStatus} sponsor request`));
     } finally {
       setBusy(false);
     }
@@ -940,73 +921,96 @@ export function OrganizerStudioPage() {
     { key: 'registrations', label: locale === 'ar' ? 'التسجيلات والرعاة' : 'Registrations' },
     { key: 'teams', label: locale === 'ar' ? 'الفرق والتسليمات' : 'Teams & Submissions' },
     { key: 'judging', label: locale === 'ar' ? 'تعيين المحكمين' : 'Judging' },
-    { key: 'results', label: locale === 'ar' ? 'النتائج' : 'Results' },
-    ...(isAdmin ? [{ key: 'admin' as const, label: locale === 'ar' ? 'إشراف الإدارة' : 'Admin Oversight' }] : [])
+    { key: 'results', label: locale === 'ar' ? 'النتائج' : 'Results' }
   ];
+
+  const handleSelectHackathonChange = (nextHackathonId: string) => {
+    setSelectedHackathonId(nextHackathonId);
+    if (!nextHackathonId) {
+      setSavedResultsDoc(null);
+      setComputedRankings([]);
+      setSelectedSubIds([]);
+      return;
+    }
+    const existing = selectedJudgeId
+      ? assignments.find((a) => a.hackathonId === nextHackathonId && a.judgeId === selectedJudgeId)
+      : undefined;
+    setSelectedSubIds(existing ? [...existing.assignedSubmissionIds] : []);
+  };
+
+  const handleSelectJudgeChange = (nextJudgeId: string) => {
+    setSelectedJudgeId(nextJudgeId);
+    if (!selectedHackathonId || !nextJudgeId) {
+      setSelectedSubIds([]);
+      return;
+    }
+    const existing = assignments.find(
+      (a) => a.hackathonId === selectedHackathonId && a.judgeId === nextJudgeId
+    );
+    setSelectedSubIds(existing ? [...existing.assignedSubmissionIds] : []);
+  };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            {t.sidebar.organizer}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            {locale === 'ar'
-              ? 'إدارة الهاكاثونات، الموافقة على المشاركين، تعيين المحكمين، وحساب النتائج الموزونة.'
-              : 'Create competitions, review AI-drafted specs, manage registrations, assign judges, and publish rankings.'}
-          </p>
-        </div>
+      <PageHeader
+        icon={<Calendar className="h-5 w-5" />}
+        title={t.sidebar.organizer}
+        description={
+          locale === 'ar'
+            ? 'إدارة الهاكاثونات، الموافقة على المشاركين، تعيين المحكمين، وحساب النتائج الموزونة.'
+            : 'Create competitions, review AI-drafted specs, manage registrations, assign judges, and publish rankings.'
+        }
+        actions={
+          isAdmin ? (
+            <Link to="/app/admin" className={BTN_SECONDARY_CLS}>
+              <span>{locale === 'ar' ? 'لوحة الإدارة' : 'Admin Console'}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          ) : undefined
+        }
+      />
 
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1">
-          {tabItems.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                activeTab === tab.key
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {/* Scrollable Horizontal Tabs */}
+      <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-slate-800 -mx-1 px-1">
+        {tabItems.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key)}
+            className={`shrink-0 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === tab.key
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {!isApprovedOrganizerOrAdmin && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+        <StatusAlert tone="warning">
           {locale === 'ar'
-            ? 'يتطلب إنشاء أو إدارة الهاكاثونات موافقة المسؤول على دور المنظّم. يمكنك طلب دور المنظّم من صفحة الملف الشخصي.'
-            : `Organizer privileges require administrator approval. Your current approved role is "${profile?.approvedRole || 'participant'}". Request the Organizer role in Profile and await admin approval.`}
-        </div>
+            ? `يتطلب إنشاء أو إدارة الهاكاثونات موافقة المسؤول على دور المنظّم. دورك المعتمد حالياً: ${formatAccountRole(profile?.approvedRole, 'ar')}.`
+            : `Organizer privileges require administrator approval. Your current approved role is "${formatAccountRole(profile?.approvedRole, 'en')}". Request the Organizer role in Profile and await admin approval.`}
+        </StatusAlert>
       )}
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {feedback}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {activeTab === 'events' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Existing Organizer Hackathons */}
           <div className="lg:col-span-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-semibold">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                 {locale === 'ar' ? 'هاكاثوناتي' : 'My Hackathons'}
               </h2>
               <button
                 type="button"
                 onClick={resetForm}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-medium"
+                className={BTN_SECONDARY_CLS}
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'جديد' : 'New'}</span>
@@ -1014,67 +1018,91 @@ export function OrganizerStudioPage() {
             </div>
 
             {hackathons.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 text-xs text-slate-500">
-                {locale === 'ar'
-                  ? 'لم يتم إنشاء أي هاكاثون بعد. استخدم النموذج أو منشئ الذكاء الاصطناعي لإنشاء منافستك الأولى.'
-                  : 'No hackathons created yet. Use the form or AI Hackathon Builder to create your first competition.'}
-              </div>
+              <EmptyStateCard
+                icon={<Calendar className="h-5 w-5" />}
+                title={locale === 'ar' ? 'لا توجد فعاليات منشأة بعد' : 'No hackathons created yet'}
+                description={
+                  locale === 'ar'
+                    ? 'استخدم النموذج أو منشئ الذكاء الاصطناعي لإنشاء منافستك الأولى.'
+                    : 'Use the form or AI Hackathon Builder to create your first competition.'
+                }
+              />
             ) : (
               <div className="space-y-3">
-                {hackathons.map((h) => (
-                  <div
-                    key={h.id}
-                    className={`rounded-xl border p-4 transition-colors space-y-2 ${
-                      editingId === h.id
-                        ? 'border-blue-500 bg-blue-500/5'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => loadHackathonIntoForm(h)}
-                      className="w-full text-start"
+                {hackathons.map((h) => {
+                  const statusTone =
+                    h.status === 'published'
+                      ? 'success'
+                      : h.status === 'judging'
+                        ? 'warning'
+                        : h.status === 'completed'
+                          ? 'info'
+                          : 'neutral';
+                  return (
+                    <div
+                      key={h.id}
+                      className={`rounded-2xl border p-4 transition-colors space-y-3 shadow-sm ${
+                        editingId === h.id
+                          ? 'border-indigo-500 bg-indigo-500/5'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
+                      }`}
                     >
-                      <div className="text-xs text-slate-500 capitalize">
-                        {h.status} · {h.mode.replace('_', ' ')}
-                      </div>
-                      <div className="font-semibold text-sm text-slate-900 dark:text-white mt-1">
-                        {h.title}
-                      </div>
-                    </button>
-                    {(h.status === 'draft' || isAdmin) && (
-                      <div className="flex items-center justify-end gap-3">
-                        {h.status === 'draft' && isApprovedOrganizerOrAdmin && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handlePublishDraft(h)}
-                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
-                          >
-                            {locale === 'ar' ? 'نشر الآن' : 'Publish'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleDeleteDraft(h)}
-                          className="text-[11px] text-red-500 hover:underline disabled:opacity-50"
+                      <button
+                        type="button"
+                        onClick={() => loadHackathonIntoForm(h)}
+                        className="w-full text-start"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                          <StatusChip tone={statusTone}>{formatHackathonStatus(h.status, locale)}</StatusChip>
+                          <StatusChip tone="neutral">{formatHackathonMode(h.mode, locale)}</StatusChip>
+                        </div>
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                          {h.title}
+                        </div>
+                      </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <Link
+                          to={`/app/hackathons/${h.id}`}
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
                         >
-                          {locale === 'ar' ? 'حذف المسودة' : 'Delete Draft'}
-                        </button>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>{locale === 'ar' ? 'معاينة الصفحة' : 'Event Page'}</span>
+                        </Link>
+                        {(h.status === 'draft' || isAdmin) && (
+                          <div className="flex items-center justify-end gap-3">
+                            {h.status === 'draft' && isApprovedOrganizerOrAdmin && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handlePublishDraft(h)}
+                                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
+                              >
+                                {locale === 'ar' ? 'نشر الآن' : 'Publish'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDeleteDraft(h)}
+                              className="inline-flex min-h-[36px] items-center text-xs font-medium text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+                            >
+                              {locale === 'ar' ? 'حذف المسودة' : 'Delete Draft'}
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
           {/* Create / Edit Form + AI Hackathon Builder */}
           <div className="lg:col-span-8 space-y-6">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
-              <div className="flex items-center gap-2 font-display text-sm font-semibold">
-                <Sparkles className="h-4 w-4 text-blue-500" />
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+              <div className="flex items-center gap-2 font-display text-sm font-semibold text-slate-900 dark:text-white">
+                <Sparkles className="h-4 w-4 text-indigo-500" />
                 <span>{locale === 'ar' ? 'منشئ الهاكاثون بالذكاء الهجين' : 'AI Hackathon Builder (Review Before Publish)'}</span>
               </div>
               <InferenceModeSelector
@@ -1083,42 +1111,42 @@ export function OrganizerStudioPage() {
                 cloudConsent={Boolean(privateInfo?.aiCloudConsent)}
                 onGrantConsent={() => updateCloudConsent(true)}
               />
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col sm:flex-row gap-2.5">
                 <input
                   type="text"
                   value={aiTopic}
                   onChange={(e) => setAiTopic(e.target.value)}
                   placeholder={locale === 'ar' ? 'موضوع الهاكاثون (مثال: ذكاء اصطناعي محلي للرعاية الصحية)...' : 'Hackathon focus (e.g., Hybrid Edge AI for Climate & Health)...'}
-                  className="flex-1 min-w-[220px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                  className={`${INPUT_CLS} flex-1`}
                 />
                 <button
                   type="button"
                   disabled={aiBusy}
                   onClick={() => void handleGenerateDraft()}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className={BTN_PRIMARY_CLS}
                 >
                   {aiBusy ? t.common.loading : locale === 'ar' ? 'توليد مسودة' : 'Generate Draft'}
                 </button>
               </div>
               {aiResult && <InferenceResultBanner result={aiResult} />}
               {pendingAIDraft && (
-                <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 space-y-2 text-xs">
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3 text-xs">
                   <div className="font-semibold text-slate-900 dark:text-white">
                     {locale === 'ar' ? 'مسودة جاهزة لمراجعة المنظم' : 'Draft Ready for Organizer Review'}
                   </div>
-                  <p className="text-slate-600 dark:text-slate-300">{pendingAIDraft.description?.slice(0, 260)}...</p>
-                  <div className="flex gap-2">
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{pendingAIDraft.description?.slice(0, 260)}...</p>
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={applyPendingAIDraft}
-                      className="rounded-md bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-700"
+                      className={BTN_PRIMARY_CLS}
                     >
                       {locale === 'ar' ? 'اعتماد وتعبئة النموذج' : 'Approve & Fill Form'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingAIDraft(null)}
-                      className="rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1.5"
+                      className={BTN_SECONDARY_CLS}
                     >
                       {locale === 'ar' ? 'تجاهل' : 'Discard'}
                     </button>
@@ -1129,9 +1157,9 @@ export function OrganizerStudioPage() {
 
             <form
               onSubmit={(e) => void handleSaveHackathon(e)}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4"
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <span className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                   {editingId
                     ? locale === 'ar'
@@ -1146,7 +1174,7 @@ export function OrganizerStudioPage() {
                     type="button"
                     disabled={busy}
                     onClick={applyProposedHackathonTemplate}
-                    className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 disabled:opacity-50"
+                    className={BTN_SECONDARY_CLS}
                   >
                     {locale === 'ar'
                       ? 'تعبئة قالب 2026 المقترح (مسودة)'
@@ -1156,11 +1184,11 @@ export function OrganizerStudioPage() {
               </div>
 
               {isEditingLockedCompleted && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                <StatusAlert tone="warning">
                   {locale === 'ar'
                     ? 'هذا الهاكاثون مكتمل ومقفل ضد التعديل.'
                     : 'This hackathon is completed and locked against edits.'}
-                </div>
+                </StatusAlert>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1206,6 +1234,39 @@ export function OrganizerStudioPage() {
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm disabled:opacity-60"
                 />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium">
+                    {locale === 'ar' ? 'رابط صورة الغلاف' : 'Cover Image URL'}
+                  </label>
+                  <span className="text-[11px] text-slate-400">
+                    {locale === 'ar'
+                      ? 'اختياري — يُعرض تدرّج المنصة تلقائياً عند تركه فارغاً'
+                      : 'Optional HTTPS image URL (defaults to platform gradient when blank)'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    maxLength={500}
+                    disabled={isEditingLockedCompleted}
+                    placeholder="https://example.com/hackathon-cover.jpg"
+                    value={coverImageUrl}
+                    onChange={(e) => setCoverImageUrl(e.target.value)}
+                    className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm disabled:opacity-60"
+                  />
+                  {coverImageUrl && !isEditingLockedCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => setCoverImageUrl('')}
+                      className="rounded-lg border border-red-500/30 bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300 px-3 py-2 text-xs font-medium"
+                    >
+                      {locale === 'ar' ? 'مسح' : 'Clear'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1465,7 +1526,10 @@ export function OrganizerStudioPage() {
                   </p>
                 )}
                 {rubric.map((crit, idx) => (
-                  <div key={crit.id} className="grid grid-cols-12 gap-2 items-center">
+                  <div
+                    key={crit.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl border border-slate-200/80 dark:border-slate-800 p-2.5 sm:border-0 sm:p-0"
+                  >
                     <input
                       type="text"
                       disabled={isEditingLockedCompleted}
@@ -1475,7 +1539,7 @@ export function OrganizerStudioPage() {
                         next[idx] = { ...crit, name: e.target.value };
                         setRubric(next);
                       }}
-                      className="col-span-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs"
+                      className="sm:col-span-4 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
                     />
                     <input
                       type="text"
@@ -1486,31 +1550,31 @@ export function OrganizerStudioPage() {
                         next[idx] = { ...crit, description: e.target.value };
                         setRubric(next);
                       }}
-                      className="col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs"
+                      className="sm:col-span-5 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
                     />
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      disabled={isEditingLockedCompleted}
-                      value={crit.weight}
-                      onChange={(e) => {
-                        const next = [...rubric];
-                        next[idx] = { ...crit, weight: Number(e.target.value) };
-                        setRubric(next);
-                      }}
-                      className="col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1.5 text-xs font-mono tabular-nums"
-                    />
-                    <div className="col-span-1 flex justify-end">
+                    <div className="sm:col-span-3 flex items-center justify-between sm:justify-end gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        disabled={isEditingLockedCompleted}
+                        value={crit.weight}
+                        onChange={(e) => {
+                          const next = [...rubric];
+                          next[idx] = { ...crit, weight: Number(e.target.value) };
+                          setRubric(next);
+                        }}
+                        className="flex-1 sm:w-20 min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs font-mono tabular-nums focus:border-indigo-500 focus:outline-none"
+                      />
                       {!isEditingLockedCompleted && rubric.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setRubric((prev) => prev.filter((_, i) => i !== idx))}
                           aria-label={locale === 'ar' ? 'حذف المعيار' : 'Remove criterion'}
-                          className="p-1 text-slate-400 hover:text-red-500"
+                          className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 transition-colors"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       )}
                     </div>
@@ -1522,16 +1586,18 @@ export function OrganizerStudioPage() {
                 <button
                   type="submit"
                   disabled={busy || isEditingLockedCompleted}
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                  className={BTN_SECONDARY_CLS}
                 >
-                  {locale === 'ar' ? `حفظ بحالة (${status})` : `Save as ${status}`}
+                  {locale === 'ar'
+                    ? `حفظ بحالة (${formatHackathonStatus(status, 'ar')})`
+                    : `Save as ${formatHackathonStatus(status, 'en')}`}
                 </button>
                 {allowedStatusOptions.includes('published') && (
                   <button
                     type="button"
                     disabled={busy || isEditingLockedCompleted}
                     onClick={(e) => void handleSaveHackathon(e, 'published')}
-                    className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className={BTN_PRIMARY_CLS}
                   >
                     {locale === 'ar' ? 'نشر الهاكاثون' : 'Publish Hackathon'}
                   </button>
@@ -1544,67 +1610,93 @@ export function OrganizerStudioPage() {
 
       {activeTab === 'registrations' && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {locale === 'ar'
                 ? `تسجيلات المشاركين (${resolvedRegistrations.length})`
                 : `Participant Registrations (${resolvedRegistrations.length})`}
             </h2>
             {resolvedRegistrations.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {locale === 'ar' ? 'لا توجد تسجيلات مشاركين بعد.' : 'No participant registrations yet.'}
-              </p>
+              <EmptyStateCard
+                icon={<Users className="h-5 w-5" />}
+                title={locale === 'ar' ? 'لا توجد تسجيلات مشاركين بعد' : 'No participant registrations yet'}
+                description={
+                  locale === 'ar'
+                    ? 'ستظهر طلبات التسجيل الواردة من المشاركين هنا لمراجعتها والموافقة عليها.'
+                    : 'Incoming registration applications from participants will appear here for review.'
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المشارك' : 'Participant'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المسار' : 'Track'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
-                      <th className="py-2 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'المشارك' : 'Participant'}</th>
+                      <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
+                      <th className="py-2.5 text-start hidden lg:table-cell">{locale === 'ar' ? 'المسار' : 'Track'}</th>
+                      <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {resolvedRegistrations.map((reg) => {
                       const dupCount =
                         duplicateCountByKey.get(`${reg.hackathonId}::${reg.userId}`) || 1;
+                      const regTone =
+                        reg.status === 'approved'
+                          ? 'success'
+                          : reg.status === 'rejected'
+                            ? 'danger'
+                            : reg.status === 'withdrawn'
+                              ? 'neutral'
+                              : 'warning';
                       return (
-                      <tr key={reg.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2.5 font-medium">
-                          {reg.userName}
-                          {reg.userTitle ? <span className="text-slate-400"> · {reg.userTitle}</span> : null}
-                          {dupCount > 1 && (
-                            <span className="ms-1.5 text-[10px] font-mono text-amber-600 dark:text-amber-400">
-                              ({dupCount} records)
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 text-slate-600 dark:text-slate-300">
-                          {hackathonTitleById.get(reg.hackathonId) || reg.hackathonId}
-                        </td>
-                        <td className="py-2.5">{reg.preferredTrack}</td>
-                        <td className="py-2.5 capitalize">{reg.status}</td>
-                        <td className="py-2.5 text-end space-x-2">
-                          <button
-                            type="button"
-                            disabled={busy || reg.status === 'withdrawn'}
-                            onClick={() => void handleRegistrationReview(reg, 'approved')}
-                            className="text-emerald-600 font-semibold hover:underline disabled:opacity-40"
-                          >
-                            {t.common.approve}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy || reg.status === 'withdrawn'}
-                            onClick={() => void handleRegistrationReview(reg, 'rejected')}
-                            className="text-red-500 font-semibold hover:underline disabled:opacity-40"
-                          >
-                            {t.common.reject}
-                          </button>
-                        </td>
-                      </tr>
+                        <tr key={reg.id} className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0">
+                          <td className="py-3">
+                            <div className="font-medium text-slate-900 dark:text-white">
+                              {reg.userName}
+                              {reg.userTitle ? <span className="text-slate-400"> · {reg.userTitle}</span> : null}
+                            </div>
+                            {dupCount > 1 && (
+                              <div className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                                ({dupCount} {locale === 'ar' ? 'سجلات' : 'records'})
+                              </div>
+                            )}
+                            <div className="md:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {hackathonTitleById.get(reg.hackathonId) || reg.hackathonId} · {reg.preferredTrack}
+                            </div>
+                            <div className="sm:hidden mt-1">
+                              <StatusChip tone={regTone}>{formatRegistrationStatus(reg.status, locale)}</StatusChip>
+                            </div>
+                          </td>
+                          <td className="py-3 hidden md:table-cell text-slate-600 dark:text-slate-300">
+                            {hackathonTitleById.get(reg.hackathonId) || reg.hackathonId}
+                          </td>
+                          <td className="py-3 hidden lg:table-cell text-slate-600 dark:text-slate-300">{reg.preferredTrack}</td>
+                          <td className="py-3 hidden sm:table-cell">
+                            <StatusChip tone={regTone}>{formatRegistrationStatus(reg.status, locale)}</StatusChip>
+                          </td>
+                          <td className="py-3 text-end">
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={busy || reg.status === 'withdrawn'}
+                                onClick={() => void handleRegistrationReview(reg, 'approved')}
+                                className="inline-flex min-h-[36px] items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
+                              >
+                                {t.common.approve}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy || reg.status === 'withdrawn'}
+                                onClick={() => void handleRegistrationReview(reg, 'rejected')}
+                                className="inline-flex min-h-[36px] items-center rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40"
+                              >
+                                {t.common.reject}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
                       );
                     })}
                   </tbody>
@@ -1613,75 +1705,99 @@ export function OrganizerStudioPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {locale === 'ar'
                 ? `طلبات شراكة الرعاة (${sponsors.length})`
                 : `Sponsor Partnership Requests (${sponsors.length})`}
             </h2>
             {sponsors.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {locale === 'ar'
-                  ? 'لا توجد طلبات رعاية لهاكاثوناتك حتى الآن.'
-                  : 'No sponsor partnership requests for your hackathons yet.'}
-              </p>
+              <EmptyStateCard
+                icon={<Sparkles className="h-5 w-5" />}
+                title={locale === 'ar' ? 'لا توجد طلبات رعاية بعد' : 'No sponsor requests yet'}
+                description={
+                  locale === 'ar'
+                    ? 'ستظهر طلبات الشراكة المقدمة من الرعاة لهاكاثوناتك هنا للموافقة وتحديد الفئة.'
+                    : 'Sponsorship requests submitted for your hackathons will appear here for tier review.'
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الجهة' : 'Organization'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الفئة' : 'Tier'}</th>
-                      <th className="py-2 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'الجهة' : 'Organization'}</th>
+                      <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
+                      <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'الفئة' : 'Tier'}</th>
+                      <th className="py-2.5 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {sponsors.map((sp) => (
-                      <tr key={sp.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2.5 font-medium">{sp.organizationName}</td>
-                        <td className="py-2.5 text-slate-600 dark:text-slate-300">
-                          {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
-                        </td>
-                        <td className="py-2.5 capitalize">{sp.status || 'pending'}</td>
-                        <td className="py-2.5">
-                          <select
-                            value={sponsorTiers[sp.id] || sp.tier || 'community'}
-                            onChange={(e) =>
-                              setSponsorTiers((prev) => ({
-                                ...prev,
-                                [sp.id]: e.target.value as SponsorRecord['tier']
-                              }))
-                            }
-                            className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
-                          >
-                            <option value="community">Community</option>
-                            <option value="silver">Silver</option>
-                            <option value="gold">Gold</option>
-                            <option value="platinum">Platinum</option>
-                          </select>
-                        </td>
-                        <td className="py-2.5 text-end space-x-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleSponsorReview(sp, 'approved')}
-                            className="text-emerald-600 font-semibold hover:underline disabled:opacity-50"
-                          >
-                            {t.common.approve}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleSponsorReview(sp, 'rejected')}
-                            className="text-red-500 font-semibold hover:underline disabled:opacity-50"
-                          >
-                            {t.common.reject}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {sponsors.map((sp) => {
+                      const spTone =
+                        sp.status === 'approved'
+                          ? 'success'
+                          : sp.status === 'rejected'
+                            ? 'danger'
+                            : 'warning';
+                      return (
+                        <tr key={sp.id} className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0">
+                          <td className="py-3">
+                            <div className="font-medium text-slate-900 dark:text-white">{sp.organizationName}</div>
+                            <div className="md:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
+                            </div>
+                            <div className="sm:hidden mt-1">
+                              <StatusChip tone={spTone}>{formatSponsorStatus(sp.status, locale)}</StatusChip>
+                            </div>
+                          </td>
+                          <td className="py-3 hidden md:table-cell text-slate-600 dark:text-slate-300">
+                            {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
+                          </td>
+                          <td className="py-3 hidden sm:table-cell">
+                            <StatusChip tone={spTone}>{formatSponsorStatus(sp.status, locale)}</StatusChip>
+                          </td>
+                          <td className="py-3">
+                            <select
+                              value={sponsorTiers[sp.id] || sp.tier || 'community'}
+                              onChange={(e) =>
+                                setSponsorTiers((prev) => ({
+                                  ...prev,
+                                  [sp.id]: e.target.value as SponsorRecord['tier']
+                                }))
+                              }
+                              className="min-h-[38px] sm:min-h-[32px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none"
+                            >
+                              <option value="community">{formatSponsorTier('community', locale)}</option>
+                              <option value="silver">{formatSponsorTier('silver', locale)}</option>
+                              <option value="gold">{formatSponsorTier('gold', locale)}</option>
+                              <option value="platinum">{formatSponsorTier('platinum', locale)}</option>
+                            </select>
+                          </td>
+                          <td className="py-3 text-end">
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleSponsorReview(sp, 'approved')}
+                                className="inline-flex min-h-[36px] items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                              >
+                                {t.common.approve}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleSponsorReview(sp, 'rejected')}
+                                className="inline-flex min-h-[36px] items-center rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                              >
+                                {t.common.reject}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1692,36 +1808,52 @@ export function OrganizerStudioPage() {
 
       {activeTab === 'teams' && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {locale === 'ar'
                 ? `الفرق المسجلة (${teams.length})`
                 : `Organizer Teams (${teams.length})`}
             </h2>
             {teams.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {locale === 'ar' ? 'لا توجد فرق منشأة في هاكاثوناتك بعد.' : 'No teams created in your hackathons yet.'}
-              </p>
+              <EmptyStateCard
+                icon={<Users className="h-5 w-5" />}
+                title={locale === 'ar' ? 'لا توجد فرق منشأة بعد' : 'No teams created yet'}
+                description={
+                  locale === 'ar'
+                    ? 'ستظهر الفرق التي يشكلها المشاركون في هاكاثوناتك هنا.'
+                    : 'Teams formed by participants inside your hackathons will appear here.'
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المسار' : 'Track'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الأعضاء' : 'Members'}</th>
-                      <th className="py-2 text-end">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
+                      <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
+                      <th className="py-2.5 text-start hidden lg:table-cell">{locale === 'ar' ? 'المسار' : 'Track'}</th>
+                      <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الأعضاء' : 'Members'}</th>
+                      <th className="py-2.5 text-end">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {teams.map((tm) => (
-                      <tr key={tm.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2.5 font-semibold text-slate-900 dark:text-white">{tm.name}</td>
-                        <td className="py-2.5">{hackathonTitleById.get(tm.hackathonId) || tm.hackathonId}</td>
-                        <td className="py-2.5">{tm.track || 'General'}</td>
-                        <td className="py-2.5">{tm.memberNames.join(', ')} ({tm.memberIds.length})</td>
-                        <td className="py-2.5 text-end capitalize">{tm.status}</td>
+                      <tr key={tm.id} className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0">
+                        <td className="py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white">{tm.name}</div>
+                          <div className="md:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {hackathonTitleById.get(tm.hackathonId) || tm.hackathonId} · {tm.memberIds.length}{' '}
+                            {locale === 'ar' ? 'أعضاء' : 'members'}
+                          </div>
+                        </td>
+                        <td className="py-3 hidden md:table-cell">{hackathonTitleById.get(tm.hackathonId) || tm.hackathonId}</td>
+                        <td className="py-3 hidden lg:table-cell">{tm.track || (locale === 'ar' ? 'عام' : 'General')}</td>
+                        <td className="py-3 hidden sm:table-cell">{tm.memberNames.join(', ')} ({tm.memberIds.length})</td>
+                        <td className="py-3 text-end">
+                          <StatusChip tone={tm.status === 'submitted' ? 'success' : tm.status === 'locked' ? 'accent' : 'neutral'}>
+                            {formatTeamStatus(tm.status, locale)}
+                          </StatusChip>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1730,49 +1862,66 @@ export function OrganizerStudioPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {locale === 'ar'
                 ? `تسليمات المشاريع (${submissions.length})`
                 : `Project Submissions (${submissions.length})`}
             </h2>
             {submissions.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {locale === 'ar' ? 'لا توجد تسليمات مشاريع بعد.' : 'No project submissions yet.'}
-              </p>
+              <EmptyStateCard
+                icon={<FileCode2 className="h-5 w-5" />}
+                title={locale === 'ar' ? 'لا توجد تسليمات مشاريع بعد' : 'No project submissions yet'}
+                description={
+                  locale === 'ar'
+                    ? 'عند قيام الفرق بتسليم مشاريعها النهائية ستظهر الروابط والحالة هنا.'
+                    : 'Submitted team projects with GitHub and demo links will appear here.'
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المشروع' : 'Submission'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الروابط' : 'Links'}</th>
-                      <th className="py-2 text-end">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'المشروع' : 'Submission'}</th>
+                      <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
+                      <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
+                      <th className="py-2.5 text-start">{locale === 'ar' ? 'الروابط' : 'Links'}</th>
+                      <th className="py-2.5 text-end">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {submissions.map((sub) => (
-                      <tr key={sub.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2.5 font-semibold text-slate-900 dark:text-white">{sub.title}</td>
-                        <td className="py-2.5">{sub.teamName}</td>
-                        <td className="py-2.5">{hackathonTitleById.get(sub.hackathonId) || sub.hackathonId}</td>
-                        <td className="py-2.5 space-x-2">
-                          {sub.githubUrl && (
-                            <a href={sub.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline">
-                              <span>GitHub</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                          {sub.demoUrl && (
-                            <a href={sub.demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline">
-                              <span>Demo</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
+                      <tr key={sub.id} className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0">
+                        <td className="py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white">{sub.title}</div>
+                          <div className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {sub.teamName}
+                          </div>
                         </td>
-                        <td className="py-2.5 text-end capitalize">{sub.status}</td>
+                        <td className="py-3 hidden sm:table-cell">{sub.teamName}</td>
+                        <td className="py-3 hidden md:table-cell">{hackathonTitleById.get(sub.hackathonId) || sub.hackathonId}</td>
+                        <td className="py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sub.githubUrl && (
+                              <a href={sub.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline">
+                                <span>GitHub</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            {sub.demoUrl && (
+                              <a href={sub.demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline">
+                                <span>Demo</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 text-end">
+                          <StatusChip tone={sub.status === 'evaluated' ? 'success' : sub.status === 'submitted' ? 'info' : 'neutral'}>
+                            {formatSubmissionStatus(sub.status, locale)}
+                          </StatusChip>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1784,8 +1933,8 @@ export function OrganizerStudioPage() {
       )}
 
       {activeTab === 'judging' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-5">
-          <h2 className="font-display text-lg font-semibold">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-5 shadow-sm">
+          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
             {locale === 'ar' ? 'تعيين المحكمين للتسليمات' : 'Assign Judges to Submissions'}
           </h2>
 
@@ -1796,8 +1945,8 @@ export function OrganizerStudioPage() {
               </label>
               <select
                 value={selectedHackathonId}
-                onChange={(e) => setSelectedHackathonId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                onChange={(e) => handleSelectHackathonChange(e.target.value)}
+                className={`${SELECT_CLS} w-full`}
               >
                 {hackathons.map((h) => (
                   <option key={h.id} value={h.id}>
@@ -1812,8 +1961,8 @@ export function OrganizerStudioPage() {
               </label>
               <select
                 value={selectedJudgeId}
-                onChange={(e) => setSelectedJudgeId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                onChange={(e) => handleSelectJudgeChange(e.target.value)}
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="">{locale === 'ar' ? 'اختر محكماً...' : 'Select judge...'}</option>
                 {judges.map((j) => (
@@ -1823,17 +1972,17 @@ export function OrganizerStudioPage() {
                 ))}
               </select>
               {judges.length === 0 && (
-                <p className="mt-1 text-[11px] text-amber-500">
+                <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400">
                   {locale === 'ar'
-                    ? 'لا يوجد مستخدمون بدور "judge" معتمد بعد. يمكن للمستخدم طلب الدور من ملفه الشخصي وموافقة المسؤول.'
-                    : 'No users with approved role "judge" found yet. Users can request the Judge role in Profile and await admin approval.'}
+                    ? 'لا يوجد مستخدمون بدور محكم معتمد بعد. يمكن للمستخدم طلب الدور من ملفه الشخصي وموافقة المسؤول.'
+                    : 'No users with approved role Judge found yet. Users can request the Judge role in Profile and await admin approval.'}
                 </p>
               )}
             </div>
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-medium">
+            <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
               {locale === 'ar' ? `التسليمات (${filteredSubs.length})` : `Submissions (${filteredSubs.length})`}
             </div>
             {filteredSubs.length === 0 ? (
@@ -1849,9 +1998,9 @@ export function OrganizerStudioPage() {
                   return (
                     <label
                       key={sub.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs cursor-pointer"
+                      className="flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
                     >
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex items-center gap-3 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -1860,13 +2009,14 @@ export function OrganizerStudioPage() {
                               checked ? prev.filter((id) => id !== sub.id) : [...prev, sub.id]
                             )
                           }
+                          className="h-4 w-4 accent-indigo-600"
                         />
-                        <span className="font-semibold text-slate-900 dark:text-white">{sub.title}</span>
-                        <span className="text-slate-500">
+                        <span className="font-semibold text-slate-900 dark:text-white truncate">{sub.title}</span>
+                        <span className="text-slate-500 shrink-0">
                           {locale === 'ar' ? `من ${sub.teamName}` : `by ${sub.teamName}`}
                         </span>
                       </span>
-                      <span className="capitalize text-slate-500">{sub.status}</span>
+                      <StatusChip tone="neutral">{formatSubmissionStatus(sub.status, locale)}</StatusChip>
                     </label>
                   );
                 })}
@@ -1878,7 +2028,7 @@ export function OrganizerStudioPage() {
             type="button"
             disabled={busy}
             onClick={() => void handleAssignJudge()}
-            className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className={BTN_PRIMARY_CLS}
           >
             {existingJudgeAssignment
               ? locale === 'ar'
@@ -1890,14 +2040,14 @@ export function OrganizerStudioPage() {
           </button>
 
           {assignments.length > 0 && (
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="text-xs font-semibold">
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
                 {locale === 'ar' ? 'التكليفات النشطة' : 'Active Assignments'}
               </div>
               {assignments.map((a) => (
                 <div
                   key={a.id}
-                  className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800/60 p-2.5"
+                  className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3"
                 >
                   <span>
                     <span className="font-semibold text-slate-900 dark:text-white">{a.judgeName}</span> ·{' '}
@@ -1906,23 +2056,23 @@ export function OrganizerStudioPage() {
                       ? `${a.assignedSubmissionIds.length} تسليم`
                       : `${a.assignedSubmissionIds.length} submission(s)`}
                   </span>
-                  <div className="flex items-center gap-3">
-                    <span className="capitalize">
-                      {a.status}{' '}
-                      {a.conflictDeclared
-                        ? locale === 'ar'
-                          ? '· تعارض معلن'
-                          : '· Conflict Declared'
-                        : ''}
-                    </span>
+                  <div className="flex items-center gap-2.5">
+                    <StatusChip tone={a.status === 'accepted' ? 'success' : a.status === 'declined' ? 'danger' : 'warning'}>
+                      {formatAssignmentStatus(a.status, locale)}
+                    </StatusChip>
+                    {a.conflictDeclared && (
+                      <StatusChip tone="danger">
+                        {locale === 'ar' ? 'تعارض معلن' : 'Conflict Declared'}
+                      </StatusChip>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleRemoveAssignment(a)}
-                      className="text-red-500 hover:text-red-600 inline-flex items-center gap-1 disabled:opacity-50"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
                       aria-label={locale === 'ar' ? 'إزالة التكليف' : 'Remove assignment'}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
@@ -1933,10 +2083,10 @@ export function OrganizerStudioPage() {
       )}
 
       {activeTab === 'results' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-amber-500" />
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-5 shadow-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <h2 className="font-display text-lg font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
+              <Trophy className="h-5 w-5 text-amber-500 shrink-0" />
               <span>
                 {locale === 'ar'
                   ? 'محرك التحكيم العادل والترتيب'
@@ -1947,14 +2097,14 @@ export function OrganizerStudioPage() {
               <button
                 type="button"
                 onClick={handleComputeResults}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+                className={BTN_SECONDARY_CLS}
               >
                 {locale === 'ar' ? 'حساب الترتيب' : 'Compute Rankings'}
               </button>
               <button
                 type="button"
                 onClick={exportReport}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+                className={BTN_SECONDARY_CLS}
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'تصدير التقرير' : 'Export Report'}</span>
@@ -1965,7 +2115,7 @@ export function OrganizerStudioPage() {
                     type="button"
                     disabled={busy || computedRankings.length === 0}
                     onClick={() => void handleSaveResults(false)}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                    className={BTN_SECONDARY_CLS}
                   >
                     {locale === 'ar' ? 'حفظ المسودة' : 'Save Draft'}
                   </button>
@@ -1973,7 +2123,7 @@ export function OrganizerStudioPage() {
                     type="button"
                     disabled={busy || computedRankings.length === 0}
                     onClick={() => void handleSaveResults(true)}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className={BTN_PRIMARY_CLS}
                   >
                     {locale === 'ar' ? 'نشر النتائج النهائية' : 'Publish Final Results'}
                   </button>
@@ -1989,12 +2139,12 @@ export function OrganizerStudioPage() {
               </label>
               <select
                 value={selectedHackathonId}
-                onChange={(e) => setSelectedHackathonId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                onChange={(e) => handleSelectHackathonChange(e.target.value)}
+                className={`${SELECT_CLS} w-full`}
               >
                 {hackathons.map((h) => (
                   <option key={h.id} value={h.id}>
-                    {h.title} ({h.status})
+                    {h.title} ({formatHackathonStatus(h.status, locale)})
                   </option>
                 ))}
               </select>
@@ -2009,49 +2159,58 @@ export function OrganizerStudioPage() {
                 max={20}
                 value={expectedJudgesPerSub}
                 onChange={(e) => setExpectedJudgesPerSub(Math.max(1, Number(e.target.value) || 1))}
-                className="w-28 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm font-mono tabular-nums"
+                className={`${INPUT_CLS} w-28 font-mono tabular-nums`}
               />
             </div>
           </div>
 
           {resultsAlreadyPublished && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+            <StatusAlert tone="success">
               {locale === 'ar'
                 ? 'تم نشر النتائج النهائية لهذا الهاكاثون وقفله ضد أي تعديلات لاحقة.'
                 : 'Official final rankings are published and immutably locked for this hackathon.'}
-            </div>
+            </StatusAlert>
           )}
 
           {computedRankings.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              {locale === 'ar'
-                ? 'اضغط "حساب الترتيب" لتجميع تقييمات المحكمين المستقلة مع فحص تباين الدرجات.'
-                : 'Click "Compute Rankings" to aggregate independent human evaluations with disagreement spread checks.'}
-            </p>
+            <EmptyStateCard
+              icon={<Trophy className="h-5 w-5" />}
+              title={locale === 'ar' ? 'لم تُحسب النتائج بعد' : 'Rankings not computed yet'}
+              description={
+                locale === 'ar'
+                  ? 'اضغط "حساب الترتيب" لتجميع تقييمات المحكمين المستقلة مع فحص تباين الدرجات.'
+                  : 'Click "Compute Rankings" to aggregate independent human evaluations with disagreement spread checks.'
+              }
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                    <th className="py-2 text-start">{locale === 'ar' ? 'الترتيب' : 'Rank'}</th>
-                    <th className="py-2 text-start">{locale === 'ar' ? 'المشروع' : 'Project'}</th>
-                    <th className="py-2 text-start">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
-                    <th className="py-2 text-end">{locale === 'ar' ? 'المتوسط الخام' : 'Raw Avg'}</th>
-                    <th className="py-2 text-end">{locale === 'ar' ? 'الدرجة المعيارية' : 'Normalized'}</th>
-                    <th className="py-2 text-end">{locale === 'ar' ? 'المحكمون' : 'Judges'}</th>
-                    <th className="py-2 text-start ps-4">{locale === 'ar' ? 'توضيح التدقيق' : 'Audit Explanation'}</th>
+                    <th className="py-2.5 text-start">#</th>
+                    <th className="py-2.5 text-start">{locale === 'ar' ? 'المشروع' : 'Project'}</th>
+                    <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
+                    <th className="py-2.5 text-end">{locale === 'ar' ? 'المتوسط' : 'Raw Avg'}</th>
+                    <th className="py-2.5 text-end hidden md:table-cell">{locale === 'ar' ? 'المعيارية' : 'Normalized'}</th>
+                    <th className="py-2.5 text-end hidden sm:table-cell">{locale === 'ar' ? 'المحكمون' : 'Judges'}</th>
+                    <th className="py-2.5 text-start ps-4 hidden lg:table-cell">{locale === 'ar' ? 'توضيح التدقيق' : 'Audit Explanation'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {computedRankings.map((r) => (
-                    <tr key={r.submissionId} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className="py-2.5 font-mono font-bold tabular-nums">#{r.rank}</td>
-                      <td className="py-2.5 font-semibold">{r.projectTitle}</td>
-                      <td className="py-2.5">{r.teamName}</td>
-                      <td className="py-2.5 text-end font-mono tabular-nums">{r.averageScore.toFixed(2)}</td>
-                      <td className="py-2.5 text-end font-mono tabular-nums">{r.normalizedScore.toFixed(2)}</td>
-                      <td className="py-2.5 text-end font-mono tabular-nums">{r.judgeCount}</td>
-                      <td className={`py-2.5 ps-4 ${r.anomalyFlag ? 'text-amber-500' : 'text-slate-500'}`}>
+                    <tr key={r.submissionId} className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0">
+                      <td className="py-3 font-mono font-bold tabular-nums">#{r.rank}</td>
+                      <td className="py-3">
+                        <div className="font-semibold text-slate-900 dark:text-white">{r.projectTitle}</div>
+                        <div className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {r.teamName} · {r.judgeCount} {locale === 'ar' ? 'محكم' : 'judges'}
+                        </div>
+                      </td>
+                      <td className="py-3 hidden sm:table-cell">{r.teamName}</td>
+                      <td className="py-3 text-end font-mono tabular-nums font-semibold">{r.averageScore.toFixed(2)}</td>
+                      <td className="py-3 text-end font-mono tabular-nums hidden md:table-cell">{r.normalizedScore.toFixed(2)}</td>
+                      <td className="py-3 text-end font-mono tabular-nums hidden sm:table-cell">{r.judgeCount}</td>
+                      <td className={`py-3 ps-4 hidden lg:table-cell ${r.anomalyFlag ? 'text-amber-500' : 'text-slate-500'}`}>
                         {r.explanation}
                       </td>
                     </tr>
@@ -2060,182 +2219,6 @@ export function OrganizerStudioPage() {
               </table>
             </div>
           )}
-        </div>
-      )}
-
-      {activeTab === 'admin' && isAdmin && (
-        <div className="space-y-6">
-          {/* Role Approvals */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-              <Shield className="h-5 w-5 text-blue-500" />
-              <span>
-                {locale === 'ar'
-                  ? `طلبات ترقية الأدوار المعلقة (${pendingRoleUsers.length})`
-                  : `Pending Role Requests (${pendingRoleUsers.length})`}
-              </span>
-            </h2>
-            {pendingRoleUsers.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {locale === 'ar' ? 'لا توجد طلبات أدوار معلقة.' : 'No pending privileged role requests.'}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المستخدم' : 'User'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الدور المطلوب' : 'Requested'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المعتمد حالياً' : 'Current Approved'}</th>
-                      <th className="py-2 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pendingRoleUsers.map((u) => (
-                      <tr key={u.uid} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2.5 font-medium">{u.displayName}</td>
-                        <td className="py-2.5 capitalize">{u.requestedRole}</td>
-                        <td className="py-2.5 capitalize">{u.approvedRole}</td>
-                        <td className="py-2.5 text-end space-x-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleAdminSetUserRole(u, u.requestedRole)}
-                            className="text-emerald-600 font-semibold hover:underline disabled:opacity-50"
-                          >
-                            Grant {u.requestedRole}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleAdminSetUserRole(u, 'participant')}
-                            className="text-red-500 font-semibold hover:underline disabled:opacity-50"
-                          >
-                            Keep Participant
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* All Users Role Control */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-base font-semibold">
-              {locale === 'ar' ? `دليل المستخدمين (${allUsers.length})` : `All Platform Users (${allUsers.length})`}
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                    <th className="py-2 text-start">{locale === 'ar' ? 'الاسم' : 'User'}</th>
-                    <th className="py-2 text-start">{locale === 'ar' ? 'المطلوب' : 'Requested'}</th>
-                    <th className="py-2 text-end">{locale === 'ar' ? 'الدور المعتمد' : 'Approved Role'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allUsers.map((u) => (
-                    <tr key={u.uid} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className="py-2.5 font-medium">{u.displayName}</td>
-                      <td className="py-2.5 capitalize">{u.requestedRole}</td>
-                      <td className="py-2.5 text-end">
-                        <select
-                          disabled={busy}
-                          value={u.approvedRole}
-                          onChange={(e) => void handleAdminSetUserRole(u, e.target.value as AccountRole)}
-                          className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
-                        >
-                          <option value="participant">participant</option>
-                          <option value="organizer">organizer</option>
-                          <option value="judge">judge</option>
-                          <option value="sponsor">sponsor</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* All Hackathons Moderation */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-base font-semibold">
-              {locale === 'ar'
-                ? `جميع الهاكاثونات (${allPlatformHackathons.length})`
-                : `All Platform Hackathons (${allPlatformHackathons.length})`}
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                    <th className="py-2 text-start">{locale === 'ar' ? 'العنوان' : 'Title'}</th>
-                    <th className="py-2 text-start">{locale === 'ar' ? 'المنظم' : 'Organizer'}</th>
-                    <th className="py-2 text-end">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allPlatformHackathons.map((h) => (
-                    <tr key={h.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className="py-2.5 font-medium">{h.title}</td>
-                      <td className="py-2.5">{h.organizerName}</td>
-                      <td className="py-2.5 text-end">
-                        <select
-                          disabled={busy}
-                          value={h.status}
-                          onChange={(e) => void handleAdminHackathonStatus(h, e.target.value as HackathonStatus)}
-                          className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2 py-1 text-xs"
-                        >
-                          <option value="draft">draft</option>
-                          <option value="published">published</option>
-                          <option value="judging">judging</option>
-                          <option value="completed">completed</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Audit Logs */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
-            <h2 className="font-display text-base font-semibold">
-              {locale === 'ar' ? `سجل التدقيق (${auditLogs.length})` : `Platform Audit Log (${auditLogs.length})`}
-            </h2>
-            {auditLogs.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                {locale === 'ar' ? 'لا توجد سجلات تدقيق بعد.' : 'No audit logs recorded yet.'}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="py-2 text-start">{locale === 'ar' ? 'المنفذ' : 'Actor'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الإجراء' : 'Action'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'الهدف' : 'Target'}</th>
-                      <th className="py-2 text-start">{locale === 'ar' ? 'التفاصيل' : 'Details'}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditLogs.slice(0, 50).map((log) => (
-                      <tr key={log.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="py-2 font-medium">{log.actorName || log.actorId}</td>
-                        <td className="py-2 font-mono text-blue-600 dark:text-blue-400">{log.action}</td>
-                        <td className="py-2 font-mono">{log.targetCollection}/{log.targetId}</td>
-                        <td className="py-2 text-slate-600 dark:text-slate-300">{log.details}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { UserCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -12,6 +13,15 @@ import type {
   TeamPreference
 } from '../types/domain';
 import { isValidHttpUrl } from '../utils/validation';
+import {
+  BTN_PRIMARY_CLS,
+  INPUT_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatAccountRole } from '../i18n/statusLabels';
 
 export function ProfilePage() {
   const { user, profile, privateInfo, emailVerified, reloadUserAndProfile } = useAuth();
@@ -143,32 +153,39 @@ export function ProfilePage() {
     }
   };
 
+  const approvedRole = profile?.approvedRole || 'participant';
+
   return (
     <div className="max-w-4xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.profile}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.profile}
+        description={
+          locale === 'ar'
             ? 'البيانات الشخصية الخاصة معزولة عن القراءة العامة، وتُستخدم المهارات والأدوار فقط في المطابقة العادلة.'
-            : 'Private PII (email and consent) is isolated in owner-only storage; skills and roles power fair team matching.'}
-        </p>
-      </div>
+            : 'Private PII (email and consent) is isolated in owner-only storage; skills and roles power fair team matching.'
+        }
+        icon={<UserCheck className="h-5 w-5" />}
+        badge={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone="accent">{formatAccountRole(approvedRole, locale)}</StatusChip>
+            <StatusChip tone={emailVerified ? 'success' : 'warning'}>
+              {emailVerified
+                ? locale === 'ar'
+                  ? 'بريد موثق'
+                  : 'Verified Email'
+                : locale === 'ar'
+                  ? 'بانتظار توثيق البريد'
+                  : 'Unverified Email'}
+            </StatusChip>
+          </div>
+        }
+      />
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {statusMsg && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {statusMsg}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {statusMsg && <StatusAlert tone="success">{statusMsg}</StatusAlert>}
 
       <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
             {locale === 'ar' ? 'الهوية المهنية والمهارات' : 'Builder Identity & Skills'}
           </h2>
@@ -184,7 +201,7 @@ export function ProfilePage() {
                 maxLength={80}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
 
@@ -198,7 +215,7 @@ export function ProfilePage() {
                 placeholder="Full-Stack & Edge AI Engineer"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
 
@@ -209,21 +226,21 @@ export function ProfilePage() {
               <select
                 value={requestedRole}
                 onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="participant">{t.auth.roleParticipant}</option>
                 <option value="organizer">{t.auth.roleOrganizer}</option>
                 <option value="judge">{t.auth.roleJudge}</option>
                 <option value="sponsor">{t.auth.roleSponsor}</option>
               </select>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>
                   {t.auth.approvedRoleLabel}:{' '}
-                  <strong className="capitalize text-slate-700 dark:text-slate-200">
-                    {profile?.approvedRole || 'participant'}
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    {formatAccountRole(approvedRole, locale)}
                   </strong>
                 </span>
-                {requestedRole !== (profile?.approvedRole || 'participant') && (
+                {requestedRole !== approvedRole && (
                   <span className="text-amber-600 dark:text-amber-400">
                     {locale === 'ar' ? 'بانتظار موافقة الإدارة' : 'Pending admin approval'}
                   </span>
@@ -238,7 +255,7 @@ export function ProfilePage() {
               <select
                 value={experienceLevel}
                 onChange={(e) => setExperienceLevel(e.target.value as ExperienceLevel)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="beginner">{locale === 'ar' ? 'مبتدئ' : 'Beginner'}</option>
                 <option value="intermediate">{locale === 'ar' ? 'متوسط' : 'Intermediate'}</option>
@@ -254,7 +271,7 @@ export function ProfilePage() {
               <select
                 value={availability}
                 onChange={(e) => setAvailability(e.target.value as AvailabilityLevel)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="full_time">
                   {locale === 'ar' ? 'تفرغ كامل خلال الهاكاثون' : 'Full-time during hackathon'}
@@ -273,7 +290,7 @@ export function ProfilePage() {
               <select
                 value={teamPreference}
                 onChange={(e) => setTeamPreference(e.target.value as TeamPreference)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={`${SELECT_CLS} w-full`}
               >
                 <option value="looking_for_team">
                   {locale === 'ar' ? 'أبحث عن فريق' : 'Looking for a team'}
@@ -298,7 +315,7 @@ export function ProfilePage() {
               maxLength={1000}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
@@ -312,7 +329,7 @@ export function ProfilePage() {
                 placeholder="TypeScript, React, Firebase, Python"
                 value={skillsText}
                 onChange={(e) => setSkillsText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
 
@@ -325,7 +342,7 @@ export function ProfilePage() {
                 placeholder="AI Engineer, Frontend Lead, Product"
                 value={rolesText}
                 onChange={(e) => setRolesText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
 
@@ -338,7 +355,7 @@ export function ProfilePage() {
                 placeholder="Healthcare, Climate, Edge AI"
                 value={interestsText}
                 onChange={(e) => setInterestsText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
 
@@ -351,7 +368,7 @@ export function ProfilePage() {
                 placeholder="English, Arabic, TypeScript"
                 value={languagesText}
                 onChange={(e) => setLanguagesText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
           </div>
@@ -366,7 +383,7 @@ export function ProfilePage() {
                 placeholder="https://github.com/username"
                 value={githubUrl}
                 onChange={(e) => setGithubUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
             <div>
@@ -378,7 +395,7 @@ export function ProfilePage() {
                 placeholder="https://linkedin.com/in/username"
                 value={linkedinUrl}
                 onChange={(e) => setLinkedinUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
             <div>
@@ -390,14 +407,14 @@ export function ProfilePage() {
                 placeholder="https://portfolio.example.com"
                 value={portfolioUrl}
                 onChange={(e) => setPortfolioUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                className={INPUT_CLS}
               />
             </div>
           </div>
         </div>
 
         {/* Private Settings & AI Cloud Consent */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
             {locale === 'ar' ? 'إعدادات الخصوصية وموافقة الذكاء السحابي' : 'Privacy & Hybrid AI Consent'}
           </h2>
@@ -406,12 +423,12 @@ export function ProfilePage() {
             <span className="font-mono text-slate-800 dark:text-slate-200">{user?.email}</span>
           </div>
 
-          <label className="flex items-start gap-3 text-sm cursor-pointer">
+          <label className="flex items-start gap-3 text-sm cursor-pointer py-1">
             <input
               type="checkbox"
               checked={aiCloudConsent}
               onChange={(e) => setAiCloudConsent(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
             <span>
               <span className="font-medium text-slate-900 dark:text-white block">
@@ -427,27 +444,29 @@ export function ProfilePage() {
             </span>
           </label>
 
-          <label className="flex items-center gap-3 text-sm cursor-pointer">
+          <label className="flex items-center gap-3 text-sm cursor-pointer py-1">
             <input
               type="checkbox"
               checked={notificationsEnabled}
               onChange={(e) => setNotificationsEnabled(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600"
+              className="h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
             <span className="font-medium text-slate-900 dark:text-white">
               {locale === 'ar' ? 'تفعيل الإشعارات داخل التطبيق' : 'Enable in-app Firestore notifications'}
             </span>
           </label>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
               {locale === 'ar' ? 'لغة الواجهة:' : 'Interface Language:'}
             </span>
             <button
               type="button"
               onClick={() => setLocale('en')}
-              className={`rounded-md px-3 py-1 text-xs font-medium ${
-                locale === 'en' ? 'bg-blue-600 text-white' : 'border border-slate-300 dark:border-slate-700'
+              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-colors ${
+                locale === 'en'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               English (LTR)
@@ -455,8 +474,10 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setLocale('ar')}
-              className={`rounded-md px-3 py-1 text-xs font-medium ${
-                locale === 'ar' ? 'bg-blue-600 text-white' : 'border border-slate-300 dark:border-slate-700'
+              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-colors ${
+                locale === 'ar'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               العربية (RTL)
@@ -468,7 +489,7 @@ export function ProfilePage() {
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className={BTN_PRIMARY_CLS}
           >
             {saving ? t.common.saving : t.common.save}
           </button>

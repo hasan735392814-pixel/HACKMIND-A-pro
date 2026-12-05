@@ -229,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(auth));
 
   const activeUidRef = useRef<string | null>(null);
   const authEpochRef = useRef(0);
@@ -271,7 +271,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!auth) {
-      setLoading(false);
       return;
     }
     let disposed = false;

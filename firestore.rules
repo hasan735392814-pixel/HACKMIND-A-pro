@@ -961,21 +961,21 @@ service cloud.firestore {
         (isSignedIn() && (resource.data.organizerId == request.auth.uid || isAdmin()))
       );
       allow create: if isValidId(hackathonId)
-        && (isApprovedOrganizerOrAdmin() || (isVerifiedUser() && incoming().organizerId == request.auth.uid))
+        && isApprovedOrganizerOrAdmin()
         && isValidHackathon(incoming())
         && incoming().id == hackathonId
         && incoming().organizerId == request.auth.uid
         && incoming().resultsPublished == false
         && incoming().status in ['draft', 'published']
-        && (incoming().createdAt == request.time || incoming().createdAt is timestamp)
-        && (incoming().updatedAt == request.time || incoming().updatedAt is timestamp);
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(hackathonId)
         && isApprovedOrganizerOrAdmin()
         && isValidHackathon(incoming())
         && incoming().id == existing().id
         && incoming().organizerId == existing().organizerId
         && incoming().createdAt == existing().createdAt
-        && (incoming().updatedAt == request.time || incoming().updatedAt is timestamp)
+        && incoming().updatedAt == request.time
         && (
           isAdmin() ||
           (

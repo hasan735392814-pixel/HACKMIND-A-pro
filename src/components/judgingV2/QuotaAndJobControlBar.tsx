@@ -75,7 +75,7 @@ export function QuotaAndJobControlBar({
     checkpoint!.inspectedPaths.length > 0;
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-5">
+    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 sm:p-5 space-y-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +127,7 @@ export function QuotaAndJobControlBar({
             type="button"
             disabled={isBusy}
             onClick={() => onCollectEvidence(false)}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-2 text-xs font-semibold hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-2 text-xs font-semibold hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
             <span>
@@ -150,7 +150,7 @@ export function QuotaAndJobControlBar({
               type="button"
               disabled={isBusy}
               onClick={() => onCollectEvidence(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-600/40 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-600/10 disabled:opacity-50"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-indigo-600/40 px-3 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600/10 disabled:opacity-50"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span className="font-mono tabular-nums">
@@ -165,7 +165,7 @@ export function QuotaAndJobControlBar({
             <button
               type="button"
               onClick={onCancelJob}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-500/10"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-500/10"
             >
               <Square className="h-3.5 w-3.5" />
               <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
@@ -246,7 +246,7 @@ export function QuotaAndJobControlBar({
                 type="button"
                 disabled={isBusy || !hasBundle}
                 onClick={onLoadCachedRecommendation}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/40 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/10 disabled:opacity-50"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-600/40 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/10 disabled:opacity-50"
               >
                 <Database className="h-3.5 w-3.5" />
                 <span>{isAr ? 'تحميل التوصية المخزنة (0 طلب)' : 'Load Cached Recommendation'}</span>
@@ -263,7 +263,7 @@ export function QuotaAndJobControlBar({
                 !cloudConsent
               }
               onClick={onRunGeminiAnalysis}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-3.5 py-2 text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-2 rounded-xl bg-indigo-600 text-white px-4 py-2 text-xs font-semibold hover:bg-indigo-500 disabled:opacity-50 transition-colors"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>

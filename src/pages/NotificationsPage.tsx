@@ -12,6 +12,14 @@ import {
 } from '../services/firebase/firestoreService';
 import type { AppNotification } from '../types/domain';
 import { isValidInternalAppLink } from '../utils/validation';
+import {
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  PageHeader,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatNotificationType } from '../i18n/statusLabels';
 
 export function NotificationsPage() {
   const { user } = useAuth();
@@ -89,22 +97,17 @@ export function NotificationsPage() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.notifications}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.notifications}
+        description={
+          locale === 'ar'
             ? 'نشاطات موثقة مباشرة من سجلات Firestore (الدعوات، التسجيلات، مهام التحكيم، والنتائج) بدون إشعارات عابرة للمستخدمين.'
-            : 'Authoritative in-app activity derived directly from Firestore records alongside your personal alerts.'}
-        </p>
-      </div>
+            : 'Authoritative in-app activity derived directly from Firestore records alongside your personal alerts.'
+        }
+        icon={<Bell className="h-5 w-5" />}
+      />
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
 
       {derivedActivity.length > 0 && (
         <div className="space-y-3">
@@ -114,25 +117,29 @@ export function NotificationsPage() {
           {derivedActivity.map((act) => (
             <div
               key={act.id}
-              className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 ${
+              className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm ${
                 act.actionRequired
-                  ? 'border-blue-500/40 bg-blue-500/5'
+                  ? 'border-indigo-500/40 bg-indigo-500/5'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
               }`}
             >
-              <div className="space-y-1">
-                <div className="text-xs font-mono text-blue-500 uppercase">{act.type.replace('_', ' ')}</div>
-                <Link
-                  to={safeInternalLink(act.link)}
-                  className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
-                >
-                  {act.title}
-                </Link>
+              <div className="space-y-1 min-w-0 flex-1">
+                <StatusChip tone={act.actionRequired ? 'accent' : 'neutral'}>
+                  {formatNotificationType(act.type, locale)}
+                </StatusChip>
+                <div>
+                  <Link
+                    to={safeInternalLink(act.link)}
+                    className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
+                  >
+                    {act.title}
+                  </Link>
+                </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">{act.message}</p>
               </div>
               <Link
                 to={safeInternalLink(act.link)}
-                className="rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                className={BTN_SECONDARY_CLS}
               >
                 {locale === 'ar' ? 'فتح' : 'Open'}
               </Link>
@@ -142,12 +149,15 @@ export function NotificationsPage() {
       )}
 
       {items.length === 0 && derivedActivity.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-10 text-center space-y-2">
-          <Bell className="h-6 w-6 text-slate-400 mx-auto" />
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {locale === 'ar' ? 'لا توجد إشعارات حتى الآن.' : 'You have no notifications yet.'}
-          </p>
-        </div>
+        <EmptyStateCard
+          icon={<Bell className="h-5 w-5" />}
+          title={locale === 'ar' ? 'لا توجد إشعارات حتى الآن' : 'No notifications yet'}
+          description={
+            locale === 'ar'
+              ? 'ستظهر هنا دعوات الفرق وحالات التسجيل ومهام التحكيم وتحديثات النتائج.'
+              : 'Team invitations, registration confirmations, judging assignments, and official results will appear here.'
+          }
+        />
       ) : items.length > 0 ? (
         <div className="space-y-3">
           <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">
@@ -156,20 +166,24 @@ export function NotificationsPage() {
           {items.map((n) => (
             <div
               key={n.id}
-              className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 ${
+              className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm ${
                 n.read
                   ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
-                  : 'border-blue-500/40 bg-blue-500/5'
+                  : 'border-indigo-500/40 bg-indigo-500/5'
               }`}
             >
-              <div className="space-y-1">
-                <div className="text-xs font-mono text-blue-500 uppercase">{n.type.replace('_', ' ')}</div>
-                <Link
-                  to={safeInternalLink(n.link)}
-                  className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
-                >
-                  {n.title}
-                </Link>
+              <div className="space-y-1 min-w-0 flex-1">
+                <StatusChip tone={n.read ? 'neutral' : 'accent'}>
+                  {formatNotificationType(n.type, locale)}
+                </StatusChip>
+                <div>
+                  <Link
+                    to={safeInternalLink(n.link)}
+                    className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
+                  >
+                    {n.title}
+                  </Link>
+                </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">{n.message}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -177,7 +191,7 @@ export function NotificationsPage() {
                   <button
                     type="button"
                     onClick={() => void handleMarkRead(n.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs"
+                    className={BTN_SECONDARY_CLS}
                   >
                     <Check className="h-3.5 w-3.5" />
                     <span>{locale === 'ar' ? 'تحديد كمقروء' : 'Mark Read'}</span>
@@ -186,7 +200,7 @@ export function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => void handleDelete(n.id)}
-                  className="p-1.5 rounded-md text-slate-400 hover:text-red-500"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:border-red-400/50 hover:text-red-500 transition-colors"
                   aria-label={t.common.delete}
                 >
                   <Trash2 className="h-4 w-4" />

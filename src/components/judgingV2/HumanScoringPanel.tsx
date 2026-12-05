@@ -72,14 +72,14 @@ export function HumanScoringPanel({
     .join(' + ');
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-5">
+    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 sm:p-5 space-y-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             {isLocked ? (
               <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
-              <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <ShieldCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             )}
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               {isCustomRubric
@@ -294,14 +294,14 @@ export function HumanScoringPanel({
                               onScoreChange(def.id, Math.max(0, Math.min(100, parsed)));
                             }
                           }}
-                          className="w-24 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                          className="w-24 min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none disabled:opacity-60"
                         />
                         {!isLocked && canApproveAsJudge && numericVal !== null && (
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() => onScoreChange(def.id, null)}
-                            className="rounded border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                            className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
                           >
                             {isAr ? 'مسح' : 'Clear'}
                           </button>
@@ -374,7 +374,7 @@ export function HumanScoringPanel({
         <button
           type="button"
           onClick={onExportAuditJson}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <Download className="h-3.5 w-3.5" />
           <span>{isAr ? 'تصدير سجل التحكيم JSON' : 'Export Evidence & Score JSON'}</span>
@@ -385,7 +385,7 @@ export function HumanScoringPanel({
             type="button"
             disabled={isLocked || !canApproveAsJudge || saving || Boolean(rubricError)}
             onClick={onSaveDraft}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             <span>{saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ المسودة' : 'Save Draft'}</span>
@@ -395,7 +395,7 @@ export function HumanScoringPanel({
             type="button"
             disabled={!canFinalize}
             onClick={onApproveOfficial}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>

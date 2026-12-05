@@ -15,6 +15,13 @@ import type { Project, ProjectTask } from '../types/domain';
 import { generateFirestoreId } from '../utils/validation';
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert
+} from '../components/common/SaaSUi';
 
 interface MentorPayload {
   title?: string;
@@ -38,33 +45,46 @@ export function AIMentorPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [workflow, setWorkflow] = useState<'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch'>(
-    'mentor_ideation'
+    () => {
+      const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')
+        ?.payload?.workflow;
+      return wf === 'mentor_ideation' || wf === 'mentor_roadmap' || wf === 'mentor_pitch'
+        ? wf
+        : 'mentor_ideation';
+    }
   );
-  const [mode, setMode] = useState<InferenceMode>(InferenceMode.PREFER_ON_DEVICE);
-  const [promptInput, setPromptInput] = useState('');
+  const [mode, setMode] = useState<InferenceMode>(() => {
+    const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')
+      ?.payload?.workflow;
+    return wf === 'mentor_roadmap'
+      ? InferenceMode.PREFER_IN_CLOUD
+      : InferenceMode.PREFER_ON_DEVICE;
+  });
+  const [promptInput, setPromptInput] = useState(
+    () =>
+      loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')?.payload
+        ?.promptInput || ''
+  );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<HybridExecutionResult<MentorPayload> | null>(null);
   const [savedNotice, setSavedNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    let active = true;
     if (!user) return;
     void listUserProjects(user.uid)
       .then((list) => {
+        if (!active) return;
         setProjects(list);
         if (list.length > 0) setSelectedProjectId(list[0].id);
       })
-      .catch(() => setProjects([]));
-
-    const cached = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor');
-    if (cached?.payload?.promptInput) {
-      setPromptInput(cached.payload.promptInput);
-    }
-    const wf = cached?.payload?.workflow;
-    if (wf === 'mentor_ideation' || wf === 'mentor_roadmap' || wf === 'mentor_pitch') {
-      setWorkflow(wf);
-      setMode(wf === 'mentor_roadmap' ? InferenceMode.PREFER_IN_CLOUD : InferenceMode.PREFER_ON_DEVICE);
-    }
+      .catch(() => {
+        if (active) setProjects([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   useEffect(() => {
@@ -210,25 +230,26 @@ export function AIMentorPage() {
 
   return (
     <div className="max-w-5xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.mentor}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.mentor}
+        description={
+          locale === 'ar'
             ? 'مساعد هجين لصياغة الأفكار، بناء خارطة الطريق، وتحسين العرض النهائي مع حفظ محلي للمسودات.'
-            : 'Hybrid AI Mentor for lightweight on-device ideation/pitch checks and cloud roadmap planning. Drafts persist locally offline.'}
-        </p>
-      </div>
+            : 'Hybrid AI Mentor for lightweight on-device ideation/pitch checks and cloud roadmap planning. Drafts persist locally offline.'
+        }
+        icon={<Sparkles className="h-5 w-5" />}
+      />
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="flex overflow-x-auto no-scrollbar gap-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1">
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_ideation')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                workflow === 'mentor_ideation' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+                workflow === 'mentor_ideation'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '١. الفكرة وملاءمة المشكلة' : '1. Idea & Problem Fit'}
@@ -236,8 +257,10 @@ export function AIMentorPage() {
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_roadmap')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                workflow === 'mentor_roadmap' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+                workflow === 'mentor_roadmap'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '٢. خارطة الطريق والمهام' : '2. Roadmap & Tasks'}
@@ -245,8 +268,10 @@ export function AIMentorPage() {
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_pitch')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                workflow === 'mentor_pitch' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+                workflow === 'mentor_pitch'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '٣. العرض التقديمي والتوثيق' : '3. Pitch & Docs Polish'}
@@ -256,7 +281,7 @@ export function AIMentorPage() {
           <select
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-1.5 text-xs"
+            className={`${SELECT_CLS} w-full md:w-auto`}
           >
             <option value="">
               {locale === 'ar' ? 'بدون ربط بمشروع (مسودة مستقلة)' : 'No project linked (standalone draft)'}
@@ -285,7 +310,7 @@ export function AIMentorPage() {
               ? 'اوصف فكرة الهاكاثون، الفئة المستهدفة، القيود، أو ما تريد أن ينظمه لك المرشد...'
               : 'Describe your hackathon idea, target users, constraints, or what you want the mentor to structure...'
           }
-          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+          className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -294,12 +319,12 @@ export function AIMentorPage() {
               ? 'يتم حفظ المسودة تلقائياً محلياً في تخزين المتصفح.'
               : 'Draft automatically saved locally in browser storage.'}
           </span>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {result && !result.ok && (
               <button
                 type="button"
                 onClick={() => void runMentor()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold"
+                className={BTN_SECONDARY_CLS}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>{t.common.retry}</span>
@@ -309,7 +334,7 @@ export function AIMentorPage() {
               type="button"
               disabled={busy}
               onClick={() => void runMentor()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className={BTN_PRIMARY_CLS}
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>
@@ -324,19 +349,11 @@ export function AIMentorPage() {
         </div>
       </div>
 
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-          {errorMsg}
-        </div>
-      )}
-      {savedNotice && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-          {savedNotice}
-        </div>
-      )}
+      {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {savedNotice && <StatusAlert tone="success">{savedNotice}</StatusAlert>}
 
       {result && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
           <InferenceResultBanner result={result} />
 
           {result.ok && result.data && (
@@ -346,7 +363,7 @@ export function AIMentorPage() {
                   <div className="text-xs text-slate-500">
                     {locale === 'ar' ? 'العنوان المقترح' : 'Suggested Title'}
                   </div>
-                  <div className="font-semibold">{result.data.title}</div>
+                  <div className="font-semibold text-slate-900 dark:text-white">{result.data.title}</div>
                 </div>
               )}
               {result.data.problemStatement && (
@@ -382,10 +399,10 @@ export function AIMentorPage() {
                   <div className="text-xs text-slate-500 mb-1">
                     {locale === 'ar' ? 'المهام القابلة للتنفيذ' : 'Actionable Tasks'}
                   </div>
-                  <ul className="space-y-1 text-xs">
+                  <ul className="space-y-1.5 text-xs">
                     {result.data.tasks.map((tk) => (
-                      <li key={tk.title} className="rounded border border-slate-200 dark:border-slate-800 px-3 py-1.5">
-                        <span className="font-semibold">{tk.title}</span> — {tk.role} ({tk.priority})
+                      <li key={tk.title} className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2">
+                        <span className="font-semibold text-slate-900 dark:text-white">{tk.title}</span> — {tk.role} ({tk.priority})
                       </li>
                     ))}
                   </ul>
@@ -418,7 +435,7 @@ export function AIMentorPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleApproveAndSave()}
-                    className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                   >
                     {locale === 'ar' ? 'اعتماد وإضافة إلى المشروع' : 'Approve & Append to Project'}
                   </button>

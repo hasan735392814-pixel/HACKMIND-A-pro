@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Bookmark, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bookmark, Compass, ExternalLink, RotateCcw, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -22,6 +23,17 @@ import {
   formatActionableError,
   indexRegistrationsByHackathon
 } from '../utils/registrationResolution';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  INPUT_CLS,
+  PageHeader,
+  SELECT_CLS,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatRegistrationStatus } from '../i18n/statusLabels';
 
 const BOOKMARK_KEY = 'hackmind_bookmarked_hackathons';
 
@@ -53,21 +65,29 @@ export function DiscoveryPage() {
     }
   });
 
-  const refreshData = async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const [pubResult, regResult] = await Promise.allSettled([
-        listPublishedHackathons(),
-        user ? listUserRegistrations(user.uid) : Promise.resolve([])
-      ]);
+  const loadDiscovery = useCallback(async () => {
+    const [pubResult, regResult] = await Promise.allSettled([
+      listPublishedHackathons(),
+      user ? listUserRegistrations(user.uid) : Promise.resolve([])
+    ]);
+    return { pubResult, regResult };
+  }, [user]);
+
+  const applyDiscoveryResults = useCallback(
+    ({
+      pubResult,
+      regResult
+    }: Awaited<ReturnType<typeof loadDiscovery>>) => {
       if (pubResult.status === 'fulfilled') {
         setHackathons(pubResult.value);
+        setLoadError('');
       } else {
         setHackathons([]);
-        const reason = pubResult.reason;
         setLoadError(
-          reason instanceof Error ? reason.message : 'Failed to load published hackathons from Firestore.'
+          formatActionableError(
+            pubResult.reason,
+            'Failed to load published hackathons from Firestore.'
+          )
         );
       }
       if (regResult.status === 'fulfilled') {
@@ -81,14 +101,36 @@ export function DiscoveryPage() {
           )
         );
       }
+    },
+    []
+  );
+
+  const refreshData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const results = await loadDiscovery();
+      applyDiscoveryResults(results);
     } finally {
       setLoading(false);
     }
-  };
+  }, [applyDiscoveryResults, loadDiscovery]);
 
   useEffect(() => {
-    void refreshData();
-  }, [user, emailVerified]);
+    let active = true;
+    void (async () => {
+      try {
+        const results = await loadDiscovery();
+        if (!active) return;
+        applyDiscoveryResults(results);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [applyDiscoveryResults, loadDiscovery, emailVerified]);
 
   const toggleBookmark = (id: string) => {
     setBookmarks((prev) => {
@@ -319,72 +361,95 @@ export function DiscoveryPage() {
   const selectedReg = selected ? regByHackathon.get(selected.id) : undefined;
   const canShowRegistrationForm = !selectedReg || selectedReg.status === 'withdrawn';
 
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    modeFilter !== 'all' ||
+    trackFilter !== 'all' ||
+    techFilter !== 'all';
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.sidebar.discover}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {locale === 'ar'
+      <PageHeader
+        title={t.sidebar.discover}
+        description={
+          locale === 'ar'
             ? 'استعرض فقط الهاكاثونات المنشورة فعلياً في Firestore وسجل للمشاركة.'
-            : 'Live directory of published hackathons stored in Cloud Firestore.'}
-        </p>
-      </div>
+            : 'Live directory of published hackathons stored in Cloud Firestore.'
+        }
+        icon={<Compass className="h-5 w-5" />}
+      />
 
       {/* Filters */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="h-4 w-4 text-slate-400 absolute top-2.5 start-3" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              locale === 'ar'
-                ? 'ابحث بالاسم أو المسار أو التقنية...'
-                : 'Search by title, track, or technology...'
-            }
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm"
-          />
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <div className="relative lg:col-span-5">
+            <Search className="h-4 w-4 text-slate-400 absolute top-3.5 sm:top-2.5 start-3" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                locale === 'ar'
+                  ? 'ابحث بالاسم أو المسار أو التقنية...'
+                  : 'Search by title, track, or technology...'
+              }
+              className={`${INPUT_CLS} ps-9`}
+            />
+          </div>
+
+          <select
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value as 'all' | HackathonMode)}
+            className={`${SELECT_CLS} w-full lg:col-span-2`}
+          >
+            <option value="all">{t.common.all}</option>
+            <option value="online">{t.common.online}</option>
+            <option value="in_person">{t.common.inPerson}</option>
+            <option value="hybrid">{t.common.hybrid}</option>
+          </select>
+
+          <select
+            value={trackFilter}
+            onChange={(e) => setTrackFilter(e.target.value)}
+            className={`${SELECT_CLS} w-full lg:col-span-3`}
+          >
+            <option value="all">{locale === 'ar' ? 'كل المسارات / الفئات' : 'All Tracks / Categories'}</option>
+            {allTracks.map((tr) => (
+              <option key={tr} value={tr}>
+                {tr}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={techFilter}
+            onChange={(e) => setTechFilter(e.target.value)}
+            className={`${SELECT_CLS} w-full lg:col-span-2`}
+          >
+            <option value="all">{locale === 'ar' ? 'كل التقنيات' : 'All Technologies'}</option>
+            {allTechnologies.map((tech) => (
+              <option key={tech} value={tech}>
+                {tech}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <select
-          value={modeFilter}
-          onChange={(e) => setModeFilter(e.target.value as 'all' | HackathonMode)}
-          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
-        >
-          <option value="all">{t.common.all}</option>
-          <option value="online">{t.common.online}</option>
-          <option value="in_person">{t.common.inPerson}</option>
-          <option value="hybrid">{t.common.hybrid}</option>
-        </select>
-
-        <select
-          value={trackFilter}
-          onChange={(e) => setTrackFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
-        >
-          <option value="all">{locale === 'ar' ? 'كل المسارات / الفئات' : 'All Tracks / Categories'}</option>
-          {allTracks.map((tr) => (
-            <option key={tr} value={tr}>
-              {tr}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={techFilter}
-          onChange={(e) => setTechFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
-        >
-          <option value="all">{locale === 'ar' ? 'كل التقنيات' : 'All Technologies'}</option>
-          {allTechnologies.map((tech) => (
-            <option key={tech} value={tech}>
-              {tech}
-            </option>
-          ))}
-        </select>
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-slate-400">
+            <span className="font-mono tabular-nums">
+              {locale === 'ar' ? `${filtered.length} نتيجة مطابقة` : `${filtered.length} matching event(s)`}
+            </span>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline min-h-[32px]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{locale === 'ar' ? 'إعادة تعيين الفلاتر' : 'Reset filters'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {viewState === 'loading' ? (
@@ -425,51 +490,45 @@ export function DiscoveryPage() {
           </button>
         </div>
       ) : viewState === 'no_published_hackathons' ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-10 text-center space-y-3">
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {locale === 'ar'
-              ? 'لا توجد هاكاثونات منشورة في قاعدة بيانات Firestore (default) حالياً.'
-              : 'No published hackathons exist in Firestore (default) yet.'}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
-            {locale === 'ar'
+        <EmptyStateCard
+          icon={<Compass className="h-5 w-5" />}
+          title={
+            locale === 'ar'
+              ? 'لا توجد هاكاثونات منشورة حالياً'
+              : 'No published hackathons in Firestore yet'
+          }
+          description={
+            locale === 'ar'
               ? 'تبقى الهاكاثونات التي لم يتم نشرها بعد (حالة المسودة) خاصة بالمنظمين والمسؤولين حتى يتم نشرها من استوديو المنظمين.'
-              : 'Draft hackathons remain private to their organizer and administrators until published from Organizer Studio.'}
-          </p>
-          <div>
-            <button
-              type="button"
-              onClick={() => void refreshData()}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
+              : 'Draft hackathons remain private to their organizer and administrators until published from Organizer Studio.'
+          }
+          action={
+            <button type="button" onClick={() => void refreshData()} className={BTN_SECONDARY_CLS}>
               {locale === 'ar' ? 'تحديث القائمة' : 'Refresh'}
             </button>
-          </div>
-        </div>
+          }
+        />
       ) : viewState === 'filtered_out' ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-10 text-center space-y-3">
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {locale === 'ar'
-              ? 'لا توجد هاكاثونات منشورة تطابق معايير البحث أو التصفية الحالية.'
-              : 'No published hackathons match your current search or filter criteria.'}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {locale === 'ar'
+        <EmptyStateCard
+          icon={<Search className="h-5 w-5" />}
+          title={
+            locale === 'ar'
+              ? 'لا توجد نتائج مطابقة للتصفية'
+              : 'No published hackathons match your filters'
+          }
+          description={
+            locale === 'ar'
               ? `يوجد ${hackathons.length} هاكاثون منشور، ولكن التصفية الحالية تستبعدها.`
-              : `${hackathons.length} published hackathon(s) exist, but none match your active filters.`}
-          </p>
-          <div>
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-            >
+              : `${hackathons.length} published hackathon(s) exist, but none match your active filters.`
+          }
+          action={
+            <button type="button" onClick={clearFilters} className={BTN_PRIMARY_CLS}>
               {locale === 'ar' ? 'إعادة تعيين الفلاتر' : 'Reset filters'}
             </button>
-          </div>
-        </div>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((h) => {
             const existingReg = regByHackathon.get(h.id);
             const isSaved = bookmarks.includes(h.id);
@@ -477,35 +536,44 @@ export function DiscoveryPage() {
             return (
               <div
                 key={h.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] p-6 flex flex-col justify-between space-y-4 transition-all hover:border-blue-500/40 dark:hover:border-blue-400/30 hover:shadow-lg hover:shadow-blue-500/5"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/30 hover:shadow-sm"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="truncate">
-                      {formatMode(h.mode)} · {formatStatus(h.status)}
-                      {h.submissionDeadline
-                        ? ` · ${locale === 'ar' ? 'التسليم' : 'Due'} ${h.submissionDeadline}`
-                        : ''}
-                    </span>
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <StatusChip tone="accent">{formatMode(h.mode)}</StatusChip>
+                      <StatusChip tone={h.status === 'published' ? 'success' : 'info'}>
+                        {formatStatus(h.status)}
+                      </StatusChip>
+                    </div>
                     <button
                       type="button"
                       onClick={() => toggleBookmark(h.id)}
                       aria-label={locale === 'ar' ? 'حفظ الهاكاثون' : 'Bookmark hackathon'}
-                      className={`p-1 rounded ${isSaved ? 'text-blue-500' : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'}`}
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                        isSaved
+                          ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white'
+                      }`}
                     >
                       <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
                     </button>
                   </div>
 
-                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                    {h.title}
+                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white leading-snug">
+                    <Link
+                      to={`/app/hackathons/${h.id}`}
+                      className="hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                    >
+                      {h.title}
+                    </Link>
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-3">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-3 leading-relaxed">
                     {h.tagline || h.description}
                   </p>
 
                   {h.tracks && h.tracks.length > 0 && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 pt-0.5 truncate">
                       {h.tracks.slice(0, 3).join(' · ')}
                     </div>
                   )}
@@ -515,8 +583,8 @@ export function DiscoveryPage() {
                   <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     {existingReg
                       ? locale === 'ar'
-                        ? `الحالة: ${formatRegStatus(existingReg.status)}`
-                        : `Registered (${existingReg.status})`
+                        ? `الحالة: ${formatRegistrationStatus(existingReg.status, locale)}`
+                        : `Registered (${formatRegStatus(existingReg.status)})`
                       : closed
                         ? locale === 'ar'
                           ? 'التسجيل مغلق'
@@ -535,7 +603,7 @@ export function DiscoveryPage() {
                       setFeedback('');
                       setErrorMsg('');
                     }}
-                    className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:from-blue-500 hover:to-indigo-500 whitespace-nowrap transition-all"
+                    className={BTN_PRIMARY_CLS}
                   >
                     {locale === 'ar' ? 'عرض التفاصيل' : 'Details'}
                   </button>
@@ -548,10 +616,10 @@ export function DiscoveryPage() {
 
       {/* Details & Registration Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 overflow-y-auto">
-          <div className="max-w-2xl w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-5 my-8 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-4 overflow-y-auto backdrop-blur-[2px]">
+          <div className="max-w-2xl w-full rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {selected.organizerName} · {formatMode(selected.mode)} ·{' '}
                   {selected.location || t.common.online}
@@ -560,17 +628,26 @@ export function DiscoveryPage() {
                   {selected.title}
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmWithdrawRegId(null);
-                  setSelected(null);
-                }}
-                aria-label={t.common.close}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  to={`/app/hackathons/${selected.id}`}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>{locale === 'ar' ? 'صفحة الفعالية' : 'Full Page'}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmWithdrawRegId(null);
+                    setSelected(null);
+                  }}
+                  aria-label={t.common.close}
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">
@@ -658,37 +735,53 @@ export function DiscoveryPage() {
               </div>
             )}
 
-            {errorMsg && (
-              <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-                {errorMsg}
-              </div>
-            )}
-            {feedback && (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-                {feedback}
-              </div>
-            )}
+            {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+            {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
             {selectedReg && (
               <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-medium text-blue-700 dark:text-blue-300 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span>
-                    {selectedReg.status === 'approved'
-                      ? locale === 'ar'
-                        ? 'تمت الموافقة على تسجيلك! انتقل إلى مساحة المشاركين لتكوين فريق أو الانضمام لفريق.'
-                        : 'Your registration is approved! Visit Builder Workspace to create or join a team.'
-                      : selectedReg.status === 'rejected'
+                  <div className="space-y-1.5">
+                    <span>
+                      {selectedReg.status === 'approved'
                         ? locale === 'ar'
-                          ? 'تم رفض طلب التسجيل الخاص بك لهذا الهاكاثون.'
-                          : 'Your registration for this hackathon was declined by the organizer.'
-                        : selectedReg.status === 'withdrawn'
+                          ? 'تمت الموافقة على تسجيلك! يمكنك الآن الانتقال لمساحة البناء أو الفرق أو التسليم.'
+                          : 'Your registration is approved! Jump straight to your Builder Workspace, Teams, or Submissions.'
+                        : selectedReg.status === 'rejected'
                           ? locale === 'ar'
-                            ? 'لقد قمت بسحب تسجيلك. يمكنك إعادة التقديم قبل الموعد النهائي أو حذف السجل.'
-                            : 'You withdrew this registration. You may re-apply below before the deadline or delete the record.'
-                          : locale === 'ar'
-                            ? 'تسجيلك قيد الانتظار حالياً. يمكنك تأكيده وتفعيله فوراً لإنشاء أو الانضمام إلى فريق.'
-                            : 'Your registration is still pending. Confirm below to activate it immediately for team creation and joining.'}
-                  </span>
+                            ? 'تم رفض طلب التسجيل الخاص بك لهذا الهاكاثون.'
+                            : 'Your registration for this hackathon was declined by the organizer.'
+                          : selectedReg.status === 'withdrawn'
+                            ? locale === 'ar'
+                              ? 'لقد قمت بسحب تسجيلك. يمكنك إعادة التقديم قبل الموعد النهائي أو حذف السجل.'
+                              : 'You withdrew this registration. You may re-apply below before the deadline or delete the record.'
+                            : locale === 'ar'
+                              ? 'تسجيلك قيد الانتظار حالياً. يمكنك تأكيده وتفعيله فوراً لإنشاء أو الانضمام إلى فريق.'
+                              : 'Your registration is still pending. Confirm below to activate it immediately for team creation and joining.'}
+                    </span>
+                    {selectedReg.status === 'approved' && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Link
+                          to="/app/builder"
+                          className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                        >
+                          {locale === 'ar' ? 'مساحة البناء' : 'Builder Workspace'}
+                        </Link>
+                        <Link
+                          to="/app/teams"
+                          className="rounded border border-blue-500/40 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-200 hover:bg-blue-500/10"
+                        >
+                          {locale === 'ar' ? 'الفرق' : 'Teams'}
+                        </Link>
+                        <Link
+                          to="/app/submissions"
+                          className="rounded border border-blue-500/40 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-200 hover:bg-blue-500/10"
+                        >
+                          {locale === 'ar' ? 'التسليمات' : 'Submissions'}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2">
                     {selectedReg.status === 'pending' &&
                       emailVerified &&
@@ -801,11 +894,11 @@ export function DiscoveryPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setSelected(null)}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+                    className={BTN_SECONDARY_CLS}
                   >
                     {t.common.close}
                   </button>
@@ -813,7 +906,7 @@ export function DiscoveryPage() {
                     type="button"
                     disabled={submitting || isDeadlinePassed(selected.registrationDeadline)}
                     onClick={() => void handleRegister(selected)}
-                    className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className={BTN_PRIMARY_CLS}
                   >
                     {submitting
                       ? t.common.loading

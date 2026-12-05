@@ -2,6 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InferenceMode } from 'firebase/ai';
 import { Link } from 'react-router-dom';
 import { ExternalLink, FolderGit2, ShieldCheck } from 'lucide-react';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  EmptyStateCard,
+  PageHeader,
+  StatusAlert,
+  StatusChip
+} from '../components/common/SaaSUi';
+import { formatAssignmentStatus } from '../i18n/statusLabels';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -64,6 +73,7 @@ import { EvidenceCoveragePanel } from '../components/judgingV2/EvidenceCoverageP
 import { HumanScoringPanel } from '../components/judgingV2/HumanScoringPanel';
 import { OnDeviceQuickHelpersPanel } from '../components/judgingV2/OnDeviceQuickHelpersPanel';
 import { QuotaAndJobControlBar } from '../components/judgingV2/QuotaAndJobControlBar';
+import { formatActionableError } from '../utils/registrationResolution';
 
 export function EvidenceJudgingPage() {
   const { user, profile, privateInfo, isAdmin, emailVerified, updateCloudConsent } = useAuth();
@@ -175,10 +185,10 @@ export function EvidenceJudgingPage() {
           listJudgeAssignedSubmissions(user.uid).catch(() => []),
           listJudgeAssignmentsByJudge(user.uid).catch(() => []),
           listJudgeEvaluations(user.uid).catch((err) => {
-            evalReadError =
-              err instanceof Error
-                ? err.message
-                : 'Unable to load saved Firestore evaluations.';
+            evalReadError = formatActionableError(
+              err,
+              'Unable to load saved Firestore evaluations.'
+            );
             return [] as Evaluation[];
           }),
           isOrganizerOrAdmin ? listOrganizerSubmissions(user.uid).catch(() => []) : Promise.resolve([]),
@@ -260,7 +270,7 @@ export function EvidenceJudgingPage() {
       } catch (err) {
         if (coordinatorRef.current.isCurrentLoad(loadSeq)) {
           setLoadError(
-            err instanceof Error ? err.message : 'Unable to load assigned submissions from Firestore.'
+            formatActionableError(err, 'Unable to load assigned submissions from Firestore.')
           );
         }
       } finally {
@@ -274,7 +284,7 @@ export function EvidenceJudgingPage() {
 
   useEffect(() => {
     coordinatorRef.current = new JudgeWorkspaceRunCoordinator();
-    void loadAssignedWork();
+    void Promise.resolve().then(() => loadAssignedWork());
     return () => {
       coordinatorRef.current.dispose();
       abortControllerRef.current?.abort();
@@ -713,11 +723,12 @@ export function EvidenceJudgingPage() {
       await loadAssignedWork(selectedSubmission?.id || null, { silent: true });
     } catch (err) {
       setLoadError(
-        err instanceof Error
-          ? err.message
-          : isAr
+        formatActionableError(
+          err,
+          isAr
             ? 'تعذر تحديث حالة تكليف التحكيم.'
             : 'Failed to update judge assignment response.'
+        )
       );
     } finally {
       setAssignmentBusy(false);
@@ -1202,12 +1213,12 @@ export function EvidenceJudgingPage() {
               : 'Evaluation draft saved to Cloud Firestore.'
       });
     } catch (err) {
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? 'فشل حفظ التقييم في Cloud Firestore.'
-            : 'Failed to save evaluation to Cloud Firestore.';
+      const errMsg = formatActionableError(
+        err,
+        isAr
+          ? 'فشل حفظ التقييم في Cloud Firestore.'
+          : 'Failed to save evaluation to Cloud Firestore.'
+      );
 
       const failedCache: HumanJudgingEvaluation = {
         ...targetEvaluation,
@@ -1276,26 +1287,19 @@ export function EvidenceJudgingPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-              {isAr ? 'مساحة التحكيم الموحدة بالأدلة' : 'Unified Evidence-Based Judging Workspace'}
-            </h1>
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-            {isAr
-              ? 'مساحة التحكيم الرسمية الموحدة على مقياس 0–100 عبر Cloud Firestore مع فحص الأدلة واستبعاد الفيديو وحماية حصة Gemini.'
-              : 'Authoritative unified judging workspace on a 0–100 scale backed by Cloud Firestore, deterministic evidence inspection, video exclusion, and QUOTA-SAFE MODE protection.'}
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        icon={<ShieldCheck className="h-5 w-5" />}
+        title={isAr ? 'مساحة التحكيم الموحدة بالأدلة' : 'Unified Evidence-Based Judging Workspace'}
+        description={
+          isAr
+            ? 'مساحة التحكيم الرسمية الموحدة على مقياس 0–100 عبر Cloud Firestore مع فحص الأدلة واستبعاد الفيديو وحماية حصة Gemini.'
+            : 'Authoritative unified judging workspace on a 0–100 scale backed by Cloud Firestore, deterministic evidence inspection, video exclusion, and QUOTA-SAFE MODE protection.'
+        }
+      />
 
       {/* Judge Assignments Acceptance & Assignment-Level COI */}
       {assignments.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-2 text-xs">
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 sm:p-5 space-y-3 text-xs shadow-sm">
           <div className="font-semibold text-slate-900 dark:text-white">
             {isAr
               ? `مهام التحكيم (${assignments.length})`
@@ -1306,27 +1310,36 @@ export function EvidenceJudgingPage() {
             return (
               <div
                 key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/60 first:border-t-0 first:pt-0"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/60 first:border-t-0 first:pt-0"
               >
-                <span className="text-slate-700 dark:text-slate-300">
-                  <span className="font-semibold text-slate-900 dark:text-white">{hackTitle}</span> ·{' '}
-                  {isAr
-                    ? `${a.assignedSubmissionIds.length} تسليم`
-                    : `${a.assignedSubmissionIds.length} submission(s)`}{' '}
-                  · <span className="capitalize font-semibold">{a.status}</span>
-                  {a.conflictDeclared
-                    ? isAr
-                      ? ' (تعارض مصالح معلن — التقييم معطل)'
-                      : ' (Conflict Declared — Scoring Disabled)'
-                    : ''}
-                </span>
+                <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <span className="font-semibold text-slate-900 dark:text-white">{hackTitle}</span>
+                  <span>·</span>
+                  <span>
+                    {isAr
+                      ? `${a.assignedSubmissionIds.length} تسليم`
+                      : `${a.assignedSubmissionIds.length} submission(s)`}
+                  </span>
+                  <StatusChip
+                    tone={
+                      a.status === 'accepted' ? 'success' : a.status === 'declined' ? 'danger' : 'warning'
+                    }
+                  >
+                    {formatAssignmentStatus(a.status, locale)}
+                  </StatusChip>
+                  {a.conflictDeclared && (
+                    <StatusChip tone="danger">
+                      {isAr ? 'تعارض مصالح معلن' : 'Conflict Declared — Scoring Disabled'}
+                    </StatusChip>
+                  )}
+                </div>
                 {a.status === 'invited' && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       disabled={assignmentBusy || saving}
                       onClick={() => void handleAssignmentResponse(a, 'accepted', false, '')}
-                      className="rounded-md bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                      className={BTN_PRIMARY_CLS}
                     >
                       {t.common.accept}
                     </button>
@@ -1336,7 +1349,7 @@ export function EvidenceJudgingPage() {
                       onClick={() =>
                         void handleAssignmentResponse(a, 'declined', false, 'Declined by judge')
                       }
-                      className="rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1 disabled:opacity-50"
+                      className={BTN_SECONDARY_CLS}
                     >
                       {t.common.decline}
                     </button>
@@ -1354,7 +1367,7 @@ export function EvidenceJudgingPage() {
                         'Judge declared conflict of interest on hackathon assignment'
                       )
                     }
-                    className="rounded-md border border-amber-500/40 px-2.5 py-1 text-amber-600 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"
+                    className="inline-flex min-h-[40px] sm:min-h-[34px] items-center justify-center rounded-xl border border-amber-500/40 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"
                   >
                     {isAr ? 'إعلان تعارض مصالح للمهمة' : 'Declare Assignment Conflict'}
                   </button>
@@ -1365,45 +1378,39 @@ export function EvidenceJudgingPage() {
         </section>
       )}
 
-      {loadError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-xs text-red-700 dark:text-red-300"
-        >
-          {loadError}
-        </div>
-      )}
+      {loadError && <StatusAlert tone="error">{loadError}</StatusAlert>}
 
       {submissions.length === 0 ? (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-8 text-center space-y-3">
-          <FolderGit2 className="h-8 w-8 text-slate-400 mx-auto" />
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-            {isAr ? 'لا توجد مشاريع مسندة للتحكيم حالياً' : 'No Assigned Submissions Available'}
-          </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-            {assignments.some((a) => a.status === 'invited')
+        <EmptyStateCard
+          icon={<FolderGit2 className="h-5 w-5" />}
+          title={isAr ? 'لا توجد مشاريع مسندة للتحكيم حالياً' : 'No Assigned Submissions Available'}
+          description={
+            assignments.some((a) => a.status === 'invited')
               ? isAr
                 ? 'اقبل دعوة التحكيم المعلقة أعلاه لفتح المشاريع المسندة لك وإدخال الدرجات.'
                 : 'Accept your pending judging assignment above to unlock assigned submissions and scoring.'
               : isAr
                 ? 'يعرض هذا النظام المشاريع المُسندة لك كمحكّم معتمد أو مشاريع الهاكاثونات التي تنظمها دون إنشاء بيانات وهمية.'
-                : 'Only real Firestore submissions assigned to your accepted judge account (or organized by you) appear here.'}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-            <Link
-              to="/app/organizer"
-              className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              {isAr ? 'استوديو المنظمين' : 'Organizer Studio'}
-            </Link>
-          </div>
-        </section>
+                : 'Only real Firestore submissions assigned to your accepted judge account (or organized by you) appear here.'
+          }
+          action={
+            isOrganizerOrAdmin ? (
+              <Link to="/app/organizer" className={BTN_SECONDARY_CLS}>
+                {isAr ? 'استوديو المنظمين' : 'Organizer Studio'}
+              </Link>
+            ) : (
+              <Link to="/app/discover" className={BTN_SECONDARY_CLS}>
+                {isAr ? 'استكشاف الهاكاثونات' : 'Discover Hackathons'}
+              </Link>
+            )
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Submission Selector Sidebar */}
-          <aside className="xl:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <aside className="xl:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {isAr ? 'المشاريع المتاحة' : 'Submissions'}
               </h2>
               <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
@@ -1411,7 +1418,7 @@ export function EvidenceJudgingPage() {
               </span>
             </div>
 
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[260px] xl:max-h-[540px] overflow-y-auto">
               {submissions.map((sub) => {
                 const selected = sub.id === selectedSubmissionId;
                 const evalEntry = evaluations[sub.id];
@@ -1432,9 +1439,9 @@ export function EvidenceJudgingPage() {
                     type="button"
                     disabled={saving}
                     onClick={() => handleSelectSubmission(sub)}
-                    className={`w-full text-start py-3 px-2.5 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                    className={`w-full min-h-[48px] text-start py-3 px-3 rounded-xl transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
                       selected
-                        ? 'bg-blue-600/10 text-blue-700 dark:text-blue-300'
+                        ? 'bg-indigo-600/10 text-indigo-700 dark:text-indigo-300 border-s-2 border-indigo-600'
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
                     }`}
                   >
@@ -1450,7 +1457,7 @@ export function EvidenceJudgingPage() {
                             className={
                               displayStatus === 'approved'
                                 ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                                : 'text-blue-600 dark:text-blue-400 font-semibold'
+                                : 'text-indigo-600 dark:text-indigo-400 font-semibold'
                             }
                           >
                             {displayScore.toFixed(1)}/100 ({displayStatus})
@@ -1468,22 +1475,21 @@ export function EvidenceJudgingPage() {
           {sanitizedSubmission && activeEvaluation && eligibilityReport && (
             <div className="xl:col-span-9 space-y-5 min-w-0">
               {/* Sanitized Project Summary (Strictly Zero Video URL/Player) */}
-              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+              <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  <div className="space-y-1.5 min-w-0">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                       {sanitizedSubmission.title}
                     </h2>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
                       <span>{sanitizedSubmission.teamName || sanitizedSubmission.teamId}</span>
                       <span>·</span>
                       <span>{selectedHackathon?.title || sanitizedSubmission.hackathonId}</span>
                       <span>·</span>
                       <span>{sanitizedSubmission.track || 'General'}</span>
-                      <span>·</span>
-                      <span className="text-emerald-700 dark:text-emerald-400">
+                      <StatusChip tone="success">
                         {isAr ? 'الفيديو مستبعد كلياً' : 'Video Excluded'}
-                      </span>
+                      </StatusChip>
                     </div>
                   </div>
 
@@ -1493,7 +1499,7 @@ export function EvidenceJudgingPage() {
                         href={sanitizedSubmission.githubUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 font-mono text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className={BTN_SECONDARY_CLS}
                       >
                         <span>GitHub</span>
                         <ExternalLink className="h-3 w-3" />
@@ -1504,7 +1510,7 @@ export function EvidenceJudgingPage() {
                         href={sanitizedSubmission.demoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 font-mono text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className={BTN_SECONDARY_CLS}
                       >
                         <span>App URL</span>
                         <ExternalLink className="h-3 w-3" />
