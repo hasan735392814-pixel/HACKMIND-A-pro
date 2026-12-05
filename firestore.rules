@@ -351,30 +351,39 @@ service cloud.firestore {
     }
 
     function canGetMissingEvaluationCandidate(evaluationId, subId, jId) {
+      let subPath = /databases/$(database)/documents/submissions/$(subId);
+      let subExists = exists(subPath);
+      let subData = subExists ? get(subPath).data : null;
+      let hackPath = subExists ? /databases/$(database)/documents/hackathons/$(subData.hackathonId) : null;
+      let assignPath = subExists ? /databases/$(database)/documents/judgeAssignments/$(subData.hackathonId + '_' + jId) : null;
+      let hackExists = subExists && exists(hackPath);
+      let assignExists = subExists && exists(assignPath);
+      let hackData = hackExists ? get(hackPath).data : null;
+      let assignData = assignExists ? get(assignPath).data : null;
       return isValidId(subId)
         && isValidId(jId)
         && evaluationId == subId + '_' + jId
         && (jId == request.auth.uid || isApprovedOrganizerOrAdmin())
-        && exists(/databases/$(database)/documents/submissions/$(subId))
-        && exists(/databases/$(database)/documents/hackathons/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId))
-        && get(/databases/$(database)/documents/hackathons/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId)).data.organizerId == get(/databases/$(database)/documents/submissions/$(subId)).data.organizerId
-        && exists(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId))
-        && get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.hackathonId == get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId
-        && get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.judgeId == jId
-        && subId in get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.assignedSubmissionIds
+        && subExists
+        && hackExists
+        && assignExists
+        && hackData.organizerId == subData.organizerId
+        && assignData.hackathonId == subData.hackathonId
+        && assignData.judgeId == jId
+        && subId in assignData.assignedSubmissionIds
         && (
           (
             jId == request.auth.uid
-            && !(request.auth.uid in get(/databases/$(database)/documents/submissions/$(subId)).data.memberIds)
-            && get(/databases/$(database)/documents/submissions/$(subId)).data.status in ['submitted', 'under_review', 'evaluated']
-            && get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.status == 'accepted'
-            && get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.conflictDeclared == false
+            && !(request.auth.uid in subData.memberIds)
+            && subData.status in ['submitted', 'under_review', 'evaluated']
+            && assignData.status == 'accepted'
+            && assignData.conflictDeclared == false
           ) ||
           (
             isApprovedOrganizerOrAdmin()
-            && get(/databases/$(database)/documents/submissions/$(subId)).data.organizerId == request.auth.uid
-            && get(/databases/$(database)/documents/hackathons/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId)).data.organizerId == request.auth.uid
-            && get(/databases/$(database)/documents/judgeAssignments/$(get(/databases/$(database)/documents/submissions/$(subId)).data.hackathonId + '_' + jId)).data.organizerId == request.auth.uid
+            && subData.organizerId == request.auth.uid
+            && hackData.organizerId == request.auth.uid
+            && assignData.organizerId == request.auth.uid
           )
         );
     }
