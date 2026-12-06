@@ -173,7 +173,7 @@ export function AIMentorPage() {
       }))
       .filter((tk) => !existingTitles.has(tk.title.trim().toLowerCase()));
 
-    const nextTasks: ProjectTask[] = [...existingTasks, ...newTasks].slice(0, 30);
+    const nextTasks: ProjectTask[] = [...existingTasks, ...newTasks].slice(0, 15);
 
     const summaryAdditions = [
       d.feasibilityNotes ? `Feasibility: ${d.feasibilityNotes}` : '',

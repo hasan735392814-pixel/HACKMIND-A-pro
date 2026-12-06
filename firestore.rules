@@ -122,65 +122,24 @@ service cloud.firestore {
       return link is string && link.size() <= 200 && (link == '' || link.matches('^/app(/[a-zA-Z0-9_\\-]+)*$'));
     }
 
-    function isStrEl(listVal, idx, maxLen) {
-      return listVal.size() <= idx || (listVal[idx] is string && listVal[idx].size() <= maxLen);
-    }
-
-    function isStrChunk5(listVal, start, maxLen) {
-      return listVal.size() <= start || (
-        listVal[start] is string && listVal[start].size() <= maxLen
-        && isStrEl(listVal, start + 1, maxLen)
-        && isStrEl(listVal, start + 2, maxLen)
-        && isStrEl(listVal, start + 3, maxLen)
-        && isStrEl(listVal, start + 4, maxLen)
-      );
-    }
-
-    function isStrChunk10(listVal, start, maxLen) {
-      return listVal.size() <= start || (
-        isStrChunk5(listVal, start, maxLen) && isStrChunk5(listVal, start + 5, maxLen)
-      );
-    }
-
     function isValidStringList6(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 6 && (
-        listVal.size() == 0 || (
-          isStrChunk5(listVal, 0, maxLen)
-          && isStrEl(listVal, 5, maxLen)
-        )
-      );
+      return listVal is list && listVal.size() <= 6 && (listVal.size() == 0 || listVal.join('').size() <= 6 * maxLen);
     }
 
     function isValidStringList10(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 10 && isStrChunk10(listVal, 0, maxLen);
+      return listVal is list && listVal.size() <= 10 && (listVal.size() == 0 || listVal.join('').size() <= 10 * maxLen);
     }
 
     function isValidStringList12(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 12 && (
-        listVal.size() == 0 || (
-          isStrChunk10(listVal, 0, maxLen)
-          && isStrEl(listVal, 10, maxLen)
-          && isStrEl(listVal, 11, maxLen)
-        )
-      );
+      return listVal is list && listVal.size() <= 12 && (listVal.size() == 0 || listVal.join('').size() <= 12 * maxLen);
     }
 
     function isValidStringList15(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 15 && (
-        listVal.size() == 0 || (
-          isStrChunk10(listVal, 0, maxLen)
-          && isStrChunk5(listVal, 10, maxLen)
-        )
-      );
+      return listVal is list && listVal.size() <= 15 && (listVal.size() == 0 || listVal.join('').size() <= 15 * maxLen);
     }
 
     function isValidStringList20(listVal, maxLen) {
-      return listVal is list && listVal.size() <= 20 && (
-        listVal.size() == 0 || (
-          isStrChunk10(listVal, 0, maxLen)
-          && isStrChunk10(listVal, 10, maxLen)
-        )
-      );
+      return listVal is list && listVal.size() <= 20 && (listVal.size() == 0 || listVal.join('').size() <= 20 * maxLen);
     }
 
     function isIdEl(listVal, idx) {
@@ -205,39 +164,34 @@ service cloud.firestore {
       return listVal is list && listVal.size() <= 10 && isIdChunk10(listVal, 0);
     }
 
+    function isValidIdList10Bounded(listVal) {
+      return listVal is list && listVal.size() <= 10 && (
+        listVal.size() == 0 ||
+        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
+      );
+    }
+
     function isValidIdList20(listVal) {
       return listVal is list && listVal.size() <= 20 && (
-        listVal.size() == 0 || (
-          isIdChunk10(listVal, 0)
-          && isIdChunk10(listVal, 10)
-        )
+        listVal.size() == 0 ||
+        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
       );
     }
 
     function isValidIdList50(listVal) {
       return listVal is list && listVal.size() <= 50 && (
-        listVal.size() == 0 || (
-          isIdChunk10(listVal, 0)
-          && isIdChunk10(listVal, 10)
-          && isIdChunk10(listVal, 20)
-          && isIdChunk10(listVal, 30)
-          && isIdChunk10(listVal, 40)
-        )
+        listVal.size() == 0 ||
+        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
       );
     }
 
-    function isValidRubricCriterion(item) {
-      return item is map
-        && item.keys().hasAll(['id', 'name', 'weight'])
-        && item.keys().hasOnly(['id', 'name', 'description', 'weight'])
-        && isValidId(item.id)
-        && item.name is string && item.name.size() >= 1 && item.name.size() <= 120
-        && isStrMaxLen(item.get('description', ''), 500)
-        && item.weight is number && item.weight > 0 && item.weight <= 100;
-    }
-
-    function isRubricEl(listVal, idx) {
-      return listVal.size() <= idx || isValidRubricCriterion(listVal[idx]);
+    function isValidRubricCriterion(item, all, idRe) {
+      return item.keys().hasOnly(all)
+        && item.id.matches(idRe)
+        && item.name.size() >= 1
+        && (item.name + item.get('description', '')).size() <= 620
+        && item.weight > 0
+        && item.weight <= 100;
     }
 
     function rubricWeightSum8(listVal) {
@@ -255,106 +209,94 @@ service cloud.firestore {
     }
 
     function isValidRubricList(rubric) {
+      let all = ['id', 'name', 'description', 'weight'];
+      let idRe = '^[a-zA-Z0-9_\\-]{1,128}$';
+      let n = rubric.size();
       return rubric is list
         && rubric.size() <= 8
         && (
-          rubric.size() == 0 || (
-            isValidRubricCriterion(rubric[0])
-            && isRubricEl(rubric, 1)
-            && (rubric.size() <= 2 || (isValidRubricCriterion(rubric[2]) && isRubricEl(rubric, 3)))
-            && (rubric.size() <= 4 || (
-              isValidRubricCriterion(rubric[4])
-              && isRubricEl(rubric, 5)
-              && isRubricEl(rubric, 6)
-              && isRubricEl(rubric, 7)
+          n == 0 || (
+            isValidRubricCriterion(rubric[0], all, idRe)
+            && (n <= 1 || isValidRubricCriterion(rubric[1], all, idRe))
+            && (n <= 2 || (isValidRubricCriterion(rubric[2], all, idRe) && (n <= 3 || isValidRubricCriterion(rubric[3], all, idRe))))
+            && (n <= 4 || (
+              isValidRubricCriterion(rubric[4], all, idRe)
+              && (n <= 5 || isValidRubricCriterion(rubric[5], all, idRe))
+              && (n <= 6 || isValidRubricCriterion(rubric[6], all, idRe))
+              && (n <= 7 || isValidRubricCriterion(rubric[7], all, idRe))
             ))
             && math.abs(rubricWeightSum8(rubric) - 100.0) <= 0.1
           )
         );
     }
 
-    function isValidProjectTask(item) {
-      return item is map
-        && item.keys().hasAll(['id', 'title', 'status'])
-        && item.keys().hasOnly(['id', 'title', 'assigneeName', 'status', 'dueDate'])
-        && isValidId(item.id)
-        && item.title is string && item.title.size() >= 1 && item.title.size() <= 200
-        && isStrMaxLen(item.get('assigneeName', ''), 100)
-        && item.status in ['todo', 'in_progress', 'done']
-        && isStrMaxLen(item.get('dueDate', ''), 40);
-    }
-
-    function isTaskEl(listVal, idx) {
-      return listVal.size() <= idx || isValidProjectTask(listVal[idx]);
-    }
-
-    function isTaskChunk5(listVal, start) {
-      return listVal.size() <= start || (
-        isValidProjectTask(listVal[start])
-        && isTaskEl(listVal, start + 1)
-        && isTaskEl(listVal, start + 2)
-        && isTaskEl(listVal, start + 3)
-        && isTaskEl(listVal, start + 4)
-      );
-    }
-
-    function isTaskChunk10(listVal, start) {
-      return listVal.size() <= start || (isTaskChunk5(listVal, start) && isTaskChunk5(listVal, start + 5));
+    function isValidProjectTask(t, all, st) {
+      return t.keys().hasOnly(all)
+        && t.status in st
+        && (t.id + t.title).size() >= 2
+        && t.values().join('').size() <= 479;
     }
 
     function isValidProjectTaskList(tasks) {
-      return tasks is list && tasks.size() <= 30 && (
-        tasks.size() == 0 || (
-          isTaskChunk10(tasks, 0)
-          && isTaskChunk10(tasks, 10)
-          && isTaskChunk10(tasks, 20)
+      let all = ['id', 'title', 'assigneeName', 'status', 'dueDate'];
+      let st = ['todo', 'in_progress', 'done'];
+      let n = tasks.size();
+      return tasks is list && n <= 15 && (
+        n == 0 || (
+          isValidProjectTask(tasks[0], all, st)
+          && (n <= 1 || isValidProjectTask(tasks[1], all, st))
+          && (n <= 2 || isValidProjectTask(tasks[2], all, st))
+          && (n <= 3 || isValidProjectTask(tasks[3], all, st))
+          && (n <= 4 || isValidProjectTask(tasks[4], all, st))
+          && (n <= 5 || (
+            isValidProjectTask(tasks[5], all, st)
+            && (n <= 6 || isValidProjectTask(tasks[6], all, st))
+            && (n <= 7 || isValidProjectTask(tasks[7], all, st))
+            && (n <= 8 || isValidProjectTask(tasks[8], all, st))
+            && (n <= 9 || isValidProjectTask(tasks[9], all, st))
+          ))
+          && (n <= 10 || (
+            isValidProjectTask(tasks[10], all, st)
+            && (n <= 11 || isValidProjectTask(tasks[11], all, st))
+            && (n <= 12 || isValidProjectTask(tasks[12], all, st))
+            && (n <= 13 || isValidProjectTask(tasks[13], all, st))
+            && (n <= 14 || isValidProjectTask(tasks[14], all, st))
+          ))
         )
       );
     }
 
-    function isValidRankingItem(item) {
-      return item is map
-        && item.keys().hasAll(['submissionId', 'rank', 'normalizedScore'])
-        && item.keys().hasOnly([
-          'submissionId', 'teamId', 'teamName', 'projectTitle', 'track',
-          'averageScore', 'normalizedScore', 'judgeCount', 'disagreementSpread',
-          'anomalyFlag', 'rank', 'explanation'
-        ])
-        && isValidId(item.submissionId)
-        && isNumRange(item.rank, 1, 5000)
-        && isNumRange(item.normalizedScore, 0, 100)
-        && isValidId(item.get('teamId', 'none'))
-        && isStrMaxLen(item.get('teamName', ''), 100)
-        && isStrMaxLen(item.get('projectTitle', ''), 140)
-        && isStrMaxLen(item.get('track', ''), 100)
-        && isNumRange(item.get('averageScore', 0), 0, 100)
-        && isNumRange(item.get('judgeCount', 0), 0, 100)
-        && isNumRange(item.get('disagreementSpread', 0), 0, 100)
-        && item.get('anomalyFlag', false) is bool
-        && isStrMaxLen(item.get('explanation', ''), 500);
-    }
-
-    function isRankEl(listVal, idx) {
-      return listVal.size() <= idx || isValidRankingItem(listVal[idx]);
-    }
-
-    function isRankChunk5(listVal, start) {
-      return listVal.size() <= start || (
-        isValidRankingItem(listVal[start])
-        && isRankEl(listVal, start + 1)
-        && isRankEl(listVal, start + 2)
-        && isRankEl(listVal, start + 3)
-        && isRankEl(listVal, start + 4)
-      );
+    function isValidRankingItem(item, all, idRe) {
+      return item.keys().hasOnly(all)
+        && item.submissionId.matches(idRe)
+        && math.abs(item.rank - 2500.5) <= 2499.5
+        && math.abs(item.normalizedScore - 50.0) <= 50.0
+        && item.get('teamId', 'none').matches(idRe)
+        && item.get('explanation', '').size() <= 500;
     }
 
     function isValidTopRankingList(topRankings) {
+      let all = [
+        'submissionId', 'teamId', 'teamName', 'projectTitle', 'track',
+        'averageScore', 'normalizedScore', 'judgeCount', 'disagreementSpread',
+        'anomalyFlag', 'rank', 'explanation'
+      ];
+      let idRe = '^[a-zA-Z0-9_\\-]{1,128}$';
+      let n = topRankings.size();
       return topRankings is list
         && topRankings.size() <= 10
         && (
-          topRankings.size() == 0 || (
-            isRankChunk5(topRankings, 0)
-            && isRankChunk5(topRankings, 5)
+          n == 0 || (
+            isValidRankingItem(topRankings[0], all, idRe)
+            && (n <= 1 || isValidRankingItem(topRankings[1], all, idRe))
+            && (n <= 2 || isValidRankingItem(topRankings[2], all, idRe))
+            && (n <= 3 || isValidRankingItem(topRankings[3], all, idRe))
+            && (n <= 4 || isValidRankingItem(topRankings[4], all, idRe))
+            && (n <= 5 || isValidRankingItem(topRankings[5], all, idRe))
+            && (n <= 6 || isValidRankingItem(topRankings[6], all, idRe))
+            && (n <= 7 || isValidRankingItem(topRankings[7], all, idRe))
+            && (n <= 8 || isValidRankingItem(topRankings[8], all, idRe))
+            && (n <= 9 || isValidRankingItem(topRankings[9], all, idRe))
           )
         );
     }
@@ -519,11 +461,7 @@ service cloud.firestore {
     }
 
     function isValidHackathon(data) {
-      return data.keys().hasAll([
-          'id', 'organizerId', 'organizerName', 'title', 'description',
-          'mode', 'maxTeamSize', 'status', 'resultsPublished', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id', 'organizerId', 'organizerName', 'title', 'tagline', 'description',
           'coverImageUrl', 'startDate', 'endDate', 'registrationDeadline',
           'submissionDeadline', 'registrationDeadlineAt', 'submissionDeadlineAt',
@@ -535,21 +473,16 @@ service cloud.firestore {
         && isValidId(data.organizerId)
         && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 100
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
-        && isStrMaxLen(data.get('tagline', ''), 200)
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 8000
         && isValidHttpUrlMaxLen(data.get('coverImageUrl', ''), 500)
-        && isStrMaxLen(data.get('startDate', ''), 40)
-        && isStrMaxLen(data.get('endDate', ''), 40)
-        && isStrMaxLen(data.get('registrationDeadline', ''), 40)
-        && isStrMaxLen(data.get('submissionDeadline', ''), 40)
+        && (data.get('startDate', '') + data.get('endDate', '') + data.get('registrationDeadline', '') + data.get('submissionDeadline', '')).size() <= 160
         && (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp)
         && (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp)
         && data.mode in ['online', 'in_person', 'hybrid']
-        && isStrMaxLen(data.get('location', ''), 200)
+        && (data.get('tagline', '') + data.get('location', '')).size() <= 400
         && (!('tracks' in data) || isValidStringList12(data.tracks, 100))
         && (!('technologies' in data) || isValidStringList15(data.technologies, 60))
-        && isStrMaxLen(data.get('eligibility', ''), 3000)
-        && isStrMaxLen(data.get('rules', ''), 6000)
+        && (data.get('eligibility', '') + data.get('rules', '')).size() <= 9000
         && (!('prizes' in data) || isValidStringList10(data.prizes, 150))
         && (!('sponsors' in data) || isValidStringList10(data.sponsors, 120))
         && (!('rubric' in data) || isValidRubricList(data.rubric))
@@ -634,8 +567,7 @@ service cloud.firestore {
     }
 
     function isValidProject(data) {
-      return data.keys().hasAll(['id', 'hackathonId', 'organizerId', 'teamId', 'ownerId', 'memberIds', 'title', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id', 'hackathonId', 'organizerId', 'teamId', 'ownerId', 'memberIds', 'memberNames',
           'title', 'problemStatement', 'proposedSolution', 'targetUsers',
           'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
@@ -646,17 +578,13 @@ service cloud.firestore {
         && isValidId(data.organizerId)
         && isValidId(data.teamId)
         && isValidId(data.ownerId)
-        && isValidIdList10(data.memberIds)
+        && isValidIdList10Bounded(data.memberIds)
         && (!('memberNames' in data) || isValidStringList10(data.memberNames, 100))
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
-        && isStrMaxLen(data.get('problemStatement', ''), 3000)
-        && isStrMaxLen(data.get('proposedSolution', ''), 4000)
-        && isStrMaxLen(data.get('targetUsers', ''), 1000)
+        && (data.get('problemStatement', '') + data.get('proposedSolution', '') + data.get('targetUsers', '') + data.get('notes', '') + data.get('aiMentorApprovedSummary', '')).size() <= 18000
         && (!('technologies' in data) || isValidStringList15(data.technologies, 60))
         && (!('roadmap' in data) || isValidStringList20(data.roadmap, 250))
         && (!('tasks' in data) || isValidProjectTaskList(data.tasks))
-        && isStrMaxLen(data.get('notes', ''), 5000)
-        && isStrMaxLen(data.get('aiMentorApprovedSummary', ''), 5000)
         && data.status in ['ideation', 'building', 'submitted']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -678,7 +606,7 @@ service cloud.firestore {
         && isStrMaxLen(data.get('teamName', ''), 80)
         && isValidId(data.projectId)
         && isValidId(data.ownerId)
-        && isValidIdList10(data.memberIds)
+        && isValidIdList10Bounded(data.memberIds)
         && (!('memberNames' in data) || isValidStringList10(data.memberNames, 100))
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.shortDescription is string && data.shortDescription.size() >= 5 && data.shortDescription.size() <= 300
@@ -784,6 +712,7 @@ service cloud.firestore {
     }
 
     function isValidEvaluation(data) {
+      let scc = data.get('scoredCriterionCount', 0);
       return data.keys().hasAll(['id', 'hackathonId', 'organizerId', 'submissionId', 'judgeId', 'criteriaScores', 'weightedTotal', 'conflictOfInterest', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'hackathonId', 'organizerId', 'submissionId', 'judgeId', 'judgeName',
@@ -800,21 +729,17 @@ service cloud.firestore {
         && data.criteriaScores is list
         && data.criteriaScores.size() == 0
         && data.get('scoreScale', '0_to_10') in ['0_to_10', '0_to_100']
-        && isNumRange(data.get('scoredCriterionCount', 0), 0, 8)
-        && (!('scoredCriterionCount' in data) || data.scoredCriterionCount <= 8)
+        && (!('scoredCriterionCount' in data) || (data.scoredCriterionCount is number && data.scoredCriterionCount >= 0 && data.scoredCriterionCount <= 8))
         && data.get('storageSchema', 'v2_subcollection') in ['v1_inline', 'v2_subcollection']
         && isNumRange(data.weightedTotal, 0, 100)
-        && (
-          (data.get('scoredCriterionCount', 0) > 0 && !data.conflictOfInterest) ||
-          data.weightedTotal == 0
-        )
+        && ((scc > 0 && !data.conflictOfInterest) || data.weightedTotal == 0)
         && data.conflictOfInterest is bool
         && isStrMaxLen(data.get('conflictReason', ''), 500)
         && (
           !data.conflictOfInterest || (
             data.criteriaScores.size() == 0
             && data.weightedTotal == 0
-            && data.get('scoredCriterionCount', 0) == 0
+            && scc == 0
             && ('conflictReason' in data)
             && data.conflictReason is string
             && data.conflictReason.trim().size() >= 1
@@ -1798,6 +1723,42 @@ service cloud.firestore {
           && matchesExactTeamRoster(data, teamData);
       }
 
+      function isValidProjectUpdate() {
+        let newData = request.resource.data;
+        let oldData = resource.data;
+        let teamPath = /databases/$(database)/documents/teams/$(oldData.teamId);
+        return newData.id == oldData.id
+          && newData.hackathonId == oldData.hackathonId
+          && newData.organizerId == oldData.organizerId
+          && newData.teamId == oldData.teamId
+          && newData.createdAt == oldData.createdAt
+          && newData.updatedAt == request.time
+          && isValidProject(newData)
+          && (
+            isAdmin() ||
+            canSyncProjectTeamMembership(oldData, newData) ||
+            (
+              newData.ownerId == oldData.ownerId &&
+              request.auth.uid in oldData.memberIds &&
+              newData.diff(oldData).affectedKeys().hasOnly([
+                'title', 'problemStatement', 'proposedSolution', 'targetUsers',
+                'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
+                'memberIds', 'memberNames', 'status', 'updatedAt'
+              ]) &&
+              exists(teamPath) &&
+              request.auth.uid in get(teamPath).data.memberIds &&
+              (
+                !existsAfter(teamPath) ||
+                request.auth.uid in getAfter(teamPath).data.memberIds
+              ) &&
+              (
+                !newData.diff(oldData).affectedKeys().hasAny(['memberIds', 'memberNames']) ||
+                matchesExactTeamRoster(newData, getAfter(teamPath).data)
+              )
+            )
+          );
+      }
+
       allow get: if isValidId(projectId) && resource != null && isSignedIn() && (
         (
           exists(/databases/$(database)/documents/teams/$(existing().teamId)) &&
@@ -1823,36 +1784,7 @@ service cloud.firestore {
         && isValidProjectCreateTeam(incoming(), get(/databases/$(database)/documents/teams/$(incoming().teamId)).data);
       allow update: if isValidId(projectId)
         && isVerifiedUser()
-        && incoming().id == existing().id
-        && incoming().hackathonId == existing().hackathonId
-        && incoming().organizerId == existing().organizerId
-        && incoming().teamId == existing().teamId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && isValidProject(incoming())
-        && (
-          isAdmin() ||
-          canSyncProjectTeamMembership(existing(), incoming()) ||
-          (
-            incoming().ownerId == existing().ownerId &&
-            request.auth.uid in existing().memberIds &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'problemStatement', 'proposedSolution', 'targetUsers',
-              'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
-              'memberIds', 'memberNames', 'status', 'updatedAt'
-            ]) &&
-            exists(/databases/$(database)/documents/teams/$(existing().teamId)) &&
-            request.auth.uid in get(/databases/$(database)/documents/teams/$(existing().teamId)).data.memberIds &&
-            (
-              !existsAfter(/databases/$(database)/documents/teams/$(existing().teamId)) ||
-              request.auth.uid in getAfter(/databases/$(database)/documents/teams/$(existing().teamId)).data.memberIds
-            ) &&
-            (
-              !incoming().diff(existing()).affectedKeys().hasAny(['memberIds', 'memberNames']) ||
-              matchesExactTeamRoster(incoming(), getAfter(/databases/$(database)/documents/teams/$(existing().teamId)).data)
-            )
-          )
-        );
+        && isValidProjectUpdate();
       allow delete: if isValidId(projectId) && (
         isAdmin() ||
         (
@@ -2101,52 +2033,39 @@ service cloud.firestore {
           && submissionId in assign.assignedSubmissionIds;
       }
 
-      function criterionDocScore100(critData) {
-        return ('scoreScale' in critData && critData.scoreScale == '0_to_100')
-          ? critData.score
-          : (critData.score * 10);
-      }
-
       function critDataTuple(cData) {
-        return [1, cData.weight, criterionDocScore100(cData) * cData.weight];
+        return [1, cData.weight, (cData.get('scoreScale', '0_to_10') == '0_to_100' ? cData.score : cData.score * 10) * cData.weight];
       }
 
       function critDocTuple(evalId, critId) {
         let critPath = /databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId);
-        return isValidId(critId) && exists(critPath)
-          ? critDataTuple(get(critPath).data)
-          : [0, 0.0, 0.0];
-      }
-
-      function rubricCritTupleAt(evalId, rubric, idx, n) {
-        return idx >= n ? [1, 0.0, 0.0] : critDocTuple(evalId, rubric[idx].id);
+        return exists(critPath) ? critDataTuple(get(critPath).data) : [0, 0.0, 0.0];
       }
 
       function matchesRubricWeightedTotal4(evalId, rubric, n, data) {
-        let s0 = rubricCritTupleAt(evalId, rubric, 0, n);
-        let s1 = rubricCritTupleAt(evalId, rubric, 1, n);
-        let s2 = rubricCritTupleAt(evalId, rubric, 2, n);
-        let s3 = rubricCritTupleAt(evalId, rubric, 3, n);
+        let s0 = critDocTuple(evalId, rubric[0].id);
+        let s1 = n >= 2 ? critDocTuple(evalId, rubric[1].id) : [1, 0.0, 0.0];
+        let s2 = n >= 3 ? critDocTuple(evalId, rubric[2].id) : [1, 0.0, 0.0];
+        let s3 = n >= 4 ? critDocTuple(evalId, rubric[3].id) : [1, 0.0, 0.0];
         let totalW = s0[1] + s1[1] + s2[1] + s3[1];
         let totalProd = s0[2] + s1[2] + s2[2] + s3[2];
-        return s0[0] == 1 && s1[0] == 1 && s2[0] == 1 && s3[0] == 1
+        return s0[0] + s1[0] + s2[0] + s3[0] == 4
           && totalW > 0
           && math.abs(data.weightedTotal - (totalProd / totalW)) <= 0.05;
       }
 
       function matchesRubricWeightedTotal5To8(evalId, rubric, n, data) {
-        let s0 = rubricCritTupleAt(evalId, rubric, 0, n);
-        let s1 = rubricCritTupleAt(evalId, rubric, 1, n);
-        let s2 = rubricCritTupleAt(evalId, rubric, 2, n);
-        let s3 = rubricCritTupleAt(evalId, rubric, 3, n);
-        let s4 = rubricCritTupleAt(evalId, rubric, 4, n);
-        let s5 = rubricCritTupleAt(evalId, rubric, 5, n);
-        let s6 = rubricCritTupleAt(evalId, rubric, 6, n);
-        let s7 = rubricCritTupleAt(evalId, rubric, 7, n);
+        let s0 = critDocTuple(evalId, rubric[0].id);
+        let s1 = critDocTuple(evalId, rubric[1].id);
+        let s2 = critDocTuple(evalId, rubric[2].id);
+        let s3 = critDocTuple(evalId, rubric[3].id);
+        let s4 = critDocTuple(evalId, rubric[4].id);
+        let s5 = n >= 6 ? critDocTuple(evalId, rubric[5].id) : [1, 0.0, 0.0];
+        let s6 = n >= 7 ? critDocTuple(evalId, rubric[6].id) : [1, 0.0, 0.0];
+        let s7 = n >= 8 ? critDocTuple(evalId, rubric[7].id) : [1, 0.0, 0.0];
         let totalW = s0[1] + s1[1] + s2[1] + s3[1] + s4[1] + s5[1] + s6[1] + s7[1];
         let totalProd = s0[2] + s1[2] + s2[2] + s3[2] + s4[2] + s5[2] + s6[2] + s7[2];
-        return s0[0] == 1 && s1[0] == 1 && s2[0] == 1 && s3[0] == 1
-          && s4[0] == 1 && s5[0] == 1 && s6[0] == 1 && s7[0] == 1
+        return s0[0] + s1[0] + s2[0] + s3[0] + s4[0] + s5[0] + s6[0] + s7[0] == 8
           && totalW > 0
           && math.abs(data.weightedTotal - (totalProd / totalW)) <= 0.05;
       }
@@ -2338,38 +2257,42 @@ service cloud.firestore {
         ))
       );
       allow list: if resource.data.published == true || (isSignedIn() && (resource.data.organizerId == request.auth.uid || isAdmin()));
-      allow create: if isValidId(hackathonId)
-        && isApprovedOrganizerOrAdmin()
-        && incoming().hackathonId == hackathonId
-        && incoming().organizerId == request.auth.uid
-        && incoming().updatedAt == request.time
-        && isValidHackathonResults(incoming())
-        && (
-          !incoming().published ||
-          (incoming().publishedAt == request.time && isHackathonPublishedAfter())
-        )
-        && exists(/databases/$(database)/documents/hackathons/$(hackathonId))
-        && get(/databases/$(database)/documents/hackathons/$(hackathonId)).data.organizerId == request.auth.uid;
-      allow update: if isValidId(hackathonId)
-        && incoming().hackathonId == existing().hackathonId
-        && incoming().organizerId == existing().organizerId
-        && incoming().updatedAt == request.time
-        && isValidHackathonResults(incoming())
-        && (
-          isAdmin() ||
-          (
-            isApprovedOrganizerOrAdmin() &&
-            existing().organizerId == request.auth.uid &&
-            existing().published == false &&
+      function canCreateHackathonResults() {
+        let data = request.resource.data;
+        let hackPath = /databases/$(database)/documents/hackathons/$(hackathonId);
+        return isApprovedOrganizerOrAdmin()
+          && data.hackathonId == hackathonId
+          && data.organizerId == request.auth.uid
+          && data.updatedAt == request.time
+          && isValidHackathonResults(data)
+          && (!data.published || (data.publishedAt == request.time && isHackathonPublishedAfter()))
+          && exists(hackPath)
+          && get(hackPath).data.organizerId == request.auth.uid;
+      }
+
+      function canUpdateHackathonResults() {
+        let data = request.resource.data;
+        let old = resource.data;
+        return data.hackathonId == old.hackathonId
+          && data.organizerId == old.organizerId
+          && data.updatedAt == request.time
+          && isValidHackathonResults(data)
+          && (
+            isAdmin() ||
             (
-              !incoming().published ||
-              (incoming().publishedAt == request.time && isHackathonPublishedAfter())
-            ) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'published', 'rankings', 'topRankings', 'totalEntries', 'publishedAt', 'updatedAt'
-            ])
-          )
-        );
+              isApprovedOrganizerOrAdmin() &&
+              old.organizerId == request.auth.uid &&
+              old.published == false &&
+              (!data.published || (data.publishedAt == request.time && isHackathonPublishedAfter())) &&
+              data.diff(old).affectedKeys().hasOnly([
+                'published', 'rankings', 'topRankings', 'totalEntries', 'publishedAt', 'updatedAt'
+              ])
+            )
+          );
+      }
+
+      allow create: if isValidId(hackathonId) && canCreateHackathonResults();
+      allow update: if isValidId(hackathonId) && canUpdateHackathonResults();
       allow delete: if isValidId(hackathonId) && isAdmin();
 
       match /entries/{submissionId} {

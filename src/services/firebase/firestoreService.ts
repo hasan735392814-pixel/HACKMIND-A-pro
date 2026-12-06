@@ -2149,7 +2149,7 @@ export async function saveProject(
     targetUsers: sanitizeString(project.targetUsers || '', 1000),
     technologies: sanitizeStringArray(project.technologies || [], 15, 50),
     roadmap: sanitizeStringArray(project.roadmap || [], 20, 200),
-    tasks: (project.tasks || []).slice(0, 30),
+    tasks: (project.tasks || []).slice(0, 15),
     notes: sanitizeString(project.notes || '', 5000),
     aiMentorApprovedSummary: sanitizeString(project.aiMentorApprovedSummary || '', 5000),
     status: project.status

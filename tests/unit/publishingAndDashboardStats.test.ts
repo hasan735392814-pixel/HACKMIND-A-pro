@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hackathon } from '../../src/types/domain';
+import { cloneCanonicalDefaultRubric } from '../../src/services/judging/fairJudgingEngine';
 import { resolveOverviewStats } from '../../src/utils/dashboardMetrics';
 import { getAllowedHackathonStatusOptions } from '../../src/utils/hackathonStatus';
 
@@ -228,6 +229,43 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
     await expect(saveHackathon(buildDraftInput({ status: 'published' }), true)).rejects.toThrow(
       /\[diag isNew=true status=published/
     );
+  });
+
+  it('creates a published hackathon with 4 canonical rubric criteria, empty coverImageUrl, and OrganizerStudio default arrays', async () => {
+    const canonicalRubric = cloneCanonicalDefaultRubric();
+    expect(canonicalRubric).toHaveLength(4);
+
+    const publishedInput = buildDraftInput({
+      id: 'hack_mxc6w9hf_66a4d00211324e',
+      organizerName: 'Hasan Organizer',
+      coverImageUrl: '',
+      tracks: ['AI Agents', 'Developer Tools', 'Edge Computing', 'HealthTech', 'FinTech', 'Climate Tech'],
+      technologies: ['TypeScript', 'React', 'Firebase', 'Gemini'],
+      prizes: ['$10,000 Grand Prize', '$5,000 Runner Up'],
+      sponsors: ['Google Cloud'],
+      rubric: canonicalRubric,
+      status: 'published',
+      resultsPublished: false
+    });
+
+    await saveHackathon(publishedInput, true);
+
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    const written = mockSetDoc.mock.calls[0][1] as Record<string, unknown>;
+    expect(written).toMatchObject({
+      id: 'hack_mxc6w9hf_66a4d00211324e',
+      organizerId: 'org_1',
+      coverImageUrl: '',
+      status: 'published',
+      resultsPublished: false,
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP'
+    });
+    expect(written.rubric).toEqual(canonicalRubric);
+    expect((written.tracks as string[]).length).toBe(6);
+    expect((written.technologies as string[]).length).toBe(4);
+    expect((written.prizes as string[]).length).toBe(2);
+    expect((written.sponsors as string[]).length).toBe(1);
   });
 });
 

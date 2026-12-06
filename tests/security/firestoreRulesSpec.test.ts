@@ -224,6 +224,12 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).toMatch(
       /function canGetMissingEvaluationCandidate\(evaluationId, subId, jId\)[\s\S]*canGetMissingEvaluationDocs\(subId, jId, jId == request\.auth\.uid\)/
     );
+
+    // 4. Compact CEL expression-budget safeguards on lists, tasks, and rankings (< 1,000 exprs)
+    expect(rulesText).toMatch(/function isValidStringList15\(listVal, maxLen\)[\s\S]*listVal\.join\(''\)\.size\(\) <= 15 \* maxLen/);
+    expect(rulesText).toMatch(/function isValidIdList50\(listVal\)[\s\S]*listVal\.join\(','\)\.matches\(/);
+    expect(rulesText).toMatch(/function isValidProjectTaskList\(tasks\)[\s\S]*n <= 15/);
+    expect(rulesText).toMatch(/function isValidRankingItem\(item, all, idRe\)[\s\S]*item\.keys\(\)\.hasOnly\(all\)/);
   });
 });
 

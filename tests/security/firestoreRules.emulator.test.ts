@@ -5134,7 +5134,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      // 8 criteria hackathon create -> ACCEPTED
+      // 8 criteria hackathon create -> ACCEPTED (must start in draft or published)
       await assertSucceeds(
         setDoc(doc(orgDb, 'hackathons', 'hack_r8'), {
           id: 'hack_r8',
@@ -5145,7 +5145,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           mode: 'online',
           rubric: eightRubric,
           maxTeamSize: 4,
-          status: 'judging',
+          status: 'published',
           resultsPublished: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -5156,6 +5156,14 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await assertFails(
         updateDoc(doc(orgDb, 'hackathons', 'hack_r8'), {
           rubric: nineRubric,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Transition hack_r8 from published -> judging before judge evaluation tests
+      await assertSucceeds(
+        updateDoc(doc(orgDb, 'hackathons', 'hack_r8'), {
+          status: 'judging',
           updatedAt: serverTimestamp()
         })
       );
