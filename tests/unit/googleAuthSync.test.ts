@@ -95,6 +95,14 @@ describe('Google User Profile & Role Synchronization (Mocked Unit Tests)', () =>
       true
     );
     expect(mockUpsertUserPrivateInfo).toHaveBeenCalledTimes(1);
+    expect(mockUpsertUserPrivateInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uid: 'google_uid_123',
+        email: 'builder@gmail.com',
+        aiCloudConsent: false
+      }),
+      true
+    );
     expect(res.profile).toEqual(createdProfile);
     expect(res.privateInfo).toEqual(createdPriv);
   });

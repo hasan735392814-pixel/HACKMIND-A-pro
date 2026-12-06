@@ -35,7 +35,8 @@ import {
 } from '../components/common/SaaSUi';
 import { formatRegistrationStatus } from '../i18n/statusLabels';
 
-const BOOKMARK_KEY = 'hackmind_bookmarked_hackathons';
+const getBookmarkKey = (uid?: string | null): string =>
+  uid ? `hackmind_bookmarked_hackathons_${uid}` : 'hackmind_bookmarked_hackathons_guest';
 
 export function DiscoveryPage() {
   const { user, profile, emailVerified } = useAuth();
@@ -58,12 +59,29 @@ export function DiscoveryPage() {
 
   const [bookmarks, setBookmarks] = useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem(BOOKMARK_KEY);
+      if (typeof localStorage === 'undefined') return [];
+      const raw = localStorage.getItem(getBookmarkKey(null));
       return raw ? (JSON.parse(raw) as string[]) : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || typeof localStorage === 'undefined') return;
+      try {
+        const raw = localStorage.getItem(getBookmarkKey(user?.uid));
+        setBookmarks(raw ? (JSON.parse(raw) as string[]) : []);
+      } catch {
+        setBookmarks([]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid]);
 
   const loadDiscovery = useCallback(async () => {
     const [pubResult, regResult] = await Promise.allSettled([
@@ -133,10 +151,13 @@ export function DiscoveryPage() {
   }, [applyDiscoveryResults, loadDiscovery, emailVerified]);
 
   const toggleBookmark = (id: string) => {
+    const key = getBookmarkKey(user?.uid);
     setBookmarks((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       try {
-        localStorage.setItem(BOOKMARK_KEY, JSON.stringify(next));
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(key, JSON.stringify(next));
+        }
       } catch {
         // Ignore storage error
       }

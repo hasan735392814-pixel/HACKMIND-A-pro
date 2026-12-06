@@ -49,29 +49,36 @@ export function ProfilePage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (profile) {
-      setDisplayName(profile.displayName || '');
-      setTitle(profile.title || '');
-      setBio(profile.bio || '');
-      setSkillsText((profile.skills || []).join(', '));
-      setInterestsText((profile.interests || []).join(', '));
-      setRolesText((profile.preferredRoles || []).join(', '));
-      setLanguagesText((profile.preferredLanguages || ['English']).join(', '));
-      setExperienceLevel(profile.experienceLevel || 'intermediate');
-      setAvailability(profile.availability || 'full_time');
-      setTeamPreference(profile.teamPreference || 'looking_for_team');
-      setRequestedRole(profile.requestedRole || profile.accountRole || 'participant');
-      setPortfolioUrl(profile.portfolioUrl || '');
-      setGithubUrl(profile.githubUrl || '');
-      setLinkedinUrl(profile.linkedinUrl || '');
-      setPhotoUrl(profile.photoUrl || '');
-    } else if (user) {
-      setDisplayName(user.displayName || '');
-    }
-    if (privateInfo) {
-      setAiCloudConsent(privateInfo.aiCloudConsent);
-      setNotificationsEnabled(privateInfo.notificationsEnabled);
-    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (profile) {
+        setDisplayName(profile.displayName || '');
+        setTitle(profile.title || '');
+        setBio(profile.bio || '');
+        setSkillsText((profile.skills || []).join(', '));
+        setInterestsText((profile.interests || []).join(', '));
+        setRolesText((profile.preferredRoles || []).join(', '));
+        setLanguagesText((profile.preferredLanguages || ['English']).join(', '));
+        setExperienceLevel(profile.experienceLevel || 'intermediate');
+        setAvailability(profile.availability || 'full_time');
+        setTeamPreference(profile.teamPreference || 'looking_for_team');
+        setRequestedRole(profile.requestedRole || profile.accountRole || 'participant');
+        setPortfolioUrl(profile.portfolioUrl || '');
+        setGithubUrl(profile.githubUrl || '');
+        setLinkedinUrl(profile.linkedinUrl || '');
+        setPhotoUrl(profile.photoUrl || '');
+      } else if (user) {
+        setDisplayName(user.displayName || '');
+      }
+      if (privateInfo) {
+        setAiCloudConsent(privateInfo.aiCloudConsent);
+        setNotificationsEnabled(privateInfo.notificationsEnabled);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [profile, privateInfo, user]);
 
   const splitList = (text: string) =>

@@ -204,6 +204,27 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/projects\/\{projectId\}[\s\S]*allow delete:[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/teams\/\$\(existing\(\)\.teamId\)\)[\s\S]*request\.auth\.uid in get\(\/databases\/\$\(database\)\/documents\/teams\/\$\(existing\(\)\.teamId\)\)\.data\.memberIds/
     );
   });
+
+  it('enforces expression-budget optimizations: short-circuit list chunks, single-read criteria tuples, and guarded team sync', () => {
+    // 1. List chunk validators short-circuit on offset exceeding list size
+    expect(rulesText).toContain('listVal.size() <= start');
+    expect(rulesText).toContain('critDocTuple(evalId, critId)');
+    expect(rulesText).toContain('matchesRubricWeightedTotal4(evalId, rubric, n, data)');
+    expect(rulesText).toContain('matchesRubricWeightedTotal5To8(evalId, rubric, n, data)');
+
+    // 2. canSyncProjectTeamMembership and canSyncSubmissionTeamMembership guard get/getAfter with affectedKeys()
+    expect(rulesText).toMatch(
+      /function canSyncProjectTeamMembership\(oldData, newData\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['memberIds', 'memberNames', 'ownerId', 'updatedAt'\]\)/
+    );
+    expect(rulesText).toMatch(
+      /function canSyncSubmissionTeamMembership\(oldData, newData\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['memberIds', 'memberNames', 'ownerId', 'updatedAt'\]\)/
+    );
+
+    // 3. Early role split on missing evaluation retrieval to protect judge paths from unnecessary split/admin evaluations
+    expect(rulesText).toMatch(
+      /function canGetMissingEvaluationCandidate\(evaluationId, subId, jId\)[\s\S]*canGetMissingEvaluationDocs\(subId, jId, jId == request\.auth\.uid\)/
+    );
+  });
 });
 
 

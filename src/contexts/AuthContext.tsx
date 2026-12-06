@@ -176,7 +176,7 @@ export async function syncUserRecordsOnAuth(
           uid: firebaseUser.uid,
           email: firebaseUser.email || '',
           notificationsEnabled: true,
-          aiCloudConsent: true,
+          aiCloudConsent: false,
           preferredLocale: localePref
         };
         if (defaults?.throwOnWriteError) {
@@ -198,7 +198,7 @@ export async function syncUserRecordsOnAuth(
         uid: firebaseUser.uid,
         email: firebaseUser.email || '',
         notificationsEnabled: true,
-        aiCloudConsent: true,
+        aiCloudConsent: false,
         preferredLocale: defaults?.locale || pendingGoogleAuthDefaults?.locale || 'en'
       };
       if (defaults?.throwOnWriteError) {
@@ -506,10 +506,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    const previousUid = activeUidRef.current;
     activeUidRef.current = null;
     authEpochRef.current += 1;
     if (auth) {
       await signOut(auth);
+    }
+    if (typeof localStorage !== 'undefined' && previousUid) {
+      try {
+        localStorage.removeItem(`hackmind_pending_reg_${previousUid}`);
+      } catch {
+        // Ignore storage access error in locked environments
+      }
     }
     setUser(null);
     setEmailVerified(false);

@@ -532,6 +532,7 @@ export function EvidenceJudgingPage() {
   // Restore evidence bundle & reconcile evaluation with authoritative Firestore state
   useEffect(() => {
     if (!selectedSubmission || !user) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate atomic authorization & quota mode reset on submission switch
     setExplicitAuthorized(false);
     judgingV2Analyzer.setQuotaSafeMode(true);
     setGuardState(judgingV2Analyzer.getState());

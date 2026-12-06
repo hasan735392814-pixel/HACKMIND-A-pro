@@ -424,6 +424,7 @@ export function DiagnosticsPage() {
   }, [fetchFirestoreDiagnostics]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate initial live probe on component mount
     void fetchCapabilityReport(false);
     void fetchFirestoreDiagnostics();
   }, [fetchCapabilityReport, fetchFirestoreDiagnostics]);

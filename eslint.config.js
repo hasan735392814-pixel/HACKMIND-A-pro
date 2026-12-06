@@ -49,7 +49,20 @@ export default [
     ...reactRefresh.configs.vite,
     rules: {
       ...reactRefresh.configs.vite.rules,
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+      'react-refresh/only-export-components': [
+        'warn',
+        {
+          allowConstantExport: true,
+          allowExportNames: [
+            'useAuth',
+            'useLanguage',
+            'useTheme',
+            'sanitizeOptionalPhotoUrl',
+            'ensureVerifiedIdToken',
+            'syncUserRecordsOnAuth'
+          ]
+        }
+      ]
     }
   },
   firebaseRulesPlugin.configs['flat/recommended']
