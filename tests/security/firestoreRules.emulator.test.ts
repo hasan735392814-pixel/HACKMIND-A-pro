@@ -3637,7 +3637,8 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      // 9. Complete second criterion c2=9 (even if client tampers parent weightedTotal=99, hydration & ranking recompute 54!)
+      // 9. Complete second criterion c2=9: forged parent weightedTotal=99 is rejected on submit by Rules,
+      // while draft display forgery is defeated by reader hydration and honest submit locks the exact total (54).
       await assertSucceeds(
         setDoc(doc(jDb, 'evaluations', 'sub_r1_j1', 'criteria', 'c2'), {
           criterionId: 'c2',
@@ -3655,7 +3656,32 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await assertSucceeds(
         updateDoc(doc(jDb, 'evaluations', 'sub_r1_j1'), {
           scoredCriterionCount: 2,
-          weightedTotal: 99, // Deliberate client display forgery to prove reader recomputation defeats it
+          weightedTotal: 99, // Stale/tampered draft cache; reader hydration recomputes 54
+          updatedAt: serverTimestamp()
+        })
+      );
+      const draftHydrated = hydrateEvaluationScoresAndTotal(
+        (await assertSucceeds(getDoc(doc(jDb, 'evaluations', 'sub_r1_j1')))).data() as Evaluation,
+        (await assertSucceeds(getDocs(collection(jDb, 'evaluations', 'sub_r1_j1', 'criteria')))).docs.map(
+          (d) => d.data() as NormalizedEvaluationCriterionDoc
+        ),
+        rubric
+      );
+      expect(draftHydrated.weightedTotal).toBe(54);
+
+      await assertFails(
+        updateDoc(doc(jDb, 'evaluations', 'sub_r1_j1'), {
+          scoredCriterionCount: 2,
+          weightedTotal: 99, // Tampered weightedTotal MUST be denied on final submit
+          status: 'submitted',
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(jDb, 'evaluations', 'sub_r1_j1'), {
+          scoredCriterionCount: 2,
+          weightedTotal: 54,
           status: 'submitted',
           submittedAt: serverTimestamp(),
           updatedAt: serverTimestamp()

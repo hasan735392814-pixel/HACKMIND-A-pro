@@ -186,48 +186,55 @@ service cloud.firestore {
     }
 
     function isValidRubricCriterion(item, all, idRe) {
+      let nm = item.name;
+      let w = item.weight;
       return item.keys().hasOnly(all)
         && item.id.matches(idRe)
-        && item.name.size() >= 1
-        && (item.name + item.get('description', '')).size() <= 620
-        && item.weight > 0
-        && item.weight <= 100;
+        && nm.size() >= 1
+        && (nm + item.get('description', '')).size() <= 620
+        && w > 0
+        && w <= 100;
     }
 
-    function rubricWeightSum8(listVal) {
-      let n = listVal.size();
-      return (n >= 1 ? listVal[0].weight : 0.0)
-        + (n >= 2 ? listVal[1].weight : 0.0)
-        + (n >= 3 ? listVal[2].weight : 0.0)
-        + (n >= 4 ? listVal[3].weight : 0.0)
-        + (n <= 4 ? 0.0 : (
-          (n >= 5 ? listVal[4].weight : 0.0)
-          + (n >= 6 ? listVal[5].weight : 0.0)
-          + (n >= 7 ? listVal[6].weight : 0.0)
-          + (n >= 8 ? listVal[7].weight : 0.0)
-        ));
+    function rubricWeightSum4(r, n) {
+      return r[0].weight
+        + (n >= 2 ? r[1].weight : 0.0)
+        + (n >= 3 ? r[2].weight : 0.0)
+        + (n >= 4 ? r[3].weight : 0.0);
+    }
+
+    function rubricWeightSum8(r) {
+      let n = r.size();
+      return n <= 4
+        ? rubricWeightSum4(r, n)
+        : rubricWeightSum4(r, 4)
+          + r[4].weight
+          + (n >= 6 ? r[5].weight : 0.0)
+          + (n >= 7 ? r[6].weight : 0.0)
+          + (n >= 8 ? r[7].weight : 0.0);
+    }
+
+    function isValidRubricListItems(r, n) {
+      let all = ['id', 'name', 'description', 'weight'];
+      let idRe = '^[a-zA-Z0-9_\\-]{1,128}$';
+      return n == 0 || (
+        isValidRubricCriterion(r[0], all, idRe)
+        && (n <= 1 || isValidRubricCriterion(r[1], all, idRe))
+        && (n <= 2 || (isValidRubricCriterion(r[2], all, idRe) && (n <= 3 || isValidRubricCriterion(r[3], all, idRe))))
+        && (n <= 4 || (
+          isValidRubricCriterion(r[4], all, idRe)
+          && (n <= 5 || isValidRubricCriterion(r[5], all, idRe))
+          && (n <= 6 || isValidRubricCriterion(r[6], all, idRe))
+          && (n <= 7 || isValidRubricCriterion(r[7], all, idRe))
+        ))
+        && math.abs(rubricWeightSum8(r) - 100.0) <= 0.1
+      );
     }
 
     function isValidRubricList(rubric) {
-      let all = ['id', 'name', 'description', 'weight'];
-      let idRe = '^[a-zA-Z0-9_\\-]{1,128}$';
-      let n = rubric.size();
       return rubric is list
         && rubric.size() <= 8
-        && (
-          n == 0 || (
-            isValidRubricCriterion(rubric[0], all, idRe)
-            && (n <= 1 || isValidRubricCriterion(rubric[1], all, idRe))
-            && (n <= 2 || (isValidRubricCriterion(rubric[2], all, idRe) && (n <= 3 || isValidRubricCriterion(rubric[3], all, idRe))))
-            && (n <= 4 || (
-              isValidRubricCriterion(rubric[4], all, idRe)
-              && (n <= 5 || isValidRubricCriterion(rubric[5], all, idRe))
-              && (n <= 6 || isValidRubricCriterion(rubric[6], all, idRe))
-              && (n <= 7 || isValidRubricCriterion(rubric[7], all, idRe))
-            ))
-            && math.abs(rubricWeightSum8(rubric) - 100.0) <= 0.1
-          )
-        );
+        && isValidRubricListItems(rubric, rubric.size());
     }
 
     function isValidProjectTask(t, all, st) {
@@ -460,7 +467,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidHackathon(data) {
+    function isValidHackathonBase(data) {
       return data.keys().hasOnly([
           'id', 'organizerId', 'organizerName', 'title', 'tagline', 'description',
           'coverImageUrl', 'startDate', 'endDate', 'registrationDeadline',
@@ -474,7 +481,7 @@ service cloud.firestore {
         && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 100
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 8000
-        && isValidHttpUrlMaxLen(data.get('coverImageUrl', ''), 500)
+        && (!('coverImageUrl' in data) || isValidHttpUrlMaxLen(data.coverImageUrl, 500))
         && (data.get('startDate', '') + data.get('endDate', '') + data.get('registrationDeadline', '') + data.get('submissionDeadline', '')).size() <= 160
         && (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp)
         && (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp)
@@ -485,12 +492,15 @@ service cloud.firestore {
         && (data.get('eligibility', '') + data.get('rules', '')).size() <= 9000
         && (!('prizes' in data) || isValidStringList10(data.prizes, 150))
         && (!('sponsors' in data) || isValidStringList10(data.sponsors, 120))
-        && (!('rubric' in data) || isValidRubricList(data.rubric))
         && isNumRange(data.maxTeamSize, 1, 10)
         && data.status in ['draft', 'published', 'judging', 'completed']
         && data.resultsPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidHackathon(data) {
+      return isValidHackathonBase(data) && (!('rubric' in data) || isValidRubricList(data.rubric));
     }
 
     function isValidRegistration(data) {
@@ -941,6 +951,28 @@ service cloud.firestore {
 
     // 3. Hackathons (Only approved organizers or admins can create/manage)
     match /hackathons/{hackathonId} {
+      function canCreateHackathon() {
+        let data = request.resource.data;
+        return isValidHackathon(data)
+          && data.id == hackathonId
+          && data.organizerId == request.auth.uid
+          && data.resultsPublished == false
+          && data.createdAt == request.time
+          && data.updatedAt == request.time;
+      }
+
+      function canUpdateHackathonCore() {
+        let data = request.resource.data;
+        let old = resource.data;
+        let changed = data.diff(old).affectedKeys();
+        return isValidHackathonBase(data)
+          && (!changed.hasAny(['rubric']) || !('rubric' in data) || isValidRubricList(data.rubric))
+          && data.id == old.id
+          && data.organizerId == old.organizerId
+          && data.createdAt == old.createdAt
+          && data.updatedAt == request.time;
+      }
+
       allow get: if isValidId(hackathonId) && resource != null && (
         existing().status in ['published', 'judging', 'completed'] ||
         (isSignedIn() && (existing().organizerId == request.auth.uid || isAdmin()))
@@ -951,21 +983,11 @@ service cloud.firestore {
       );
       allow create: if isValidId(hackathonId)
         && isApprovedOrganizerOrAdmin()
-        && isValidHackathon(incoming())
-        && incoming().id == hackathonId
-        && incoming().organizerId == request.auth.uid
-        && incoming().resultsPublished == false
         && incoming().status in ['draft', 'published']
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && canCreateHackathon();
       allow update: if isValidId(hackathonId)
-        && isValidHackathon(incoming())
-        && incoming().id == existing().id
-        && incoming().organizerId == existing().organizerId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && canUpdateHackathonCore()
         && (
-          isAdmin() ||
           (
             isApprovedOrganizerOrAdmin() &&
             existing().organizerId == request.auth.uid &&
@@ -991,7 +1013,8 @@ service cloud.firestore {
               'mode', 'location', 'tracks', 'technologies', 'eligibility', 'rules',
               'prizes', 'sponsors', 'rubric', 'maxTeamSize', 'status', 'resultsPublished', 'updatedAt'
             ])
-          )
+          ) ||
+          isAdmin()
         );
       allow delete: if isValidId(hackathonId) && (
         isAdmin() ||
@@ -2023,8 +2046,8 @@ service cloud.firestore {
       }
 
       function hasAcceptedUnconflictedAssignment(hackathonId, submissionId) {
-        let assignPath = /databases/$(database)/documents/judgeAssignments/$(hackathonId + '_' + request.auth.uid);
-        return exists(assignPath) && hasAcceptedUnconflictedAssignmentData(get(assignPath).data, submissionId);
+        let assign = get(/databases/$(database)/documents/judgeAssignments/$(hackathonId + '_' + request.auth.uid));
+        return assign != null && hasAcceptedUnconflictedAssignmentData(assign.data, submissionId);
       }
 
       function hasAcceptedUnconflictedAssignmentData(assign, submissionId) {
@@ -2034,12 +2057,15 @@ service cloud.firestore {
       }
 
       function critDataTuple(cData) {
-        return [1, cData.weight, (cData.get('scoreScale', '0_to_10') == '0_to_100' ? cData.score : cData.score * 10) * cData.weight];
+        let w = cData.weight;
+        let sc = cData.score;
+        let scaled = cData.get('scoreScale', '0_to_10') == '0_to_100' ? sc : sc * 10;
+        return [1, w, scaled * w];
       }
 
       function critDocTuple(evalId, critId) {
-        let critPath = /databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId);
-        return exists(critPath) ? critDataTuple(get(critPath).data) : [0, 0.0, 0.0];
+        let crit = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId));
+        return crit != null ? critDataTuple(crit.data) : [0, 0.0, 0.0];
       }
 
       function matchesRubricWeightedTotal4(evalId, rubric, n, data) {
@@ -2051,7 +2077,7 @@ service cloud.firestore {
         let totalProd = s0[2] + s1[2] + s2[2] + s3[2];
         return s0[0] + s1[0] + s2[0] + s3[0] == 4
           && totalW > 0
-          && math.abs(data.weightedTotal - (totalProd / totalW)) <= 0.05;
+          && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
       }
 
       function matchesRubricWeightedTotal5To8(evalId, rubric, n, data) {
@@ -2067,7 +2093,7 @@ service cloud.firestore {
         let totalProd = s0[2] + s1[2] + s2[2] + s3[2] + s4[2] + s5[2] + s6[2] + s7[2];
         return s0[0] + s1[0] + s2[0] + s3[0] + s4[0] + s5[0] + s6[0] + s7[0] == 8
           && totalW > 0
-          && math.abs(data.weightedTotal - (totalProd / totalW)) <= 0.05;
+          && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
       }
 
       function matchesRubricWeightedTotal8(evalId, rubric, data) {
@@ -2086,7 +2112,7 @@ service cloud.firestore {
         let totalProd = s0[2] + s1[2] + s2[2] + s3[2];
         return s0[0] == 1 && s1[0] == 1 && s2[0] == 1 && s3[0] == 1
           && totalW > 0
-          && math.abs(data.weightedTotal - (totalProd / totalW)) <= 0.05;
+          && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
       }
 
       function canFinalizeWithCustomRubric(evalId, rubric, data) {
@@ -2113,13 +2139,31 @@ service cloud.firestore {
           );
       }
 
+      function canFinalizeWithHackathonDoc(evalId, hackDoc, data) {
+        return hackDoc != null && canFinalizeWithHackathon(evalId, hackDoc.data, data);
+      }
+
       function canFinalizeNonCoiEvaluation(evalId, hackathonId, data) {
         return data.status != 'submitted'
           || data.conflictOfInterest
-          || (
-            exists(/databases/$(database)/documents/hackathons/$(hackathonId))
-            && canFinalizeWithHackathon(evalId, get(/databases/$(database)/documents/hackathons/$(hackathonId)).data, data)
+          || canFinalizeWithHackathonDoc(
+            evalId,
+            get(/databases/$(database)/documents/hackathons/$(hackathonId)),
+            data
           );
+      }
+
+      function canUpdateEvaluationCore() {
+        let data = request.resource.data;
+        let old = resource.data;
+        return data.id == old.id
+          && data.hackathonId == old.hackathonId
+          && data.organizerId == old.organizerId
+          && data.submissionId == old.submissionId
+          && data.judgeId == old.judgeId
+          && data.createdAt == old.createdAt
+          && data.updatedAt == request.time
+          && isValidEvaluation(data);
       }
 
       allow create: if isValidCompositeId(evaluationId)
@@ -2137,16 +2181,8 @@ service cloud.firestore {
         && hasAcceptedUnconflictedAssignment(incoming().hackathonId, incoming().submissionId);
       allow update: if isValidCompositeId(evaluationId)
         && isVerifiedUser()
-        && incoming().id == existing().id
-        && incoming().hackathonId == existing().hackathonId
-        && incoming().organizerId == existing().organizerId
-        && incoming().submissionId == existing().submissionId
-        && incoming().judgeId == existing().judgeId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && isValidEvaluation(incoming())
+        && canUpdateEvaluationCore()
         && (
-          isAdmin() ||
           (
             existing().judgeId == request.auth.uid &&
             existing().status in ['draft', 'finalizing'] &&
@@ -2157,13 +2193,19 @@ service cloud.firestore {
             ]) &&
             hasAcceptedUnconflictedAssignment(existing().hackathonId, existing().submissionId) &&
             canFinalizeNonCoiEvaluation(evaluationId, existing().hackathonId, incoming())
-          )
+          ) ||
+          isAdmin()
         );
       allow delete: if isValidCompositeId(evaluationId) && isAdmin();
 
       match /criteria/{criterionId} {
         function canReadParentEvalData(parent) {
           return parent.judgeId == request.auth.uid || parent.organizerId == request.auth.uid;
+        }
+
+        function canMutateCriterionWithHackathon(parent, evalId, critId, data, hackDoc) {
+          return hackDoc != null
+            && matchesAnyHackathonRubricItem(hackDoc.data, critId, data.weight);
         }
 
         function canMutateCriterionWithParent(parent, evalId, critId, data) {
@@ -2174,18 +2216,27 @@ service cloud.firestore {
             && data.submissionId == parent.submissionId
             && data.judgeId == parent.judgeId
             && hasAcceptedUnconflictedAssignment(parent.hackathonId, parent.submissionId)
-            && exists(/databases/$(database)/documents/hackathons/$(parent.hackathonId))
-            && matchesAnyHackathonRubricItem(
-              get(/databases/$(database)/documents/hackathons/$(parent.hackathonId)).data,
+            && canMutateCriterionWithHackathon(
+              parent,
+              evalId,
               critId,
-              data.weight
+              data,
+              get(/databases/$(database)/documents/hackathons/$(parent.hackathonId))
             );
+        }
+
+        function canMutateCriterionWithParentDoc(parentDoc, evalId, critId, data) {
+          return parentDoc != null && canMutateCriterionWithParent(parentDoc.data, evalId, critId, data);
         }
 
         function canDeleteCriterionWithParent(parent) {
           return parent.judgeId == request.auth.uid
             && parent.status in ['draft', 'finalizing']
             && hasAcceptedUnconflictedAssignment(parent.hackathonId, parent.submissionId);
+        }
+
+        function canDeleteCriterionWithParentDoc(parentDoc) {
+          return parentDoc != null && canDeleteCriterionWithParent(parentDoc.data);
         }
 
         allow get: if isValidId(criterionId) && isSignedIn() && (
@@ -2208,26 +2259,22 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isValidEvaluationCriterionDoc(incoming(), evaluationId, criterionId)
           && (
-            isAdmin() ||
-            (
-              exists(/databases/$(database)/documents/evaluations/$(evaluationId)) &&
-              canMutateCriterionWithParent(
-                get(/databases/$(database)/documents/evaluations/$(evaluationId)).data,
-                evaluationId,
-                criterionId,
-                incoming()
-              )
-            )
+            canMutateCriterionWithParentDoc(
+              get(/databases/$(database)/documents/evaluations/$(evaluationId)),
+              evaluationId,
+              criterionId,
+              incoming()
+            ) ||
+            isAdmin()
           );
         allow delete: if isValidCompositeId(evaluationId)
           && isValidId(criterionId)
           && isVerifiedUser()
           && (
-            isAdmin() ||
-            (
-              exists(/databases/$(database)/documents/evaluations/$(evaluationId)) &&
-              canDeleteCriterionWithParent(get(/databases/$(database)/documents/evaluations/$(evaluationId)).data)
-            )
+            canDeleteCriterionWithParentDoc(
+              get(/databases/$(database)/documents/evaluations/$(evaluationId))
+            ) ||
+            isAdmin()
           );
       }
     }
