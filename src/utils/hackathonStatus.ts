@@ -22,3 +22,14 @@ export function getAllowedHackathonStatusOptions(
       return ['completed'];
   }
 }
+
+export function isHackathonJudgingLocked(
+  hackathon?: { status?: string | null; resultsPublished?: boolean | null } | null
+): boolean {
+  return Boolean(
+    hackathon &&
+      hackathon.status === 'completed' &&
+      hackathon.resultsPublished === true
+  );
+}
+

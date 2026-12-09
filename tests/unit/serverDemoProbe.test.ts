@@ -150,4 +150,59 @@ describe('Server Demo Probe & SSRF Guard', () => {
     expect(check.manualVerificationRequired).toBe(true);
     expect(check.status).toBe('UNVERIFIED');
   });
+
+  it('blocks IPv6 NAT64, Teredo, 6to4, discard, hex IPv4-mapped addresses, internal login redirects, and enforces streaming byte cap', async () => {
+    expect(isPublicIpAddress('64:ff9b::127.0.0.1')).toBe(false);
+    expect(isPublicIpAddress('64:ff9b:1::10.0.0.1')).toBe(false);
+    expect(isPublicIpAddress('100::1')).toBe(false);
+    expect(isPublicIpAddress('2001::1')).toBe(false);
+    expect(isPublicIpAddress('2001:2::1')).toBe(false);
+    expect(isPublicIpAddress('2001:db8::1')).toBe(false);
+    expect(isPublicIpAddress('2002:7f00:1::1')).toBe(false);
+    expect(isPublicIpAddress('fec0::1')).toBe(false);
+    expect(isPublicIpAddress('ff02::1')).toBe(false);
+    expect(isPublicIpAddress('::ffff:7f00:1')).toBe(false);
+
+    // Redirect to internal /login must classify as ssrfBlocked before auth-wall classification
+    const internalLoginRedirect = vi.fn(async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1/login' }
+      })
+    );
+    const ssrfBeforeLogin = await probePublicDemoFromServer('https://demo.example.com/', {
+      dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: internalLoginRedirect as unknown as typeof fetch
+    });
+    expect(ssrfBeforeLogin.ssrfBlocked).toBe(true);
+    expect(ssrfBeforeLogin.requiresAuth).toBe(false);
+    expect(ssrfBeforeLogin.status).toBe('BLOCKED');
+
+    // Streaming body larger than maxBodyBytes must be capped without erroring
+    let chunksPushed = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPushed += 1;
+        if (chunksPushed <= 10) {
+          controller.enqueue(new TextEncoder().encode('<p>' + 'A'.repeat(100) + '</p>'));
+        } else {
+          controller.close();
+        }
+      }
+    });
+    const cappedFetch = vi.fn(async () =>
+      new Response(hugeStream, {
+        status: 200,
+        headers: { 'content-type': 'text/html' }
+      })
+    );
+    const cappedRes = await probePublicDemoFromServer('https://demo.example.com/', {
+      dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: cappedFetch as unknown as typeof fetch,
+      maxBodyBytes: 120
+    });
+    expect(cappedRes.reachable).toBe(true);
+    expect(cappedRes.httpStatus).toBe(200);
+    expect(chunksPushed).toBeLessThan(10);
+  });
 });

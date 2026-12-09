@@ -2,7 +2,7 @@ export type Locale = 'en' | 'ar';
 
 export const translations = {
   en: {
-    brandName: 'HACKMIND AI',
+    brandName: 'HACKMIND AI PRO',
     tagline: 'From Hackathon Ideas to Winning Innovations.',
     nav: {
       discover: 'Hackathons',
@@ -33,14 +33,14 @@ export const translations = {
     landing: {
       heroTitle: 'Build, mentor, and judge hackathons with verifiable hybrid intelligence.',
       heroSubtitle:
-        'HACKMIND AI connects organizers, builders, judges, and sponsors on one bilingual platform powered by Firebase AI Logic — running on-device when supported and cloud Gemini when needed.',
+        'HACKMIND AI PRO connects organizers, builders, judges, and sponsors on one bilingual platform powered by Firebase AI Logic — running on-device when supported and cloud Gemini when needed.',
       heroPrimaryCta: 'Launch Workspace',
       heroSecondaryCta: 'Explore Hackathons',
       hybridSectionTitle: 'Hybrid Intelligence Architecture',
       hybridSectionDesc:
         'Every AI operation executes through Firebase AI Logic with explicit mode routing and verified inference-source reporting — never guessing or mislabeling where inference ran.',
       featuresTitle: 'Complete Hackathon Lifecycle',
-      howItWorksTitle: 'How HACKMIND AI Operates',
+      howItWorksTitle: 'How HACKMIND AI PRO Operates',
       rolesTitle: 'Built for Every Competition Role',
       discoveryPreviewTitle: 'Active & Upcoming Hackathons',
       discoveryPreviewEmpty:
@@ -52,8 +52,8 @@ export const translations = {
       footerContact: 'Contact'
     },
     auth: {
-      titleSignIn: 'Sign in to HACKMIND AI',
-      titleSignUp: 'Create your HACKMIND AI account',
+      titleSignIn: 'Sign in to HACKMIND AI PRO',
+      titleSignUp: 'Create your HACKMIND AI PRO account',
       titleReset: 'Reset your password',
       email: 'Email address',
       password: 'Password',
@@ -170,7 +170,7 @@ export const translations = {
     }
   },
   ar: {
-    brandName: 'HACKMIND AI',
+    brandName: 'HACKMIND AI PRO',
     tagline: 'من أفكار الهاكاثون إلى ابتكارات فائزة.',
     nav: {
       discover: 'الهاكاثونات',
@@ -208,7 +208,7 @@ export const translations = {
       hybridSectionDesc:
         'يتم تنفيذ كل عملية ذكاء اصطناعي عبر Firebase AI Logic مع توجيه صريح للأوضاع والتحقق الحقيقي من مصدر التنفيذ دون أي ادعاء غير دقيق.',
       featuresTitle: 'دورة حياة الهاكاثون الكاملة',
-      howItWorksTitle: 'كيف تعمل منصة HACKMIND AI',
+      howItWorksTitle: 'كيف تعمل منصة HACKMIND AI PRO',
       rolesTitle: 'مصممة لكل دور في المنافسة',
       discoveryPreviewTitle: 'الهاكاثونات النشطة والقادمة',
       discoveryPreviewEmpty:
@@ -220,8 +220,8 @@ export const translations = {
       footerContact: 'تواصل معنا'
     },
     auth: {
-      titleSignIn: 'تسجيل الدخول إلى HACKMIND AI',
-      titleSignUp: 'إنشاء حساب في HACKMIND AI',
+      titleSignIn: 'تسجيل الدخول إلى HACKMIND AI PRO',
+      titleSignUp: 'إنشاء حساب في HACKMIND AI PRO',
       titleReset: 'إعادة تعيين كلمة المرور',
       email: 'البريد الإلكتروني',
       password: 'كلمة المرور',

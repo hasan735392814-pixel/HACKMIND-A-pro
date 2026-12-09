@@ -96,25 +96,45 @@ export function resolveFirebaseClientConfig(
     string,
     string | boolean | undefined
   >,
-  trustedConfigMeasurementId: string | undefined = appletConfig.measurementId
+  trustedConfigMeasurementId: string | undefined = appletConfig.measurementId,
+  fallbackAppletConfig: Partial<{
+    projectId: string;
+    appId: string;
+    apiKey: string;
+    authDomain: string;
+    storageBucket: string;
+    messagingSenderId: string;
+    measurementId: string;
+    firestoreDatabaseId: string;
+  }> = appletConfig
 ): ResolvedFirebaseClientConfig {
-  const read = (key: string): string => {
+  const readEnv = (key: string): string => {
     const val = env[key];
     return typeof val === 'string' ? val.trim() : '';
   };
+  const readFallback = (key: keyof typeof fallbackAppletConfig): string => {
+    const val = fallbackAppletConfig?.[key];
+    return typeof val === 'string' ? val.trim() : '';
+  };
 
-  const projectId = read('VITE_FIREBASE_PROJECT_ID') || TARGET_FIREBASE_PROJECT_ID;
-  const authDomain = read('VITE_FIREBASE_AUTH_DOMAIN') || `${projectId}.firebaseapp.com`;
-  const storageBucket = read('VITE_FIREBASE_STORAGE_BUCKET') || `${projectId}.firebasestorage.app`;
-  const apiKey = read('VITE_FIREBASE_API_KEY');
-  const messagingSenderId = read('VITE_FIREBASE_MESSAGING_SENDER_ID');
-  const appId = read('VITE_FIREBASE_APP_ID');
+  const projectId =
+    readEnv('VITE_FIREBASE_PROJECT_ID') || readFallback('projectId') || TARGET_FIREBASE_PROJECT_ID;
+  const authDomain =
+    readEnv('VITE_FIREBASE_AUTH_DOMAIN') || readFallback('authDomain') || `${projectId}.firebaseapp.com`;
+  const storageBucket =
+    readEnv('VITE_FIREBASE_STORAGE_BUCKET') ||
+    readFallback('storageBucket') ||
+    `${projectId}.firebasestorage.app`;
+  const apiKey = readEnv('VITE_FIREBASE_API_KEY') || readFallback('apiKey');
+  const messagingSenderId =
+    readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || readFallback('messagingSenderId');
+  const appId = readEnv('VITE_FIREBASE_APP_ID') || readFallback('appId');
   const measurementId = resolveOptionalMeasurementId(
-    read('VITE_FIREBASE_MEASUREMENT_ID'),
+    readEnv('VITE_FIREBASE_MEASUREMENT_ID'),
     trustedConfigMeasurementId
   );
   const firestoreDatabaseId =
-    read('VITE_FIREBASE_FIRESTORE_DATABASE_ID') || TARGET_FIRESTORE_DATABASE_ID;
+    readEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID') || TARGET_FIRESTORE_DATABASE_ID;
 
   const missingKeys: string[] = [];
   if (!apiKey) missingKeys.push('VITE_FIREBASE_API_KEY');

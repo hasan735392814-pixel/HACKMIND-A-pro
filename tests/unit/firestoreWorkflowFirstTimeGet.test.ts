@@ -66,6 +66,11 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       .mockResolvedValueOnce({ exists: () => false })
       .mockResolvedValueOnce({
         exists: () => true,
+        id: 'hack_m3abc_9f8e7d',
+        data: () => ({ id: 'hack_m3abc_9f8e7d', status: 'judging', resultsPublished: false })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
         id: 'sub_1',
         data: () => ({ id: 'sub_1', status: 'submitted' })
       });
@@ -105,6 +110,11 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc
       .mockResolvedValueOnce({ exists: () => true, data: () => ({ id: 'hack_m3abc_9f8e7d_judge_1' }) })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_m3abc_9f8e7d',
+        data: () => ({ id: 'hack_m3abc_9f8e7d', status: 'judging', resultsPublished: false })
+      })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_1', data: () => ({ id: 'sub_1', status: 'under_review' }) });
 
     await assignJudgeToHackathon({
@@ -148,7 +158,13 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     };
 
     // First save (nonexistent draft)
-    mockGetDoc.mockResolvedValueOnce({ exists: () => false });
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => false })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_1',
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
     mockGetDocs.mockResolvedValueOnce({ docs: [] });
     await saveEvaluation(baseEval);
     expect(mockGetDoc).toHaveBeenCalledWith(
@@ -174,7 +190,13 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     vi.clearAllMocks();
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
-    mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ status: 'draft' }) });
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ status: 'draft' }) })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_1',
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
     // First getDocs sees empty existing subcollection, second getDocs verifies persisted doc before submitting
     mockGetDocs
       .mockResolvedValueOnce({ docs: [] })
@@ -418,7 +440,13 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       { criterionId: 'c4', criterionName: 'Presentation', weight: 25, score: 7, comment: '' }
     ];
 
-    mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ status: 'draft' }) });
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ status: 'draft' }) })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_1',
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
     // First getDocs sees empty subcollection; second read-back omits middle criterion 'c2'
     mockGetDocs
       .mockResolvedValueOnce({ docs: [] })

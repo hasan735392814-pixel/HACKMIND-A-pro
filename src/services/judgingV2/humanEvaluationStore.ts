@@ -97,6 +97,25 @@ export function clearLocalHumanEvaluationCache(submissionId: string, judgeId: st
   safeStorage()?.removeItem(getStorageKey(submissionId, judgeId));
 }
 
+export function clearAllLocalHumanEvaluationCaches(): void {
+  const storage = safeStorage();
+  if (!storage) return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k && k.startsWith(EVAL_STORAGE_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      storage.removeItem(k);
+    }
+  } catch {
+    // Ignore locked browser storage
+  }
+}
+
 export function alignEvaluationToActiveCriteria(
   evaluation: HumanJudgingEvaluation,
   activeCriteria: ActiveCriterionDefinition[]

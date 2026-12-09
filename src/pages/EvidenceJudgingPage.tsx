@@ -73,9 +73,15 @@ import { EvidenceCoveragePanel } from '../components/judgingV2/EvidenceCoverageP
 import { HumanScoringPanel } from '../components/judgingV2/HumanScoringPanel';
 import { OnDeviceQuickHelpersPanel } from '../components/judgingV2/OnDeviceQuickHelpersPanel';
 import { QuotaAndJobControlBar } from '../components/judgingV2/QuotaAndJobControlBar';
+import { isHackathonJudgingLocked } from '../utils/hackathonStatus';
 import { formatActionableError } from '../utils/registrationResolution';
 
 export function EvidenceJudgingPage() {
+  const { user } = useAuth();
+  return <EvidenceJudgingPageInner key={user?.uid || 'anon'} />;
+}
+
+function EvidenceJudgingPageInner() {
   const { user, profile, privateInfo, isAdmin, emailVerified, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
   const isAr = locale === 'ar';
@@ -362,7 +368,8 @@ export function EvidenceJudgingPage() {
       const resolvedBefore = resolveEvidenceForSubmission({
         submissionId: selectedSubmission.id,
         projectId: selectedSubmission.projectId,
-        repoUrl: selectedSubmission.githubUrl
+        repoUrl: selectedSubmission.githubUrl,
+        judgeId: user.uid
       });
       const memResume = resumeFilesRef.current[selectedSubmission.id];
       const ckptResume = resolvedBefore.activeCheckpoint;
@@ -411,6 +418,7 @@ export function EvidenceJudgingPage() {
               jobId: `job_${selectedSubmission.id}`,
               submissionId: selectedSubmission.id,
               projectId: selectedSubmission.projectId,
+              judgeId: user.uid,
               repoUrl: sanitizedSubmission?.githubUrl || '',
               defaultBranch: recResume?.defaultBranch ?? ckptResume?.defaultBranch ?? null,
               commitSha: prog.commitSha,
@@ -449,6 +457,7 @@ export function EvidenceJudgingPage() {
           jobId: `job_${selectedSubmission.id}`,
           submissionId: selectedSubmission.id,
           projectId: selectedSubmission.projectId,
+          judgeId: user.uid,
           repoUrl: result.bundle.repoUrl || result.bundle.sanitizedSubmission.githubUrl,
           defaultBranch: result.bundle.coverage.defaultBranch,
           commitSha: result.bundle.coverage.commitSha,
@@ -473,7 +482,8 @@ export function EvidenceJudgingPage() {
         const resolvedAfter = resolveEvidenceForSubmission({
           submissionId: selectedSubmission.id,
           projectId: selectedSubmission.projectId,
-          repoUrl: result.bundle.repoUrl || selectedSubmission.githubUrl
+          repoUrl: result.bundle.repoUrl || selectedSubmission.githubUrl,
+          judgeId: user.uid
         });
         const authoritativeBundle = resolvedAfter.activeRecord?.bundle || result.bundle;
 
@@ -540,7 +550,8 @@ export function EvidenceJudgingPage() {
     const resolved = resolveEvidenceForSubmission({
       submissionId: selectedSubmission.id,
       projectId: selectedSubmission.projectId,
-      repoUrl: selectedSubmission.githubUrl
+      repoUrl: selectedSubmission.githubUrl,
+      judgeId: user.uid
     });
 
     setCheckpoints((prev) => ({ ...prev, [selectedSubmission.id]: resolved.activeCheckpoint }));
@@ -689,8 +700,8 @@ export function EvidenceJudgingPage() {
   }, [sanitizedSubmission, activeBundle, activeCheckpoint]);
 
   const cachedRecommendation = useMemo(
-    () => (cacheKey ? getCachedAIAnalysis(cacheKey) : null),
-    [cacheKey]
+    () => (cacheKey ? getCachedAIAnalysis(cacheKey, user?.uid) : null),
+    [cacheKey, user?.uid]
   );
 
   const displayedRecommendation =
@@ -698,6 +709,8 @@ export function EvidenceJudgingPage() {
     cachedRecommendation ||
     activeCheckpoint?.aiRecommendation ||
     null;
+
+  const isHackathonClosed = isHackathonJudgingLocked(selectedHackathon);
 
   // Authoritative alignment with firestore.rules: requires accepted, non-conflicted judge assignment
   const canApproveAsJudge = Boolean(
@@ -711,6 +724,17 @@ export function EvidenceJudgingPage() {
     conflictNotes: string
   ) => {
     if (assignmentBusy || saving) return;
+    const assignHack =
+      hackathonsMap[assignment.hackathonId] ||
+      (selectedHackathon?.id === assignment.hackathonId ? selectedHackathon : null);
+    if (isHackathonJudgingLocked(assignHack)) {
+      setLoadError(
+        isAr
+          ? 'تم إقفال تكليفات التحكيم لأن الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
+          : 'Judging assignments are locked because this hackathon is completed and results are published.'
+      );
+      return;
+    }
     setAssignmentBusy(true);
     setScoringFeedback(null);
     setLoadError(null);
@@ -764,7 +788,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleUpdateWorkflowCheck = (id: string, status: EvidenceStatus, notes: string) => {
-    if (!selectedSubmission || !activeEvaluation || activeEvaluation.status === 'approved') return;
+    if (!selectedSubmission || !activeEvaluation || activeEvaluation.status === 'approved' || isHackathonClosed) return;
     const baseChecks: ObservableWorkflowCheck[] =
       activeEvaluation.workflowChecks.length > 0
         ? activeEvaluation.workflowChecks
@@ -805,7 +829,7 @@ export function EvidenceJudgingPage() {
 
   const handleLoadCachedRecommendation = () => {
     if (!selectedSubmission || !cacheKey) return;
-    const cached = getCachedAIAnalysis(cacheKey);
+    const cached = getCachedAIAnalysis(cacheKey, user?.uid);
     if (!cached) {
       setStatusMessage(
         isAr ? 'لا توجد توصية مخزنة في الكاش لهذه الحزمة.' : 'No cached recommendation found for this evidence bundle.'
@@ -867,7 +891,8 @@ export function EvidenceJudgingPage() {
           const resolvedQuota = resolveEvidenceForSubmission({
             submissionId: selectedSubmission.id,
             projectId: selectedSubmission.projectId,
-            repoUrl: selectedSubmission.githubUrl
+            repoUrl: selectedSubmission.githubUrl,
+            judgeId: user.uid
           });
           if (resolvedQuota.activeCheckpoint) {
             setCheckpoints((prev) => ({
@@ -897,6 +922,7 @@ export function EvidenceJudgingPage() {
         jobId: `job_${selectedSubmission.id}`,
         submissionId: selectedSubmission.id,
         projectId: selectedSubmission.projectId,
+        judgeId: user.uid,
         repoUrl: activeBundle.repoUrl || activeBundle.sanitizedSubmission.githubUrl,
         defaultBranch: activeBundle.coverage.defaultBranch,
         commitSha: activeBundle.coverage.commitSha,
@@ -937,7 +963,7 @@ export function EvidenceJudgingPage() {
 
   const handleClearCache = () => {
     if (!cacheKey) return;
-    clearCachedAIAnalysis(cacheKey);
+    clearCachedAIAnalysis(cacheKey, user?.uid);
     if (selectedSubmission) {
       setEvaluations((prev) => {
         const cur = prev[selectedSubmission.id];
@@ -957,7 +983,7 @@ export function EvidenceJudgingPage() {
 
   const handleClearCheckpoint = () => {
     if (!selectedSubmission) return;
-    clearJudgingV2Checkpoint(selectedSubmission.id);
+    clearJudgingV2Checkpoint(selectedSubmission.id, user?.uid);
     delete resumeFilesRef.current[selectedSubmission.id];
     setCheckpoints((prev) => ({ ...prev, [selectedSubmission.id]: null }));
     setPreservedVersionsBySub((prev) => ({ ...prev, [selectedSubmission.id]: [] }));
@@ -967,7 +993,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleHumanScoreChange = (criterionId: string, score: number | null) => {
-    if (!selectedSubmission || !activeEvaluation) return;
+    if (!selectedSubmission || !activeEvaluation || isHackathonClosed) return;
     try {
       const updated = setHumanCriterionScoreV2(
         activeEvaluation,
@@ -988,7 +1014,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleHumanRationaleChange = (criterionId: string, rationale: string) => {
-    if (!selectedSubmission || !activeEvaluation) return;
+    if (!selectedSubmission || !activeEvaluation || isHackathonClosed) return;
     try {
       const currentScore = activeEvaluation.criteria[criterionId]?.score ?? null;
       const updated = setHumanCriterionScoreV2(
@@ -1010,7 +1036,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleOverallCommentsChange = (comments: string) => {
-    if (!selectedSubmission || !activeEvaluation || activeEvaluation.status === 'approved') return;
+    if (!selectedSubmission || !activeEvaluation || activeEvaluation.status === 'approved' || isHackathonClosed) return;
     const updated: HumanJudgingEvaluation = {
       ...activeEvaluation,
       overallComments: comments,
@@ -1026,7 +1052,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleToggleCoi = (coi: boolean) => {
-    if (!selectedSubmission || !activeEvaluation) return;
+    if (!selectedSubmission || !activeEvaluation || isHackathonClosed) return;
     try {
       const updated = setHumanConflictOfInterestV2(activeEvaluation, coi);
       cacheHumanEvaluationLocally(updated);
@@ -1041,7 +1067,7 @@ export function EvidenceJudgingPage() {
   };
 
   const handleCoiReasonChange = (reason: string) => {
-    if (!selectedSubmission || !activeEvaluation) return;
+    if (!selectedSubmission || !activeEvaluation || isHackathonClosed) return;
     try {
       const updated = setHumanConflictOfInterestV2(
         activeEvaluation,
@@ -1069,6 +1095,16 @@ export function EvidenceJudgingPage() {
         text: isAr
           ? 'يلزم توثيق البريد الإلكتروني لحفظ التقييمات في Firestore.'
           : 'Verified email address required to save evaluations to Firestore.'
+      });
+      return;
+    }
+
+    if (isHackathonClosed) {
+      setScoringFeedback({
+        type: 'error',
+        text: isAr
+          ? 'التحكيم مغلق لأن هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
+          : 'Judging is closed because this hackathon is completed and official results are published.'
       });
       return;
     }
@@ -1307,7 +1343,9 @@ export function EvidenceJudgingPage() {
               : `Judging Assignments (${assignments.length})`}
           </div>
           {assignments.map((a) => {
-            const hackTitle = hackathonsMap[a.hackathonId]?.title || a.hackathonId;
+            const assignHack = hackathonsMap[a.hackathonId];
+            const hackTitle = assignHack?.title || a.hackathonId;
+            const assignClosed = isHackathonJudgingLocked(assignHack);
             return (
               <div
                 key={a.id}
@@ -1328,6 +1366,11 @@ export function EvidenceJudgingPage() {
                   >
                     {formatAssignmentStatus(a.status, locale)}
                   </StatusChip>
+                  {assignClosed && (
+                    <StatusChip tone="danger">
+                      {isAr ? 'مغلق (النتائج منشورة)' : 'Closed (Results Published)'}
+                    </StatusChip>
+                  )}
                   {a.conflictDeclared && (
                     <StatusChip tone="danger">
                       {isAr ? 'تعارض مصالح معلن' : 'Conflict Declared — Scoring Disabled'}
@@ -1338,7 +1381,7 @@ export function EvidenceJudgingPage() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={assignmentBusy || saving}
+                      disabled={assignmentBusy || saving || assignClosed}
                       onClick={() => void handleAssignmentResponse(a, 'accepted', false, '')}
                       className={BTN_PRIMARY_CLS}
                     >
@@ -1346,7 +1389,7 @@ export function EvidenceJudgingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={assignmentBusy || saving}
+                      disabled={assignmentBusy || saving || assignClosed}
                       onClick={() =>
                         void handleAssignmentResponse(a, 'declined', false, 'Declined by judge')
                       }
@@ -1359,7 +1402,7 @@ export function EvidenceJudgingPage() {
                 {a.status === 'accepted' && !a.conflictDeclared && (
                   <button
                     type="button"
-                    disabled={assignmentBusy || saving}
+                    disabled={assignmentBusy || saving || assignClosed}
                     onClick={() =>
                       void handleAssignmentResponse(
                         a,
@@ -1577,7 +1620,7 @@ export function EvidenceJudgingPage() {
                     ? activeEvaluation.workflowChecks
                     : activeBundle?.workflowChecks || []
                 }
-                isApprovedLocked={activeEvaluation.status === 'approved'}
+                isApprovedLocked={activeEvaluation.status === 'approved' || isHackathonClosed}
                 onUpdateWorkflowCheck={handleUpdateWorkflowCheck}
               />
 
@@ -1608,6 +1651,7 @@ export function EvidenceJudgingPage() {
                 isCustomRubric={isCustomRubric}
                 rubricError={rubricError}
                 canApproveAsJudge={canApproveAsJudge}
+                isHackathonClosed={isHackathonClosed}
                 saving={saving}
                 actionFeedback={scoringFeedback}
                 onScoreChange={handleHumanScoreChange}

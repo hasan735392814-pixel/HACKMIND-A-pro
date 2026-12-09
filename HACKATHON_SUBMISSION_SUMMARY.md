@@ -1,7 +1,7 @@
-# HackMind AI — #BuildHybridAI 2026 Technical Summary
+# HACKMIND AI PRO — #BuildHybridAI 2026 Technical Summary
 
-## Hackathon Period Upgrades (Since November 11, 2026)
-All upgrades extend the existing HackMind AI architecture (`hackmind-ai` Firebase project, `(default)` Firestore database, MIT License) without rebuilding or breaking existing workflows.
+## Platform Upgrades (Since November 11, 2026)
+All upgrades extend the independent commercial HACKMIND AI PRO architecture (`hackmind-ai-pro` Firebase project, `(default)` Firestore database, MIT License) without breaking existing workflows.
 
 ### 1. Official Firebase AI Logic Web Hybrid Architecture (`src/services/hybridAI/`)
 - **SDK Version**: `firebase@^13.3.0` (`>= 12.5.0` required for Web Hybrid Inference).

@@ -73,6 +73,20 @@ const memoryCheckpointHistory = new Map<string, AnalysisCheckpoint[]>();
 const memoryEvidenceRecords = new Map<string, PersistedEvidenceRecord>();
 const memoryEvidenceSubmissionIndex = new Map<string, string[]>();
 
+function scopeStorageId(baseId: string, judgeId?: string): string {
+  const cleanJudge = (judgeId || '').trim();
+  return cleanJudge ? `u:${cleanJudge}:${baseId}` : `__unscoped__:${baseId}`;
+}
+
+function getScopedStorageCandidates(baseId: string, judgeId?: string): string[] {
+  return [scopeStorageId(baseId, judgeId)];
+}
+
+function matchesJudgeScope(recordJudgeId: string | undefined, expectedJudgeId: string): boolean {
+  const actual = (recordJudgeId || '').trim();
+  return expectedJudgeId ? actual === expectedJudgeId : actual === '';
+}
+
 function safeGetStorage(): Storage | null {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -373,37 +387,55 @@ export function compareEvidencePrecedence(
 
 // ---------- AI Analysis Recommendation Cache ----------
 
-export function getCachedAIAnalysis(cacheKey: string): AIJudgingRecommendation | null {
-  const mem = memoryCache.get(cacheKey);
-  if (mem) {
-    return { ...mem, fromCache: true, geminiRequestsUsed: 0 };
-  }
+export function getCachedAIAnalysis(
+  cacheKey: string,
+  judgeId?: string
+): AIJudgingRecommendation | null {
+  const cleanJudge = (judgeId || '').trim();
   const storage = safeGetStorage();
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(`${CACHE_PREFIX}${cacheKey}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AIJudgingRecommendation;
-    if (!parsed || parsed.cacheKey !== cacheKey || !parsed.criteriaRecommendations) {
-      return null;
+
+  for (const scopedKey of getScopedStorageCandidates(cacheKey, cleanJudge)) {
+    const mem = memoryCache.get(scopedKey);
+    if (mem) {
+      if (!matchesJudgeScope(mem.judgeId, cleanJudge)) continue;
+      return { ...mem, fromCache: true, geminiRequestsUsed: 0 };
     }
-    memoryCache.set(cacheKey, parsed);
-    return { ...parsed, fromCache: true, geminiRequestsUsed: 0 };
-  } catch {
-    return null;
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(`${CACHE_PREFIX}${scopedKey}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as AIJudgingRecommendation;
+      if (!parsed || parsed.cacheKey !== cacheKey || !parsed.criteriaRecommendations) {
+        continue;
+      }
+      if (!matchesJudgeScope(parsed.judgeId, cleanJudge)) {
+        continue;
+      }
+      memoryCache.set(scopedKey, parsed);
+      return { ...parsed, fromCache: true, geminiRequestsUsed: 0 };
+    } catch {
+      // Ignore parse errors
+    }
   }
+  return null;
 }
 
-export function saveCachedAIAnalysis(recommendation: AIJudgingRecommendation): void {
+export function saveCachedAIAnalysis(
+  recommendation: AIJudgingRecommendation,
+  judgeId?: string
+): void {
+  const cleanJudge = (judgeId || recommendation.judgeId || '').trim();
+  const scopedKey = scopeStorageId(recommendation.cacheKey, cleanJudge);
   const toStore: AIJudgingRecommendation = {
     ...recommendation,
+    ...(cleanJudge ? { judgeId: cleanJudge } : {}),
     advisoryOnly: true
   };
   if (memoryCache.size >= MAX_CACHE_ENTRIES) {
     const oldest = memoryCache.keys().next().value;
     if (oldest) memoryCache.delete(oldest);
   }
-  memoryCache.set(toStore.cacheKey, toStore);
+  memoryCache.set(scopedKey, toStore);
 
   const storage = safeGetStorage();
   if (!storage) return;
@@ -416,17 +448,21 @@ export function saveCachedAIAnalysis(recommendation: AIJudgingRecommendation): v
     if (existingCacheKeys.length >= MAX_CACHE_ENTRIES) {
       storage.removeItem(existingCacheKeys[0]);
     }
-    storage.setItem(`${CACHE_PREFIX}${toStore.cacheKey}`, JSON.stringify(toStore));
+    storage.setItem(`${CACHE_PREFIX}${scopedKey}`, JSON.stringify(toStore));
   } catch {
     // Ignore browser quota storage errors cleanly
   }
 }
 
-export function clearCachedAIAnalysis(cacheKey: string): void {
-  memoryCache.delete(cacheKey);
+export function clearCachedAIAnalysis(cacheKey: string, judgeId?: string): void {
+  const cleanJudge = (judgeId || '').trim();
+  const scopedKey = scopeStorageId(cacheKey, cleanJudge);
+  memoryCache.delete(scopedKey);
+  if (!cleanJudge) memoryCache.delete(cacheKey);
   const storage = safeGetStorage();
   try {
-    storage?.removeItem(`${CACHE_PREFIX}${cacheKey}`);
+    storage?.removeItem(`${CACHE_PREFIX}${scopedKey}`);
+    if (!cleanJudge) storage?.removeItem(`${CACHE_PREFIX}${cacheKey}`);
   } catch {
     // Ignore
   }
@@ -450,101 +486,124 @@ export function clearAllCachedAIAnalyses(): void {
 
 // ---------- Versioned Evidence Store (Non-Destructive Conflict Preservation) ----------
 
-function readSubmissionEvidenceIndex(submissionId: string): string[] {
-  const mem = memoryEvidenceSubmissionIndex.get(submissionId);
+function readSubmissionEvidenceIndex(submissionId: string, judgeId?: string): string[] {
+  const scopedSubId = scopeStorageId(submissionId, judgeId);
+  const mem = memoryEvidenceSubmissionIndex.get(scopedSubId);
   const storage = safeGetStorage();
   const storageSet = new Set<string>(mem || []);
-  if (storage) {
-    try {
-      const raw = storage.getItem(`${EVIDENCE_INDEX_PREFIX}${submissionId}`);
-      if (raw) {
-        const parsed = JSON.parse(raw) as string[];
-        if (Array.isArray(parsed)) {
-          parsed.forEach((k) => storageSet.add(k));
+  for (const candidateSubId of getScopedStorageCandidates(submissionId, judgeId)) {
+    const memCand = memoryEvidenceSubmissionIndex.get(candidateSubId);
+    if (memCand) memCand.forEach((k) => storageSet.add(k));
+    if (storage) {
+      try {
+        const raw = storage.getItem(`${EVIDENCE_INDEX_PREFIX}${candidateSubId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as string[];
+          if (Array.isArray(parsed)) {
+            parsed.forEach((k) => storageSet.add(k));
+          }
         }
+      } catch {
+        // Ignore
       }
-    } catch {
-      // Ignore
     }
   }
   const merged = Array.from(storageSet);
-  memoryEvidenceSubmissionIndex.set(submissionId, merged);
+  memoryEvidenceSubmissionIndex.set(scopedSubId, merged);
   return merged;
 }
 
-function writeSubmissionEvidenceIndex(submissionId: string, keys: string[]): void {
+function writeSubmissionEvidenceIndex(submissionId: string, keys: string[], judgeId?: string): void {
+  const scopedSubId = scopeStorageId(submissionId, judgeId);
   const unique = Array.from(new Set(keys)).slice(-MAX_HISTORY_ENTRIES);
-  memoryEvidenceSubmissionIndex.set(submissionId, unique);
+  memoryEvidenceSubmissionIndex.set(scopedSubId, unique);
   const storage = safeGetStorage();
   if (!storage) return;
   try {
-    storage.setItem(`${EVIDENCE_INDEX_PREFIX}${submissionId}`, JSON.stringify(unique));
+    storage.setItem(`${EVIDENCE_INDEX_PREFIX}${scopedSubId}`, JSON.stringify(unique));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readPersistedEvidenceRecordByStorageKey(storageKey: string): PersistedEvidenceRecord | null {
-  const mem = memoryEvidenceRecords.get(storageKey);
-  if (mem) {
-    return { ...mem, bundle: normalizeEvidenceBundle(mem.bundle, mem.evidenceCollectorVersion) };
-  }
+function readPersistedEvidenceRecordByStorageKey(
+  storageKey: string,
+  judgeId?: string
+): PersistedEvidenceRecord | null {
+  const cleanJudge = (judgeId || '').trim();
   const storage = safeGetStorage();
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(`${EVIDENCE_RECORD_PREFIX}${storageKey}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedEvidenceRecord;
-    if (!parsed || !parsed.bundle) return null;
-    const normalized: PersistedEvidenceRecord = {
-      ...parsed,
-      bundle: normalizeEvidenceBundle(parsed.bundle, parsed.evidenceCollectorVersion)
-    };
-    memoryEvidenceRecords.set(storageKey, normalized);
-    return normalized;
-  } catch {
-    return null;
+  for (const candidateKey of getScopedStorageCandidates(storageKey, cleanJudge)) {
+    const mem = memoryEvidenceRecords.get(candidateKey);
+    if (mem) {
+      if (!matchesJudgeScope(mem.judgeId, cleanJudge)) continue;
+      return { ...mem, bundle: normalizeEvidenceBundle(mem.bundle, mem.evidenceCollectorVersion) };
+    }
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(`${EVIDENCE_RECORD_PREFIX}${candidateKey}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as PersistedEvidenceRecord;
+      if (!parsed || !parsed.bundle) continue;
+      if (!matchesJudgeScope(parsed.judgeId, cleanJudge)) continue;
+      const normalized: PersistedEvidenceRecord = {
+        ...parsed,
+        bundle: normalizeEvidenceBundle(parsed.bundle, parsed.evidenceCollectorVersion)
+      };
+      memoryEvidenceRecords.set(candidateKey, normalized);
+      return normalized;
+    } catch {
+      // Ignore
+    }
   }
+  return null;
 }
 
 function writePersistedEvidenceRecordByStorageKey(
   storageKey: string,
-  record: PersistedEvidenceRecord
+  record: PersistedEvidenceRecord,
+  judgeId?: string
 ): void {
-  memoryEvidenceRecords.set(storageKey, record);
+  const cleanJudge = (judgeId || record.judgeId || '').trim();
+  const scopedKey = scopeStorageId(storageKey, cleanJudge);
+  const payload: PersistedEvidenceRecord = cleanJudge ? { ...record, judgeId: cleanJudge } : record;
+  memoryEvidenceRecords.set(scopedKey, payload);
   const storage = safeGetStorage();
   if (!storage) return;
   try {
-    storage.setItem(`${EVIDENCE_RECORD_PREFIX}${storageKey}`, JSON.stringify(record));
+    storage.setItem(`${EVIDENCE_RECORD_PREFIX}${scopedKey}`, JSON.stringify(payload));
   } catch {
     // Retry without heavy file snapshots if localStorage quota is tight
     try {
       const lightweight: PersistedEvidenceRecord = {
-        ...record,
+        ...payload,
         inspectedFilesSnapshot: undefined,
         skippedFilesSnapshot: undefined
       };
-      storage.setItem(`${EVIDENCE_RECORD_PREFIX}${storageKey}`, JSON.stringify(lightweight));
+      storage.setItem(`${EVIDENCE_RECORD_PREFIX}${scopedKey}`, JSON.stringify(lightweight));
     } catch {
       // Ignore storage quota errors
     }
   }
 }
 
-export function listEvidenceRecordsForSubmission(submissionId: string): PersistedEvidenceRecord[] {
-  const indexKeys = readSubmissionEvidenceIndex(submissionId);
+export function listEvidenceRecordsForSubmission(
+  submissionId: string,
+  judgeId?: string
+): PersistedEvidenceRecord[] {
+  const cleanJudge = (judgeId || '').trim();
+  const indexKeys = readSubmissionEvidenceIndex(submissionId, cleanJudge);
   const out: PersistedEvidenceRecord[] = [];
   for (const key of indexKeys) {
-    const rec = readPersistedEvidenceRecordByStorageKey(key);
-    if (rec && rec.submissionId === submissionId) {
+    const rec = readPersistedEvidenceRecordByStorageKey(key, cleanJudge);
+    if (rec && rec.submissionId === submissionId && matchesJudgeScope(rec.judgeId, cleanJudge)) {
       out.push(rec);
     }
   }
   return out;
 }
 
-export function getEvidenceRecordByKey(evidenceKey: string): PersistedEvidenceRecord | null {
-  return readPersistedEvidenceRecordByStorageKey(evidenceKey);
+export function getEvidenceRecordByKey(evidenceKey: string, judgeId?: string): PersistedEvidenceRecord | null {
+  return readPersistedEvidenceRecordByStorageKey(evidenceKey, judgeId);
 }
 
 /**
@@ -555,6 +614,7 @@ export function getEvidenceRecordByKey(evidenceKey: string): PersistedEvidenceRe
  */
 export function saveEvidenceRecord(params: {
   submissionId: string;
+  judgeId?: string;
   bundle: EvidenceBundle;
   inspectedFilesSnapshot?: InspectedRepoFile[];
   skippedFilesSnapshot?: SkippedRepoFile[];
@@ -562,6 +622,7 @@ export function saveEvidenceRecord(params: {
   activeRecord: PersistedEvidenceRecord;
   preservedConflict: boolean;
 } {
+  const cleanJudge = (params.judgeId || '').trim();
   const normalizedBundle = normalizeEvidenceBundle(params.bundle, EVIDENCE_COLLECTOR_VERSION);
   const evidenceKey =
     normalizedBundle.evidenceKey ||
@@ -576,6 +637,7 @@ export function saveEvidenceRecord(params: {
 
   const incomingRecord: PersistedEvidenceRecord = {
     evidenceKey,
+    ...(cleanJudge ? { judgeId: cleanJudge } : {}),
     submissionId: params.submissionId,
     projectId: normalizedBundle.projectId || params.submissionId,
     repoUrl: normalizeRepoUrlForCache(
@@ -592,8 +654,8 @@ export function saveEvidenceRecord(params: {
     status: 'ACTIVE'
   };
 
-  const existingRecords = listEvidenceRecordsForSubmission(params.submissionId);
-  const indexKeys = readSubmissionEvidenceIndex(params.submissionId);
+  const existingRecords = listEvidenceRecordsForSubmission(params.submissionId, cleanJudge);
+  const indexKeys = readSubmissionEvidenceIndex(params.submissionId, cleanJudge);
 
   // Check if an existing record for the exact same repo & commit SHA is strictly superior
   const sameTargetRecords = existingRecords.filter(
@@ -619,10 +681,10 @@ export function saveEvidenceRecord(params: {
       supersededByKey: bestExisting.evidenceKey,
       legacyOrStaleReason: `Superseded by higher-completeness or newer version (${bestExisting.evidenceCollectorVersion})`
     };
-    writePersistedEvidenceRecordByStorageKey(conflictKey, preservedIncoming);
+    writePersistedEvidenceRecordByStorageKey(conflictKey, preservedIncoming, cleanJudge);
     if (!indexKeys.includes(conflictKey)) {
       indexKeys.push(conflictKey);
-      writeSubmissionEvidenceIndex(params.submissionId, indexKeys);
+      writeSubmissionEvidenceIndex(params.submissionId, indexKeys, cleanJudge);
     }
     return { activeRecord: bestExisting, preservedConflict: true };
   }
@@ -636,12 +698,12 @@ export function saveEvidenceRecord(params: {
       status: 'SUPERSEDED',
       supersededByKey: evidenceKey
     };
-    writePersistedEvidenceRecordByStorageKey(oldRec.evidenceKey, demoted);
+    writePersistedEvidenceRecordByStorageKey(oldRec.evidenceKey, demoted, cleanJudge);
     anySuperseded = true;
   }
 
   // If the same evidenceKey previously existed, preserve a conflict snapshot only if its counts differed significantly
-  const sameKeyExisting = readPersistedEvidenceRecordByStorageKey(evidenceKey);
+  const sameKeyExisting = readPersistedEvidenceRecordByStorageKey(evidenceKey, cleanJudge);
   if (
     sameKeyExisting &&
     (sameKeyExisting.bundle.coverage.inspectedFiles !== normalizedBundle.coverage.inspectedFiles ||
@@ -656,48 +718,63 @@ export function saveEvidenceRecord(params: {
       supersededByKey: evidenceKey,
       legacyOrStaleReason: 'Replaced by updated evidence collection pass'
     };
-    writePersistedEvidenceRecordByStorageKey(archivedKey, archived);
+    writePersistedEvidenceRecordByStorageKey(archivedKey, archived, cleanJudge);
     if (!indexKeys.includes(archivedKey)) indexKeys.push(archivedKey);
     anySuperseded = true;
   }
 
-  writePersistedEvidenceRecordByStorageKey(evidenceKey, incomingRecord);
+  writePersistedEvidenceRecordByStorageKey(evidenceKey, incomingRecord, cleanJudge);
   if (!indexKeys.includes(evidenceKey)) indexKeys.push(evidenceKey);
-  writeSubmissionEvidenceIndex(params.submissionId, indexKeys);
+  writeSubmissionEvidenceIndex(params.submissionId, indexKeys, cleanJudge);
 
   return { activeRecord: incomingRecord, preservedConflict: anySuperseded };
 }
 
 // ---------- Checkpoints (Conflict-Preserving & Stale-Overwrite-Safe) ----------
 
-function readCheckpointHistory(submissionId: string): AnalysisCheckpoint[] {
-  const mem = memoryCheckpointHistory.get(submissionId);
-  if (mem) return mem;
+function readCheckpointHistory(submissionId: string, judgeId?: string): AnalysisCheckpoint[] {
+  const cleanJudge = (judgeId || '').trim();
+  const scopedSubId = scopeStorageId(submissionId, cleanJudge);
+  const mem = memoryCheckpointHistory.get(scopedSubId);
+  if (mem) {
+    return mem.filter((c) => matchesJudgeScope(c.judgeId, cleanJudge));
+  }
   const storage = safeGetStorage();
   if (!storage) return [];
-  try {
-    const raw = storage.getItem(`${CHECKPOINT_HISTORY_PREFIX}${submissionId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as AnalysisCheckpoint[];
-    const list = Array.isArray(parsed) ? parsed : [];
-    memoryCheckpointHistory.set(submissionId, list);
-    return list;
-  } catch {
-    return [];
+  for (const candidateId of getScopedStorageCandidates(submissionId, cleanJudge)) {
+    try {
+      const raw = storage.getItem(`${CHECKPOINT_HISTORY_PREFIX}${candidateId}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as AnalysisCheckpoint[];
+      const list = (Array.isArray(parsed) ? parsed : []).filter((c) =>
+        matchesJudgeScope(c.judgeId, cleanJudge)
+      );
+      memoryCheckpointHistory.set(scopedSubId, list);
+      return list;
+    } catch {
+      // Ignore
+    }
   }
+  return [];
 }
 
-function appendCheckpointHistory(submissionId: string, ckpt: AnalysisCheckpoint): void {
-  const current = readCheckpointHistory(submissionId);
+function appendCheckpointHistory(
+  submissionId: string,
+  ckpt: AnalysisCheckpoint,
+  judgeId?: string
+): void {
+  const cleanJudge = (judgeId || ckpt.judgeId || '').trim();
+  const scopedSubId = scopeStorageId(submissionId, cleanJudge);
+  const current = readCheckpointHistory(submissionId, cleanJudge);
   const deduped = current.filter(
     (c) => !(c.updatedAt === ckpt.updatedAt && c.evidenceKey === ckpt.evidenceKey && c.status === ckpt.status)
   );
   const next = [...deduped, ckpt].slice(-MAX_HISTORY_ENTRIES);
-  memoryCheckpointHistory.set(submissionId, next);
+  memoryCheckpointHistory.set(scopedSubId, next);
   const storage = safeGetStorage();
   if (!storage) return;
   try {
-    storage.setItem(`${CHECKPOINT_HISTORY_PREFIX}${submissionId}`, JSON.stringify(next));
+    storage.setItem(`${CHECKPOINT_HISTORY_PREFIX}${scopedSubId}`, JSON.stringify(next));
   } catch {
     // Strip snapshots in history if storage quota is tight
     try {
@@ -706,7 +783,7 @@ function appendCheckpointHistory(submissionId: string, ckpt: AnalysisCheckpoint)
         inspectedFilesSnapshot: undefined,
         skippedFilesSnapshot: undefined
       }));
-      storage.setItem(`${CHECKPOINT_HISTORY_PREFIX}${submissionId}`, JSON.stringify(compact));
+      storage.setItem(`${CHECKPOINT_HISTORY_PREFIX}${scopedSubId}`, JSON.stringify(compact));
     } catch {
       // Ignore
     }
@@ -742,32 +819,47 @@ function normalizeCheckpoint(ckpt: AnalysisCheckpoint): AnalysisCheckpoint {
   };
 }
 
-export function getJudgingV2Checkpoint(submissionId: string): AnalysisCheckpoint | null {
-  const mem = memoryCheckpoints.get(submissionId);
-  if (mem) return normalizeCheckpoint(mem);
+export function getJudgingV2Checkpoint(
+  submissionId: string,
+  judgeId?: string
+): AnalysisCheckpoint | null {
+  const cleanJudge = (judgeId || '').trim();
   const storage = safeGetStorage();
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(`${CHECKPOINT_PREFIX}${submissionId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AnalysisCheckpoint;
-    if (!parsed || parsed.submissionId !== submissionId || parsed.criteriaVersion !== CRITERIA_VERSION) {
-      return null;
+  for (const candidateId of getScopedStorageCandidates(submissionId, cleanJudge)) {
+    const mem = memoryCheckpoints.get(candidateId);
+    if (mem) {
+      if (!matchesJudgeScope(mem.judgeId, cleanJudge)) continue;
+      return normalizeCheckpoint(mem);
     }
-    const normalized = normalizeCheckpoint(parsed);
-    memoryCheckpoints.set(submissionId, normalized);
-    return normalized;
-  } catch {
-    return null;
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(`${CHECKPOINT_PREFIX}${candidateId}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as AnalysisCheckpoint;
+      if (!parsed || parsed.submissionId !== submissionId || parsed.criteriaVersion !== CRITERIA_VERSION) {
+        continue;
+      }
+      if (!matchesJudgeScope(parsed.judgeId, cleanJudge)) {
+        continue;
+      }
+      const normalized = normalizeCheckpoint(parsed);
+      memoryCheckpoints.set(candidateId, normalized);
+      return normalized;
+    } catch {
+      // Ignore
+    }
   }
+  return null;
 }
 
 export function saveJudgingV2Checkpoint(
   checkpoint: AnalysisCheckpoint,
   options?: { allowReplaceCompleted?: boolean }
 ): { activeCheckpoint: AnalysisCheckpoint; preservedConflict: boolean } {
+  const cleanJudge = (checkpoint.judgeId || '').trim();
   const normalizedIncoming = normalizeCheckpoint({
     ...checkpoint,
+    ...(cleanJudge ? { judgeId: cleanJudge } : {}),
     criteriaVersion: CRITERIA_VERSION,
     analysisVersion: ANALYSIS_VERSION,
     evidenceCollectorVersion:
@@ -777,7 +869,7 @@ export function saveJudgingV2Checkpoint(
     updatedAt: checkpoint.updatedAt || new Date().toISOString()
   });
 
-  const existing = getJudgingV2Checkpoint(checkpoint.submissionId);
+  const existing = getJudgingV2Checkpoint(checkpoint.submissionId, cleanJudge);
   if (existing && !options?.allowReplaceCompleted) {
     const sameRepoAndCommit =
       normalizeRepoUrlForCache(existing.repoUrl) ===
@@ -813,7 +905,7 @@ export function saveJudgingV2Checkpoint(
 
       if (!isStatusUpdateOnEqualEvidence) {
         // Keep existing superior checkpoint active; preserve incoming conflicting checkpoint in history
-        appendCheckpointHistory(checkpoint.submissionId, normalizedIncoming);
+        appendCheckpointHistory(checkpoint.submissionId, normalizedIncoming, cleanJudge);
         return { activeCheckpoint: existing, preservedConflict: true };
       }
     }
@@ -824,15 +916,16 @@ export function saveJudgingV2Checkpoint(
       getBundleCompletenessScore(existing.evidenceBundle) !==
         getBundleCompletenessScore(normalizedIncoming.evidenceBundle)
     ) {
-      appendCheckpointHistory(checkpoint.submissionId, existing);
+      appendCheckpointHistory(checkpoint.submissionId, existing, cleanJudge);
     }
   }
 
-  memoryCheckpoints.set(checkpoint.submissionId, normalizedIncoming);
+  const scopedSubId = scopeStorageId(checkpoint.submissionId, cleanJudge);
+  memoryCheckpoints.set(scopedSubId, normalizedIncoming);
   const storage = safeGetStorage();
   if (storage) {
     try {
-      storage.setItem(`${CHECKPOINT_PREFIX}${checkpoint.submissionId}`, JSON.stringify(normalizedIncoming));
+      storage.setItem(`${CHECKPOINT_PREFIX}${scopedSubId}`, JSON.stringify(normalizedIncoming));
     } catch {
       try {
         const lightweight: AnalysisCheckpoint = {
@@ -840,7 +933,7 @@ export function saveJudgingV2Checkpoint(
           inspectedFilesSnapshot: undefined,
           skippedFilesSnapshot: undefined
         };
-        storage.setItem(`${CHECKPOINT_PREFIX}${checkpoint.submissionId}`, JSON.stringify(lightweight));
+        storage.setItem(`${CHECKPOINT_PREFIX}${scopedSubId}`, JSON.stringify(lightweight));
       } catch {
         // Ignore storage quota errors
       }
@@ -850,6 +943,7 @@ export function saveJudgingV2Checkpoint(
   if (normalizedIncoming.evidenceBundle) {
     saveEvidenceRecord({
       submissionId: normalizedIncoming.submissionId,
+      judgeId: cleanJudge || undefined,
       bundle: normalizedIncoming.evidenceBundle,
       inspectedFilesSnapshot: normalizedIncoming.inspectedFilesSnapshot,
       skippedFilesSnapshot: normalizedIncoming.skippedFilesSnapshot
@@ -865,16 +959,18 @@ export function saveJudgingV2Checkpoint(
  */
 export function resolveEvidenceForSubmission(params: {
   submissionId: string;
+  judgeId?: string;
   projectId?: string;
   repoUrl?: string;
   preferredCommitSha?: string | null;
 }): EvidenceVersionResolution {
-  const { submissionId, repoUrl } = params;
+  const { submissionId, judgeId, repoUrl } = params;
+  const cleanJudge = (judgeId || '').trim();
   const normalizedTargetRepo = repoUrl ? normalizeRepoUrlForCache(repoUrl) : '';
 
-  const currentCkpt = getJudgingV2Checkpoint(submissionId);
-  const ckptHistory = readCheckpointHistory(submissionId);
-  const persistedRecords = listEvidenceRecordsForSubmission(submissionId);
+  const currentCkpt = getJudgingV2Checkpoint(submissionId, cleanJudge);
+  const ckptHistory = readCheckpointHistory(submissionId, cleanJudge);
+  const persistedRecords = listEvidenceRecordsForSubmission(submissionId, cleanJudge);
 
   const candidates = new Map<string, PersistedEvidenceRecord>();
   for (const r of persistedRecords) {
@@ -892,6 +988,7 @@ export function resolveEvidenceForSubmission(params: {
     const key = normBundle.evidenceKey!;
     const fromCkpt: PersistedEvidenceRecord = {
       evidenceKey: key,
+      ...(cleanJudge ? { judgeId: cleanJudge } : {}),
       submissionId,
       projectId: normBundle.projectId || submissionId,
       repoUrl: normalizeRepoUrlForCache(normBundle.repoUrl || ck.repoUrl),
@@ -979,6 +1076,7 @@ export function resolveEvidenceForSubmission(params: {
         jobId: currentCkpt?.jobId || `job_${submissionId}`,
         submissionId,
         projectId: activeRecord.projectId,
+        ...(cleanJudge ? { judgeId: cleanJudge } : {}),
         repoUrl: activeRecord.bundle.repoUrl || activeRecord.repoUrl,
         defaultBranch: activeRecord.defaultBranch,
         commitSha: activeRecord.commitSha,
@@ -1020,28 +1118,32 @@ export function resolveEvidenceForSubmission(params: {
   };
 }
 
-export function clearJudgingV2Checkpoint(submissionId: string): void {
-  memoryCheckpoints.delete(submissionId);
-  memoryCheckpointHistory.delete(submissionId);
-  const existingKeys = readSubmissionEvidenceIndex(submissionId);
+export function clearJudgingV2Checkpoint(submissionId: string, judgeId?: string): void {
+  const cleanJudge = (judgeId || '').trim();
+  const scopedSubId = scopeStorageId(submissionId, cleanJudge);
+  memoryCheckpoints.delete(scopedSubId);
+  memoryCheckpointHistory.delete(scopedSubId);
+  const existingKeys = readSubmissionEvidenceIndex(submissionId, cleanJudge);
   for (const k of existingKeys) {
-    memoryEvidenceRecords.delete(k);
+    memoryEvidenceRecords.delete(scopeStorageId(k, cleanJudge));
+    if (!cleanJudge) memoryEvidenceRecords.delete(k);
   }
-  memoryEvidenceSubmissionIndex.delete(submissionId);
+  memoryEvidenceSubmissionIndex.delete(scopedSubId);
   const storage = safeGetStorage();
   try {
-    storage?.removeItem(`${CHECKPOINT_PREFIX}${submissionId}`);
-    storage?.removeItem(`${CHECKPOINT_HISTORY_PREFIX}${submissionId}`);
-    storage?.removeItem(`${EVIDENCE_INDEX_PREFIX}${submissionId}`);
+    storage?.removeItem(`${CHECKPOINT_PREFIX}${scopedSubId}`);
+    storage?.removeItem(`${CHECKPOINT_HISTORY_PREFIX}${scopedSubId}`);
+    storage?.removeItem(`${EVIDENCE_INDEX_PREFIX}${scopedSubId}`);
     for (const k of existingKeys) {
-      storage?.removeItem(`${EVIDENCE_RECORD_PREFIX}${k}`);
+      storage?.removeItem(`${EVIDENCE_RECORD_PREFIX}${scopeStorageId(k, cleanJudge)}`);
+      if (!cleanJudge) storage?.removeItem(`${EVIDENCE_RECORD_PREFIX}${k}`);
     }
   } catch {
     // Ignore
   }
 }
 
-export function clearAllJudgingV2EvidenceForTests(): void {
+export function clearAllJudgingV2Caches(): void {
   memoryCache.clear();
   memoryCheckpoints.clear();
   memoryCheckpointHistory.clear();
@@ -1068,4 +1170,8 @@ export function clearAllJudgingV2EvidenceForTests(): void {
   } catch {
     // Ignore
   }
+}
+
+export function clearAllJudgingV2EvidenceForTests(): void {
+  clearAllJudgingV2Caches();
 }

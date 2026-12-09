@@ -24,6 +24,7 @@ interface Props {
   isCustomRubric?: boolean;
   rubricError?: string | null;
   canApproveAsJudge: boolean;
+  isHackathonClosed?: boolean;
   saving?: boolean;
   actionFeedback: { type: 'ok' | 'error'; text: string } | null;
   onScoreChange: (criterionId: string, score: number | null) => void;
@@ -43,6 +44,7 @@ export function HumanScoringPanel({
   isCustomRubric = false,
   rubricError = null,
   canApproveAsJudge,
+  isHackathonClosed = false,
   saving = false,
   actionFeedback,
   onScoreChange,
@@ -55,7 +57,8 @@ export function HumanScoringPanel({
   onExportAuditJson
 }: Props) {
   const isAr = locale === 'ar';
-  const isLocked = evaluation.status === 'approved';
+  const isEvaluationApproved = evaluation.status === 'approved';
+  const isLocked = isEvaluationApproved || isHackathonClosed;
   const criteriaDefs =
     activeCriteria && activeCriteria.length > 0 ? activeCriteria : getDefaultActiveCriteria();
   const preview = calculateDraftWeightedPreview(evaluation.criteria, criteriaDefs);
@@ -182,7 +185,18 @@ export function HumanScoringPanel({
         </div>
       )}
 
-      {isLocked && (
+      {isHackathonClosed && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+          <Lock className="h-4 w-4 shrink-0" />
+          <span>
+            {isAr
+              ? 'التحكيم مغلق: هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، ولا يمكن تعديل الدرجات أو إرسال تقييمات جديدة.'
+              : 'Judging locked: this hackathon is completed and official results have been published.'}
+          </span>
+        </div>
+      )}
+
+      {isEvaluationApproved && (
         <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>

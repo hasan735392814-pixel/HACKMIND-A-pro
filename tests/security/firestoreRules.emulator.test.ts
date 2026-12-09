@@ -1465,20 +1465,24 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await seedTeam({ teamId: 'team_1', hackathonId: 'hack_1', organizerId: 'org1', leaderId: 'owner1', memberIds: ['owner1', 'member2'] });
 
       const ownerDb = verifiedCtx('owner1').firestore();
-      await assertSucceeds(
-        setDoc(doc(ownerDb, 'projects', 'proj_w7'), {
-          id: 'proj_w7',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          teamId: 'team_1',
-          ownerId: 'owner1',
-          memberIds: ['owner1', 'member2'],
-          title: 'Edge Workspace',
-          status: 'building',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const projBatch = writeBatch(ownerDb);
+      projBatch.set(doc(ownerDb, 'projects', 'proj_w7'), {
+        id: 'proj_w7',
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        teamId: 'team_1',
+        ownerId: 'owner1',
+        memberIds: ['owner1', 'member2'],
+        title: 'Edge Workspace',
+        status: 'building',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      projBatch.update(doc(ownerDb, 'teams', 'team_1'), {
+        linkedProjectIds: arrayUnion('proj_w7'),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(projBatch.commit());
 
       const m2Db = verifiedCtx('member2').firestore();
       await assertSucceeds(
@@ -1499,25 +1503,32 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await seedProject({ projectId: 'proj_1', hackathonId: 'hack_1', organizerId: 'org1', teamId: 'team_1', ownerId: 'owner1', memberIds: ['owner1'] });
 
       const ownerDb = verifiedCtx('owner1').firestore();
-      await assertSucceeds(
-        setDoc(doc(ownerDb, 'submissions', 'sub_w8'), {
-          id: 'sub_w8',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          teamId: 'team_1',
-          teamName: 'Team Nova',
-          projectId: 'proj_1',
-          ownerId: 'owner1',
-          memberIds: ['owner1'],
-          title: 'Nova Build',
-          shortDescription: 'Working edge AI assistant',
-          githubUrl: 'https://github.com/hackmind/nova',
-          status: 'submitted',
-          submittedAt: serverTimestamp(),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const subBatch = writeBatch(ownerDb);
+      subBatch.set(doc(ownerDb, 'submissions', 'sub_w8'), {
+        id: 'sub_w8',
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        teamId: 'team_1',
+        teamName: 'Team Nova',
+        projectId: 'proj_1',
+        ownerId: 'owner1',
+        memberIds: ['owner1'],
+        title: 'Nova Build',
+        shortDescription: 'Working edge AI assistant',
+        githubUrl: 'https://github.com/hackmind/nova',
+        status: 'submitted',
+        submittedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      subBatch.update(doc(ownerDb, 'teams', 'team_1'), {
+        linkedSubmissionIds: arrayUnion('sub_w8'),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(subBatch.commit());
+
+      // Team deletion must fail while a linked submission exists
+      await assertFails(deleteDoc(doc(ownerDb, 'teams', 'team_1')));
 
       const orgDb = verifiedCtx('org1').firestore();
       const batch = writeBatch(orgDb);
@@ -2309,27 +2320,31 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      await assertSucceeds(
-        setDoc(doc(ownerDb, 'submissions', 'sub_ok_urls'), {
-          id: 'sub_ok_urls',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          teamId: 'team_1',
-          projectId: 'proj_1',
-          ownerId: 'owner1',
-          memberIds: ['owner1'],
-          title: 'Valid Screenshots',
-          shortDescription: 'All HTTPS screenshot URLs',
-          screenshotUrls: [
-            'https://cdn.example.com/1.png',
-            'https://cdn.example.com/2.png',
-            'https://cdn.example.com/3.png'
-          ],
-          status: 'draft',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const okUrlsBatch = writeBatch(ownerDb);
+      okUrlsBatch.set(doc(ownerDb, 'submissions', 'sub_ok_urls'), {
+        id: 'sub_ok_urls',
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        teamId: 'team_1',
+        projectId: 'proj_1',
+        ownerId: 'owner1',
+        memberIds: ['owner1'],
+        title: 'Valid Screenshots',
+        shortDescription: 'All HTTPS screenshot URLs',
+        screenshotUrls: [
+          'https://cdn.example.com/1.png',
+          'https://cdn.example.com/2.png',
+          'https://cdn.example.com/3.png'
+        ],
+        status: 'draft',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      okUrlsBatch.update(doc(ownerDb, 'teams', 'team_1'), {
+        linkedSubmissionIds: arrayUnion('sub_ok_urls'),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(okUrlsBatch.commit());
     });
   });
 
@@ -5456,8 +5471,452 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
       await assertFails(deleteDoc(doc(orgDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
     });
+
+    it('blocks hackathon organizers and active assigned judges from registering as participants and blocks assigning approved participants as judges', async () => {
+      await seedUser({ uid: 'org_coi', approvedRole: 'organizer' });
+      await seedUser({ uid: 'judge_active', approvedRole: 'participant' });
+      await seedUser({ uid: 'judge_declined', approvedRole: 'participant' });
+      await seedUser({ uid: 'part_coi', approvedRole: 'participant' });
+      await seedHackathon({ id: 'hack_coi', organizerId: 'org_coi', status: 'published', regDeadlineFuture: true });
+      await seedRegistration({ hackathonId: 'hack_coi', organizerId: 'org_coi', userId: 'part_coi', status: 'approved' });
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_coi_judge_active'), {
+          id: 'hack_coi_judge_active',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          judgeId: 'judge_active',
+          judgeName: 'Active Judge',
+          assignedSubmissionIds: [],
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'accepted',
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_coi_judge_declined'), {
+          id: 'hack_coi_judge_declined',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          judgeId: 'judge_declined',
+          judgeName: 'Declined Judge',
+          assignedSubmissionIds: [],
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'declined',
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+      });
+
+      const orgDb = verifiedCtx('org_coi').firestore();
+      const activeJudgeDb = verifiedCtx('judge_active').firestore();
+      const declinedJudgeDb = verifiedCtx('judge_declined').firestore();
+
+      // 1. Organizer cannot register as a participant in their own hackathon
+      await assertFails(
+        setDoc(doc(orgDb, 'registrations', 'hack_coi_org_coi'), {
+          id: 'hack_coi_org_coi',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          userId: 'org_coi',
+          userName: 'Org COI',
+          userTitle: 'Organizer',
+          preferredTrack: 'Hybrid AI',
+          motivation: 'Testing',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2. Active assigned judge cannot register as a participant in the same hackathon
+      await assertFails(
+        setDoc(doc(activeJudgeDb, 'registrations', 'hack_coi_judge_active'), {
+          id: 'hack_coi_judge_active',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          userId: 'judge_active',
+          userName: 'Judge Active',
+          userTitle: 'Judge',
+          preferredTrack: 'Hybrid AI',
+          motivation: 'Testing',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 3. Judge who declined the assignment CAN still register as a participant
+      await assertSucceeds(
+        setDoc(doc(declinedJudgeDb, 'registrations', 'hack_coi_judge_declined'), {
+          id: 'hack_coi_judge_declined',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          userId: 'judge_declined',
+          userName: 'Judge Declined',
+          userTitle: 'Builder',
+          preferredTrack: 'Hybrid AI',
+          motivation: 'Competing instead',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 4. Organizer cannot assign an already-approved participant as a judge
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_coi_part_coi'), {
+          id: 'hack_coi_part_coi',
+          hackathonId: 'hack_coi',
+          organizerId: 'org_coi',
+          judgeId: 'part_coi',
+          judgeName: 'Participant COI',
+          assignedSubmissionIds: [],
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+    });
+
+    it('prevents deleting a forming team while linked projects exist, blocks forging linkedProjectIds, and allows atomic team+project deletion or empty team deletion', async () => {
+      await seedUser({ uid: 'org_orph', approvedRole: 'organizer' });
+      await seedUser({ uid: 'leader_orph' });
+      await seedUser({ uid: 'member_orph' });
+      await seedHackathon({ id: 'hack_orph', organizerId: 'org_orph', status: 'published' });
+      await seedTeam({
+        teamId: 'team_orph',
+        hackathonId: 'hack_orph',
+        organizerId: 'org_orph',
+        leaderId: 'leader_orph',
+        memberIds: ['leader_orph', 'member_orph']
+      });
+      await seedTeam({
+        teamId: 'team_empty',
+        hackathonId: 'hack_orph',
+        organizerId: 'org_orph',
+        leaderId: 'leader_orph',
+        memberIds: ['leader_orph']
+      });
+
+      const leaderDb = verifiedCtx('leader_orph').firestore();
+      const memberDb = verifiedCtx('member_orph').firestore();
+
+      // Leader creates a project atomically linked to team_orph
+      const createBatch = writeBatch(leaderDb);
+      createBatch.set(doc(leaderDb, 'projects', 'proj_orph_1'), {
+        id: 'proj_orph_1',
+        hackathonId: 'hack_orph',
+        organizerId: 'org_orph',
+        teamId: 'team_orph',
+        ownerId: 'leader_orph',
+        memberIds: ['leader_orph', 'member_orph'],
+        title: 'Linked Team Project',
+        status: 'building',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      createBatch.update(doc(leaderDb, 'teams', 'team_orph'), {
+        linkedProjectIds: arrayUnion('proj_orph_1'),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(createBatch.commit());
+
+      // Direct team deletion fails while proj_orph_1 still exists
+      await assertFails(deleteDoc(doc(leaderDb, 'teams', 'team_orph')));
+
+      // Leader cannot forge linkedProjectIds: [] without deleting proj_orph_1
+      await assertFails(
+        updateDoc(doc(leaderDb, 'teams', 'team_orph'), {
+          linkedProjectIds: [],
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Member creating an unlinked project directly fails
+      await assertFails(
+        setDoc(doc(memberDb, 'projects', 'proj_unlinked'), {
+          id: 'proj_unlinked',
+          hackathonId: 'hack_orph',
+          organizerId: 'org_orph',
+          teamId: 'team_orph',
+          ownerId: 'member_orph',
+          memberIds: ['leader_orph', 'member_orph'],
+          title: 'Bypass Link Project',
+          status: 'building',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Atomic batch deleting leader-owned draft project + forming team succeeds
+      const atomicDeleteBatch = writeBatch(leaderDb);
+      atomicDeleteBatch.delete(doc(leaderDb, 'projects', 'proj_orph_1'));
+      atomicDeleteBatch.delete(doc(leaderDb, 'teams', 'team_orph'));
+      await assertSucceeds(atomicDeleteBatch.commit());
+
+      // Deleting an empty forming team with no linked resources succeeds
+      await assertSucceeds(deleteDoc(doc(leaderDb, 'teams', 'team_empty')));
+    });
+  });
+
+  describe('Judging & Judge Assignment Closure Lock (completed && resultsPublished == true)', () => {
+    it('enforces strict AND closure lock across all 7 hackathon state combinations, collections, and RBAC roles', async () => {
+      await seedUser({ uid: 'org_lock', approvedRole: 'organizer' });
+      await seedUser({ uid: 'org_other_lock', approvedRole: 'organizer' });
+      await seedUser({ uid: 'judge_lock', approvedRole: 'judge' });
+      await seedUser({ uid: 'judge_unassigned_lock', approvedRole: 'judge' });
+      await seedUser({ uid: 'part_lock', approvedRole: 'participant' });
+      await seedUser({ uid: 'admin_lock', approvedRole: 'organizer', isAdmin: true });
+
+      const orgDb = verifiedCtx('org_lock').firestore();
+      const otherOrgDb = verifiedCtx('org_other_lock').firestore();
+      const judgeDb = verifiedCtx('judge_lock').firestore();
+      const unassignedJudgeDb = verifiedCtx('judge_unassigned_lock').firestore();
+      const partDb = verifiedCtx('part_lock').firestore();
+      const adminDb = verifiedCtx('admin_lock').firestore();
+
+      const matrix: Array<{ id: string; status: string; resultsPublished: boolean; closed: boolean }> = [
+        { id: 'hack_m_published', status: 'published', resultsPublished: false, closed: false },
+        { id: 'hack_m_open', status: 'open', resultsPublished: false, closed: false },
+        { id: 'hack_m_ongoing', status: 'ongoing', resultsPublished: false, closed: false },
+        { id: 'hack_m_judging', status: 'judging', resultsPublished: false, closed: false },
+        { id: 'hack_m_comp_unpub', status: 'completed', resultsPublished: false, closed: false },
+        { id: 'hack_m_judg_pub', status: 'judging', resultsPublished: true, closed: false },
+        { id: 'hack_m_closed', status: 'completed', resultsPublished: true, closed: true }
+      ];
+
+      for (const row of matrix) {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          const sdb = ctx.firestore();
+          await setDoc(doc(sdb, 'hackathons', row.id), {
+            id: row.id,
+            organizerId: 'org_lock',
+            organizerName: 'Org Lock',
+            title: `Hack ${row.id}`,
+            tagline: 'Audit',
+            description: 'Matrix test hackathon',
+            coverImageUrl: '',
+            startDate: '2026-12-01',
+            endDate: '2026-12-05',
+            registrationDeadline: '2026-12-02',
+            submissionDeadline: '2026-12-05T18:00',
+            mode: 'online',
+            location: 'Global',
+            tracks: ['AI'],
+            technologies: ['TypeScript'],
+            eligibility: 'Open',
+            rules: 'Fair',
+            prizes: ['$1000'],
+            sponsors: [],
+            rubric: [{ id: 'innovation', name: 'Innovation', description: 'Novelty', weight: 100 }],
+            maxTeamSize: 4,
+            status: row.status,
+            resultsPublished: row.resultsPublished,
+            createdAt: Timestamp.now(),
+            updatedAt: Timestamp.now()
+          });
+          await setDoc(doc(sdb, 'submissions', `sub_${row.id}`), {
+            id: `sub_${row.id}`,
+            hackathonId: row.id,
+            organizerId: 'org_lock',
+            teamId: `team_${row.id}`,
+            teamName: 'Team Lock',
+            projectId: `proj_${row.id}`,
+            ownerId: 'part_lock',
+            memberIds: ['part_lock'],
+            memberNames: ['Participant'],
+            title: `Project ${row.id}`,
+            shortDescription: 'Matrix build',
+            status: 'submitted',
+            submittedAt: Timestamp.now(),
+            createdAt: Timestamp.now(),
+            updatedAt: Timestamp.now()
+          });
+        });
+
+        const assignId = `${row.id}_judge_lock`;
+        const assignPayload = {
+          id: assignId,
+          hackathonId: row.id,
+          organizerId: 'org_lock',
+          judgeId: 'judge_lock',
+          judgeName: 'Judge Lock',
+          assignedSubmissionIds: [`sub_${row.id}`],
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+
+        // 1. Judge assignment + submission transition batch (without touching hackathons/{id})
+        const assignBatch = writeBatch(orgDb);
+        assignBatch.set(doc(orgDb, 'judgeAssignments', assignId), assignPayload);
+        assignBatch.update(doc(orgDb, 'submissions', `sub_${row.id}`), {
+          status: 'under_review',
+          updatedAt: serverTimestamp()
+        });
+
+        if (row.closed) {
+          await assertFails(assignBatch.commit());
+          await assertFails(setDoc(doc(orgDb, 'judgeAssignments', assignId), assignPayload));
+          await assertFails(setDoc(doc(adminDb, 'judgeAssignments', assignId), assignPayload));
+        } else {
+          await assertSucceeds(assignBatch.commit());
+        }
+      }
+
+      // Seed existing assignment, evaluation, criterion, and submission on closed hackathon hack_m_closed
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          id: 'hack_m_closed_judge_lock',
+          hackathonId: 'hack_m_closed',
+          organizerId: 'org_lock',
+          judgeId: 'judge_lock',
+          judgeName: 'Judge Lock',
+          assignedSubmissionIds: ['sub_hack_m_closed'],
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'accepted',
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+        await setDoc(doc(sdb, 'evaluations', 'sub_hack_m_closed_judge_lock'), {
+          id: 'sub_hack_m_closed_judge_lock',
+          hackathonId: 'hack_m_closed',
+          organizerId: 'org_lock',
+          submissionId: 'sub_hack_m_closed',
+          judgeId: 'judge_lock',
+          judgeName: 'Judge Lock',
+          criteriaScores: [],
+          weightedTotal: 80,
+          scoredCriterionCount: 1,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          conflictReason: '',
+          humanFeedback: 'Initial',
+          status: 'draft',
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+        await setDoc(doc(sdb, 'evaluations', 'sub_hack_m_closed_judge_lock', 'criteria', 'innovation'), {
+          criterionId: 'innovation',
+          evaluationId: 'sub_hack_m_closed_judge_lock',
+          hackathonId: 'hack_m_closed',
+          submissionId: 'sub_hack_m_closed',
+          judgeId: 'judge_lock',
+          criterionName: 'Innovation',
+          weight: 100,
+          score: 80,
+          scoreScale: '0_to_100',
+          comment: 'Good',
+          updatedAt: Timestamp.now()
+        });
+      });
+
+      // All roles MUST be blocked from mutating closed hackathon judging artifacts:
+      // judgeAssignments update/delete (organizer, judge, admin, unauthorized org, participant)
+      await assertFails(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          assignedSubmissionIds: [],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(judgeDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          conflictDeclared: true,
+          conflictNotes: 'Late COI',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(orgDb, 'judgeAssignments', 'hack_m_closed_judge_lock')));
+      await assertFails(deleteDoc(doc(adminDb, 'judgeAssignments', 'hack_m_closed_judge_lock')));
+      await assertFails(
+        updateDoc(doc(otherOrgDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          assignedSubmissionIds: [],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(partDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          assignedSubmissionIds: [],
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // submissions organizer status update on closed hackathon MUST fail
+      await assertFails(
+        updateDoc(doc(orgDb, 'submissions', 'sub_hack_m_closed'), {
+          status: 'under_review',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // evaluations create/update/delete & criteria create/update/delete MUST fail for judge, unassigned judge, and admin
+      await assertFails(
+        updateDoc(doc(judgeDb, 'evaluations', 'sub_hack_m_closed_judge_lock'), {
+          humanFeedback: 'Tampered after publish',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, 'evaluations', 'sub_hack_m_closed_judge_lock'), {
+          status: 'draft',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, 'evaluations', 'sub_hack_m_closed_judge_lock')));
+      await assertFails(
+        setDoc(doc(unassignedJudgeDb, 'evaluations', 'sub_hack_m_closed_judge_unassigned_lock'), {
+          id: 'sub_hack_m_closed_judge_unassigned_lock',
+          hackathonId: 'hack_m_closed',
+          organizerId: 'org_lock',
+          submissionId: 'sub_hack_m_closed',
+          judgeId: 'judge_unassigned_lock',
+          criteriaScores: [],
+          weightedTotal: 0,
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(judgeDb, 'evaluations', 'sub_hack_m_closed_judge_lock', 'criteria', 'innovation'), {
+          score: 99,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        deleteDoc(doc(judgeDb, 'evaluations', 'sub_hack_m_closed_judge_lock', 'criteria', 'innovation'))
+      );
+      await assertFails(
+        deleteDoc(doc(adminDb, 'evaluations', 'sub_hack_m_closed_judge_lock', 'criteria', 'innovation'))
+      );
+
+      // Admin CAN explicitly reopen hackathon first, restoring authorized mutations
+      await assertSucceeds(
+        updateDoc(doc(adminDb, 'hackathons', 'hack_m_closed'), {
+          status: 'judging',
+          resultsPublished: false,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
+          assignedSubmissionIds: ['sub_hack_m_closed'],
+          updatedAt: serverTimestamp()
+        })
+      );
+    });
   });
 });
+
 
 
 

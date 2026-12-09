@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { FolderGit2, Plus, Send } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,6 +20,8 @@ import {
 } from '../utils/validation';
 import { formatActionableError } from '../utils/registrationResolution';
 import {
+  clearLegacyUnscopedDrafts,
+  clearOfflineDraftWork,
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../services/hybridAI/inferenceManager';
@@ -35,9 +37,29 @@ import {
 } from '../components/common/SaaSUi';
 import { formatSubmissionStatus } from '../i18n/statusLabels';
 
+interface SubmissionDraftPayload {
+  title?: string;
+  shortDescription?: string;
+  fullDescription?: string;
+  githubUrl?: string;
+  demoUrl?: string;
+  videoUrl?: string;
+  screenshotUrlsText?: string;
+}
+
+function getSubmissionDraftKey(projectId: string): string {
+  return projectId ? `submission_form_${projectId}` : 'submission_form_unselected';
+}
+
 export function SubmissionsPage() {
+  const { user } = useAuth();
+  return <SubmissionsPageInner key={user?.uid || 'anon'} />;
+}
+
+function SubmissionsPageInner() {
   const { user, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
+  const ownerUid = user?.uid || '';
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -62,14 +84,49 @@ export function SubmissionsPage() {
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const populateFromProject = useCallback((p: Project, tms: Team[]) => {
-    const tm = tms.find((x) => x.id === p.teamId);
-    setTitle(p.title);
-    setProblemStatement(p.problemStatement || '');
-    setProposedSolution(p.proposedSolution || '');
-    setTechText((p.technologies || []).join(', '));
-    setTrack(tm?.track || '');
-  }, []);
+  const selectedProjectIdRef = useRef('');
+  const hydratedDraftScopeRef = useRef<string | null>(null);
+
+  const populateFromProject = useCallback(
+    (p: Project, tms: Team[], options?: { applyOfflineDraft?: boolean }) => {
+      const tm = tms.find((x) => x.id === p.teamId);
+      setTitle(p.title);
+      setProblemStatement(p.problemStatement || '');
+      setProposedSolution(p.proposedSolution || '');
+      setTechText((p.technologies || []).join(', '));
+      setTrack(tm?.track || '');
+      setShortDescription('');
+      setFullDescription('');
+      setGithubUrl('');
+      setDemoUrl('');
+      setVideoUrl('');
+      setScreenshotUrlsText('');
+
+      if (options?.applyOfflineDraft && ownerUid) {
+        const cached = loadOfflineDraftWork<SubmissionDraftPayload>(
+          getSubmissionDraftKey(p.id),
+          ownerUid
+        );
+        if (cached?.payload) {
+          if (cached.payload.title) setTitle(cached.payload.title);
+          if (cached.payload.shortDescription) {
+            setShortDescription(cached.payload.shortDescription);
+          }
+          if (cached.payload.fullDescription) {
+            setFullDescription(cached.payload.fullDescription);
+          }
+          if (cached.payload.githubUrl) setGithubUrl(cached.payload.githubUrl);
+          if (cached.payload.demoUrl) setDemoUrl(cached.payload.demoUrl);
+          if (cached.payload.videoUrl) setVideoUrl(cached.payload.videoUrl);
+          if (cached.payload.screenshotUrlsText) {
+            setScreenshotUrlsText(cached.payload.screenshotUrlsText);
+          }
+        }
+      }
+      hydratedDraftScopeRef.current = ownerUid ? `${ownerUid}:${p.id}` : null;
+    },
+    [ownerUid]
+  );
 
   const fetchSubmissionWorkspace = useCallback(async () => {
     if (!user) return null;
@@ -89,70 +146,82 @@ export function SubmissionsPage() {
     setTeams(data.tms);
     setProjects(data.projs);
     setSubmissions(data.subs);
-    if (data.projs.length > 0 && !selectedProjectId) {
-      setSelectedProjectId(data.projs[0].id);
+    if (data.projs.length > 0 && !selectedProjectIdRef.current) {
+      const firstId = data.projs[0].id;
+      selectedProjectIdRef.current = firstId;
+      setSelectedProjectId(firstId);
       populateFromProject(data.projs[0], data.tms);
     }
-  }, [fetchSubmissionWorkspace, populateFromProject, selectedProjectId]);
+  }, [fetchSubmissionWorkspace, populateFromProject]);
 
   useEffect(() => {
+    clearLegacyUnscopedDrafts();
     let active = true;
+    const capturedUid = ownerUid;
     void (async () => {
       const data = await fetchSubmissionWorkspace();
-      if (!active) return;
-      if (data) {
-        setHackathons(data.hacks);
-        setTeams(data.tms);
-        setProjects(data.projs);
-        setSubmissions(data.subs);
-        if (data.projs.length > 0) {
-          setSelectedProjectId((prev) => {
-            if (prev) return prev;
-            populateFromProject(data.projs[0], data.tms);
-            return data.projs[0].id;
-          });
-        }
-      }
-      const cached = loadOfflineDraftWork<{
-        title?: string;
-        shortDescription?: string;
-        fullDescription?: string;
-        githubUrl?: string;
-        demoUrl?: string;
-        videoUrl?: string;
-      }>('submission_form');
-      if (cached?.payload) {
-        if (cached.payload.title) setTitle((prev) => prev || cached.payload.title || '');
-        if (cached.payload.shortDescription) {
-          setShortDescription((prev) => prev || cached.payload.shortDescription || '');
-        }
-        if (cached.payload.fullDescription) {
-          setFullDescription((prev) => prev || cached.payload.fullDescription || '');
-        }
-        if (cached.payload.githubUrl) setGithubUrl((prev) => prev || cached.payload.githubUrl || '');
-        if (cached.payload.demoUrl) setDemoUrl((prev) => prev || cached.payload.demoUrl || '');
-        if (cached.payload.videoUrl) setVideoUrl((prev) => prev || cached.payload.videoUrl || '');
+      if (!active || !data) return;
+      setHackathons(data.hacks);
+      setTeams(data.tms);
+      setProjects(data.projs);
+      setSubmissions(data.subs);
+      if (data.projs.length > 0 && !selectedProjectIdRef.current) {
+        const firstProject = data.projs[0];
+        selectedProjectIdRef.current = firstProject.id;
+        setSelectedProjectId(firstProject.id);
+        populateFromProject(firstProject, data.tms, { applyOfflineDraft: Boolean(capturedUid) });
       }
     })();
     return () => {
       active = false;
     };
-  }, [fetchSubmissionWorkspace, populateFromProject]);
+  }, [fetchSubmissionWorkspace, ownerUid, populateFromProject]);
 
   useEffect(() => {
-    if (!editingSub && (title || shortDescription || fullDescription || githubUrl)) {
-      saveOfflineDraftWork('submission_form', {
-        title,
-        shortDescription,
-        fullDescription,
-        githubUrl,
-        demoUrl,
-        videoUrl
-      });
+    if (!ownerUid || editingSub || !selectedProjectId) return;
+    if (hydratedDraftScopeRef.current !== `${ownerUid}:${selectedProjectId}`) return;
+    const draftKey = getSubmissionDraftKey(selectedProjectId);
+    if (
+      title ||
+      shortDescription ||
+      fullDescription ||
+      githubUrl ||
+      demoUrl ||
+      videoUrl ||
+      screenshotUrlsText
+    ) {
+      saveOfflineDraftWork(
+        draftKey,
+        {
+          title,
+          shortDescription,
+          fullDescription,
+          githubUrl,
+          demoUrl,
+          videoUrl,
+          screenshotUrlsText
+        },
+        ownerUid
+      );
+    } else {
+      clearOfflineDraftWork(draftKey, ownerUid);
     }
-  }, [editingSub, title, shortDescription, fullDescription, githubUrl, demoUrl, videoUrl]);
+  }, [
+    ownerUid,
+    editingSub,
+    selectedProjectId,
+    title,
+    shortDescription,
+    fullDescription,
+    githubUrl,
+    demoUrl,
+    videoUrl,
+    screenshotUrlsText
+  ]);
 
   const loadSubmissionForEdit = (sub: ProjectSubmission) => {
+    selectedProjectIdRef.current = sub.projectId;
+    hydratedDraftScopeRef.current = null;
     setEditingSub(sub);
     setSelectedProjectId(sub.projectId);
     setTitle(sub.title);
@@ -172,19 +241,25 @@ export function SubmissionsPage() {
 
   const resetForNewSubmission = () => {
     setEditingSub(null);
-    setShortDescription('');
-    setFullDescription('');
-    setGithubUrl('');
-    setDemoUrl('');
-    setVideoUrl('');
-    setScreenshotUrlsText('');
     setErrorMsg('');
     setFeedback('');
     const p = projects.find((x) => x.id === selectedProjectId) || projects[0];
     if (p) {
+      selectedProjectIdRef.current = p.id;
       setSelectedProjectId(p.id);
+      if (ownerUid) {
+        clearOfflineDraftWork(getSubmissionDraftKey(p.id), ownerUid);
+      }
       populateFromProject(p, teams);
     } else {
+      selectedProjectIdRef.current = '';
+      setSelectedProjectId('');
+      setShortDescription('');
+      setFullDescription('');
+      setGithubUrl('');
+      setDemoUrl('');
+      setVideoUrl('');
+      setScreenshotUrlsText('');
       setTitle('');
       setProblemStatement('');
       setProposedSolution('');
@@ -194,10 +269,13 @@ export function SubmissionsPage() {
   };
 
   const handleProjectSelectionChange = (projectId: string) => {
+    selectedProjectIdRef.current = projectId;
     setSelectedProjectId(projectId);
     if (!editingSub) {
       const p = projects.find((x) => x.id === projectId);
-      if (p) populateFromProject(p, teams);
+      if (p) {
+        populateFromProject(p, teams, { applyOfflineDraft: true });
+      }
     }
   };
 
@@ -322,7 +400,9 @@ export function SubmissionsPage() {
         !editingSub
       );
 
+      clearOfflineDraftWork(getSubmissionDraftKey(project.id), user.uid);
       if (finalSubmit) {
+        hydratedDraftScopeRef.current = null;
         await createNotification({
           userId: user.uid,
           type: 'submission',

@@ -310,8 +310,8 @@ export function AuthPage() {
 
       <div className="text-center text-xs text-slate-500">
         {locale === 'ar'
-          ? `HACKMIND AI · مصادقة Firebase (${configStatus.projectId})`
-          : `HACKMIND AI · Firebase Authentication (${configStatus.projectId})`}
+          ? `HACKMIND AI PRO · مصادقة Firebase (${configStatus.projectId})`
+          : `HACKMIND AI PRO · Firebase Authentication (${configStatus.projectId})`}
       </div>
     </div>
   );

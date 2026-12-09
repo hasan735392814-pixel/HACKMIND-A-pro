@@ -319,6 +319,7 @@ describe('Judging V2 UI — Locked ONLY_IN_CLOUD Mode & Explicit Live Authorizat
       jobId: 'job_ui_v2',
       submissionId: 'sub_ui_v2',
       projectId: 'proj_ui_v2',
+      judgeId: 'judge_1',
       repoUrl: REPO_URL,
       defaultBranch: 'main',
       commitSha: COMMIT_SHA,
@@ -336,7 +337,7 @@ describe('Judging V2 UI — Locked ONLY_IN_CLOUD Mode & Explicit Live Authorizat
       quotaStopped: false,
       updatedAt: '2026-11-25T10:00:00Z'
     });
-    saveCachedAIAnalysis(makeCachedRec(cacheKey));
+    saveCachedAIAnalysis(makeCachedRec(cacheKey), 'judge_1');
 
     render(
       <MemoryRouter>
@@ -449,6 +450,7 @@ describe('Judging V2 UI — Locked ONLY_IN_CLOUD Mode & Explicit Live Authorizat
       jobId: 'job_ui_v2',
       submissionId: 'sub_ui_v2',
       projectId: 'proj_ui_v2',
+      judgeId: 'judge_1',
       repoUrl: REPO_URL,
       defaultBranch: 'main',
       commitSha: COMMIT_SHA,
@@ -510,5 +512,95 @@ describe('Judging V2 UI — Locked ONLY_IN_CLOUD Mode & Explicit Live Authorizat
       expect(screen.getByText('PAUSED_QUOTA')).toBeTruthy();
       expect(authCheckbox.checked).toBe(false);
     });
+  });
+
+  it('locks EvidenceJudgingPage assignment responses and HumanScoringPanel controls ONLY when status === completed && resultsPublished === true', async () => {
+    const invitedClosedAssign: JudgeAssignment = {
+      ...assignmentFixture,
+      status: 'invited',
+      conflictDeclared: false
+    };
+
+    // Case 1: completed && resultsPublished === true -> LOCKED
+    mockFirestoreFns.getHackathonById.mockResolvedValue({
+      ...hackathonFixture,
+      status: 'completed',
+      resultsPublished: true
+    });
+    mockFirestoreFns.listJudgeAssignmentsByJudge.mockResolvedValue([invitedClosedAssign]);
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <EvidenceJudgingPage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Closed (Results Published)')).toBeTruthy();
+    expect(
+      await screen.findByText(/Judging locked: this hackathon is completed and official results have been published/i)
+    ).toBeTruthy();
+
+    const acceptBtn = screen.getByRole('button', { name: 'Accept' }) as HTMLButtonElement;
+    const declineBtn = screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement;
+    const saveDraftBtn = screen.getByRole('button', { name: 'Save Draft' }) as HTMLButtonElement;
+    const approveLockedBtn = screen.getByRole('button', { name: 'Approved & Locked' }) as HTMLButtonElement;
+
+    expect(acceptBtn.disabled).toBe(true);
+    expect(declineBtn.disabled).toBe(true);
+    expect(saveDraftBtn.disabled).toBe(true);
+    expect(approveLockedBtn.disabled).toBe(true);
+
+    fireEvent.click(acceptBtn);
+    fireEvent.click(saveDraftBtn);
+    expect(mockFirestoreFns.updateJudgeAssignmentResponse).not.toHaveBeenCalled();
+    expect(mockFirestoreFns.saveEvaluation).not.toHaveBeenCalled();
+
+    cleanup();
+
+    // Case 2: completed && resultsPublished === false -> UNLOCKED
+    mockFirestoreFns.getHackathonById.mockResolvedValue({
+      ...hackathonFixture,
+      status: 'completed',
+      resultsPublished: false
+    });
+    mockFirestoreFns.listJudgeAssignmentsByJudge.mockResolvedValue([assignmentFixture]);
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <EvidenceJudgingPage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await screen.findByRole('button', { name: 'Save Draft' });
+    expect(screen.queryByText('Closed (Results Published)')).toBeNull();
+    expect(
+      screen.queryByText(/Judging locked: this hackathon is completed and official results have been published/i)
+    ).toBeNull();
+    expect((screen.getByRole('button', { name: 'Save Draft' }) as HTMLButtonElement).disabled).toBe(false);
+
+    cleanup();
+
+    // Case 3: judging && resultsPublished === true -> UNLOCKED (strict AND)
+    mockFirestoreFns.getHackathonById.mockResolvedValue({
+      ...hackathonFixture,
+      status: 'judging',
+      resultsPublished: true
+    });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <EvidenceJudgingPage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await screen.findByRole('button', { name: 'Save Draft' });
+    expect(screen.queryByText('Closed (Results Published)')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Save Draft' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

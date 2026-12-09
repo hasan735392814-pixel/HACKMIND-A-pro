@@ -1,4 +1,4 @@
-# HACKMIND AI — Architecture
+# HACKMIND AI PRO — Architecture
 
 ## Frontend
 - **Framework:** React 19, TypeScript, Vite 8, Tailwind CSS v4, and React Router v7.
@@ -7,9 +7,9 @@
 
 ## Firebase and data services
 - `src/services/firebase/config.ts` initializes the Firebase app and configures Authentication, Cloud Firestore, App Check, and Remote Config.
-- The target Firebase project is `hackmind-ai`; the target Firestore database is `(default)`. The client configuration resolver can select a named database only when a non-default database ID is explicitly configured. The repository's target configuration is the default database.
-- `src/services/firebase/firestoreService.ts` contains typed Firestore operations, subscriptions, registration/team workflows, and evaluation persistence.
-- Firebase web configuration is resolved from `VITE_FIREBASE_*` environment values with documented project defaults. Missing required web-app values are reported by the configuration status helper.
+- The target Firebase project is `hackmind-ai-pro`; the target Firestore database is `(default)`. The client configuration resolver can select a named database only when a non-default database ID is explicitly configured. The repository's target configuration is the default database.
+- `src/services/firebase/firestoreService.ts` contains typed Firestore operations, subscriptions, registration/team workflows, judging closure enforcement (`isHackathonJudgingLocked`), and evaluation persistence.
+- Firebase web configuration is resolved from `VITE_FIREBASE_*` environment values and `firebase-applet-config.json` project/database defaults. Missing required web-app values are reported by the configuration status helper.
 
 ## Hybrid AI services
 The canonical Hybrid AI integration is under `src/services/hybridAI/`:
@@ -27,6 +27,7 @@ On-device web inference depends on browser and device support. The application r
 - `src/services/judging/fairJudgingEngine.ts` remains a shared/legacy service used by V2 for rubric validation and by existing ranking, hydration, and test/migration paths. Its presence is not evidence that all judging writes use the legacy inline storage format.
 - The V2 normalized criterion records are stored under `evaluations/{evaluationId}/criteria/{criterionId}`. The parent evaluation document uses an empty `criteriaScores` array for this storage mode; readers hydrate criterion documents and recompute the weighted total.
 - `src/services/judging/evaluationMigration.ts` provides a legacy `v1_inline` migration path. The existence of migration code does not establish that a production migration has been run.
+- **Judging Closure Lock:** Once `hackathon.status === 'completed' && hackathon.resultsPublished === true` (strict `AND`), `firestore.rules`, `firestoreService.ts`, `OrganizerStudioPage.tsx`, and `EvidenceJudgingPage.tsx` lock all mutations to `judgeAssignments`, `evaluations`, `evaluations/*/criteria/*`, and organizer submission status updates.
 
 The default official rubric is defined in `src/services/judgingV2/criteria.ts` and totals 100%:
 - Innovation & Originality — 25%
@@ -35,6 +36,10 @@ The default official rubric is defined in `src/services/judgingV2/criteria.ts` a
 - User Experience & Completeness — 20%
 
 A hackathon can supply a custom rubric; the default rubric must not be assumed to apply to every event.
+
+## Server & demo probe (`server.ts`)
+- `server.ts` serves the built Vite SPA in production and exposes `POST /api/demo-probe`, protected by dual IP/UID sliding-window rate limits, SSRF validation (`serverDemoProbe.ts`), and server-side RS256 Firebase ID token verification + RBAC authorization (`demoProbeServerAuth.ts`).
+- Server runtime environment variables: `PORT`, `NODE_ENV`, `TRUST_PROXY`, `FIREBASE_PROJECT_ID` (defaults to `VITE_FIREBASE_PROJECT_ID` / `hackmind-ai-pro`), and optional `FIREBASE_WEB_API_KEY`.
 
 ## Other service areas
 - `src/services/github/repoInspector.ts`: public repository metadata and README inspection.

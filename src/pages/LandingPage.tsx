@@ -78,7 +78,7 @@ export function LandingPage() {
     locale === 'ar'
       ? [
           {
-            q: 'كيف يعمل الذكاء الهجين في HACKMIND AI؟',
+            q: 'كيف يعمل الذكاء الهجين في HACKMIND AI PRO؟',
             a: 'تستخدم المنصة حزمة Firebase AI Logic الرسمية لتشغيل المهام الخفيفة على الجهاز المحلي عبر Chrome Prompt API عندما يكون متاحاً وجاهزاً، وتنتقل تلقائياً أو اختيارياً إلى نماذج Gemini السحابية للمهام المعقدة، مع إظهار المصدر الفعلي لكل عملية.'
           },
           {
@@ -96,8 +96,8 @@ export function LandingPage() {
         ]
       : [
           {
-            q: 'How does Hybrid AI routing work in HACKMIND AI?',
-            a: 'HACKMIND AI uses the official Firebase AI Logic SDK. Lightweight single-turn tasks can execute locally through the Chrome Prompt API when supported, while deep analysis routes to cloud Gemini models. Every result displays the verified inferenceSource reported by the SDK.'
+            q: 'How does Hybrid AI routing work in HACKMIND AI PRO?',
+            a: 'HACKMIND AI PRO uses the official Firebase AI Logic SDK. Lightweight single-turn tasks can execute locally through the Chrome Prompt API when supported, while deep analysis routes to cloud Gemini models. Every result displays the verified inferenceSource reported by the SDK.'
           },
           {
             q: 'Does AI replace human judges in scoring?',
@@ -227,10 +227,7 @@ export function LandingPage() {
               <span>{locale === 'ar' ? 'منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي' : 'An Intelligent Hackathon Platform Powered by AI'}</span>
             </div>
 
-            <h1
-              className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12]"
-              style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.6rem)', textWrap: 'balance' }}
-            >
+            <h1 className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12] text-[clamp(2.25rem,4.2vw,3.6rem)] text-balance">
               {t.landing.heroTitle}
             </h1>
 
@@ -279,7 +276,7 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Right Column: Official HACKMIND AI Branding Hero Visual */}
+          {/* Right Column: Official HACKMIND AI PRO Branding Hero Visual */}
           <div className="lg:col-span-6 flex justify-center">
             <div className="relative w-full max-w-2xl rounded-2xl border border-blue-500/30 dark:border-blue-400/25 bg-[#060A14] p-1.5 shadow-[0_0_50px_-15px_rgba(59,130,246,0.35)] dark:shadow-[0_0_60px_-15px_rgba(139,92,246,0.25)] group transition-all duration-300">
               <div className="relative w-full overflow-hidden rounded-xl aspect-[3/2] bg-[#070B14]">
@@ -288,10 +285,10 @@ export function LandingPage() {
                   webpSrc={OFFICIAL_HERO_COVER_WEBP}
                   alt={
                     locale === 'ar'
-                      ? 'الغلاف الرسمي لمنصة HACKMIND AI: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
-                      : 'Official HACKMIND AI branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
+                      ? 'الغلاف الرسمي لمنصة HACKMIND AI PRO: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
+                      : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
                   }
-                  fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI' : 'Official HACKMIND AI Platform Visual'}
+                  fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
                   fallbackSubtitle="Gemini Nano · Firebase · Fair Judging V2"
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.01]"
                   loading="eager"
@@ -305,7 +302,7 @@ export function LandingPage() {
                   <div className="flex items-center gap-2 truncate">
                     <Sparkles className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                     <span className="font-semibold text-white truncate">
-                      {locale === 'ar' ? 'الهوية البصرية الرسمية · HACKMIND AI' : 'Official Brand Visual · HACKMIND AI'}
+                      {locale === 'ar' ? 'الهوية البصرية الرسمية · HACKMIND AI PRO' : 'Official Brand Visual · HACKMIND AI PRO'}
                     </span>
                   </div>
                   <button
@@ -650,7 +647,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-6 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-4">
             <BrandLogo />
-            <span>© {new Date().getFullYear()} HACKMIND AI · MIT License</span>
+            <span>© {new Date().getFullYear()} HACKMIND AI PRO · MIT License</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-4">
             <button type="button" onClick={() => setLegalModal('docs')} className="min-h-[44px] sm:min-h-0 px-2 hover:text-slate-900 dark:hover:text-white">
@@ -686,8 +683,8 @@ export function LandingPage() {
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               {legalModal === 'privacy' &&
                 (locale === 'ar'
-                  ? 'تفصل HACKMIND AI البيانات الشخصية في المسار المحمي /users/{uid}/private/info، وتفرض التحقق من البريد الإلكتروني وتدعم App Check، وتشترط موافقة المستخدم الصريحة قبل إرسال بيانات المشروع إلى Gemini السحابي.'
-                  : 'HACKMIND AI separates PII in /users/{uid}/private/info, enforces verified Firebase Authentication and App Check support, and requires explicit user consent before routing project inputs to Cloud Gemini.')}
+                  ? 'تفصل HACKMIND AI PRO البيانات الشخصية في المسار المحمي /users/{uid}/private/info، وتفرض التحقق من البريد الإلكتروني وتدعم App Check، وتشترط موافقة المستخدم الصريحة قبل إرسال بيانات المشروع إلى Gemini السحابي.'
+                  : 'HACKMIND AI PRO separates PII in /users/{uid}/private/info, enforces verified Firebase Authentication and App Check support, and requires explicit user consent before routing project inputs to Cloud Gemini.')}
               {legalModal === 'docs' &&
                 (locale === 'ar'
                   ? 'تتوفر ملفات التوثيق المعماري وإعداد Firebase والذكاء الهجين وقواعد الأمان والاختبارات في جذر المستودع (README.md, ARCHITECTURE.md, FIREBASE_SETUP.md, HYBRID_AI_SETUP.md, SECURITY.md, TESTING.md).'
@@ -699,7 +696,7 @@ export function LandingPage() {
               {legalModal === 'contact' &&
                 (locale === 'ar'
                   ? 'لدعم المنافسات أو الإفصاح الأمني أو اعتماد أدوار المنظمين، تواصل مع مسؤول المنصة أو افتح تذكرة في مستودع المشروع.'
-                  : 'For competition support, security disclosures, or organizer onboarding, open an issue in the HACKMIND AI repository or contact the platform administrator.')}
+                  : 'For competition support, security disclosures, or organizer onboarding, open an issue in the HACKMIND AI PRO repository or contact the platform administrator.')}
             </p>
             <div className="flex justify-end pt-2">
               <button
@@ -718,7 +715,7 @@ export function LandingPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={locale === 'ar' ? 'معاينة الغلاف الرسمي لمنصة HACKMIND AI' : 'Official HACKMIND AI Cover Artwork Preview'}
+          aria-label={locale === 'ar' ? 'معاينة الغلاف الرسمي لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Cover Artwork Preview'}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/85 backdrop-blur-sm sm:p-6"
           onClick={() => setPreviewArtworkModal(false)}
         >
@@ -749,17 +746,17 @@ export function LandingPage() {
                 webpSrc={OFFICIAL_HERO_COVER_WEBP}
                 alt={
                   locale === 'ar'
-                    ? 'الغلاف الرسمي لمنصة HACKMIND AI: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
-                    : 'Official HACKMIND AI branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
+                    ? 'الغلاف الرسمي لمنصة HACKMIND AI PRO: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
+                    : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
                 }
-                fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI' : 'Official HACKMIND AI Platform Visual'}
+                fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
                 fallbackSubtitle="Gemini Nano · Firebase · Fair Judging V2"
                 className="h-full w-full object-contain"
               />
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-400">
-              <span>HACKMIND AI · Innovate · Collaborate · Build Smarter</span>
+              <span>HACKMIND AI PRO · Innovate · Collaborate · Build Smarter</span>
               <span className="font-mono text-[11px] text-slate-500">1536 × 1024 · WebP / PNG</span>
               <img src={heroWorkspaceImg} alt="" className="hidden" aria-hidden="true" />
             </div>

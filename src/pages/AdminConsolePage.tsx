@@ -17,6 +17,12 @@ import type {
   UserProfile
 } from '../types/domain';
 import { formatActionableError } from '../utils/registrationResolution';
+import { buildAuditLogsCsv } from '../utils/csvExport';
+import {
+  formatTimestampDate,
+  formatTimestampDateTime,
+  toEpochMs
+} from '../utils/timestamps';
 import {
   Shield,
   Users,
@@ -233,7 +239,7 @@ export function AdminConsolePage() {
   }, [hackathonsList, hackathonSearch, hackathonStatusFilter]);
 
   const filteredAuditLogs = useMemo(() => {
-    return auditLogs.filter((log) => {
+    const matches = auditLogs.filter((log) => {
       if (!auditSearch) return true;
       const s = auditSearch.toLowerCase();
       return (
@@ -243,21 +249,11 @@ export function AdminConsolePage() {
         (log.targetCollection || '').toLowerCase().includes(s)
       );
     });
+    return [...matches].sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
   }, [auditLogs, auditSearch]);
 
   const exportAuditCsv = () => {
-    const headers = ['ID', 'Actor ID', 'Actor Name', 'Action', 'Target Collection', 'Target ID', 'Created At', 'Details'];
-    const rows = filteredAuditLogs.map((l) => [
-      l.id,
-      l.actorId,
-      `"${(l.actorName || '').replace(/"/g, '""')}"`,
-      l.action,
-      l.targetCollection,
-      l.targetId,
-      typeof l.createdAt === 'string' ? l.createdAt : '',
-      `"${(l.details || '').replace(/"/g, '""')}"`
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvContent = buildAuditLogsCsv(filteredAuditLogs);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -753,9 +749,7 @@ export function AdminConsolePage() {
                   {filteredAuditLogs.slice(0, 100).map((log) => (
                     <tr key={log.id} className="transition hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                       <td className="px-4 py-3 hidden md:table-cell text-slate-400 whitespace-nowrap text-[11px] tabular-nums">
-                        {typeof log.createdAt === 'string'
-                          ? new Date(log.createdAt).toLocaleString()
-                          : '—'}
+                        {formatTimestampDateTime(log.createdAt, locale)}
                       </td>
                       <td className="px-4 py-3 font-sans">
                         <div className="font-semibold text-slate-800 dark:text-slate-200">
@@ -764,9 +758,7 @@ export function AdminConsolePage() {
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <StatusChip tone="neutral">{log.action}</StatusChip>
                           <span className="md:hidden font-mono text-[10px] text-slate-400">
-                            {typeof log.createdAt === 'string'
-                              ? new Date(log.createdAt).toLocaleDateString()
-                              : '—'}
+                            {formatTimestampDate(log.createdAt, locale)}
                           </span>
                         </div>
                       </td>

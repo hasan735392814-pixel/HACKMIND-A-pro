@@ -1,12 +1,12 @@
-# HACKMIND AI
+# HACKMIND AI PRO
 
 **From Hackathon Ideas to Winning Innovations.**
 
-HACKMIND AI is a bilingual (English LTR / Arabic RTL) platform for managing hackathons, organizing participants and teams, supporting builders with AI-assisted guidance, collecting project submissions, and evaluating projects through transparent, evidence-based judging.
+HACKMIND AI PRO is a bilingual (English LTR / Arabic RTL) platform for managing hackathons, organizing participants and teams, supporting builders with AI-assisted guidance, collecting project submissions, and evaluating projects through transparent, evidence-based judging.
 
-- **Live application:** https://hackmind-ai.ai.studio
-- **GitHub repository:** https://github.com/hasan735392814-pixel/hackmind-ai-final
-- **Firebase project:** `hackmind-ai` (Firestore `(default)`)
+- **GitHub repository:** https://github.com/hasan735392814-pixel/HACKMIND-A-pro
+- **Firebase project:** `hackmind-ai-pro` (Firestore `(default)`)
+- **Cloud Run service:** `hackmind-ai-pro` (Google Cloud project `abstract-theater-f01dl`)
 
 ## Core capabilities
 
@@ -75,7 +75,7 @@ The `POST /api/demo-probe` endpoint in `server.ts` is a reachability/metadata pr
    npm ci
    ```
 
-2. Copy the environment template and configure the Firebase web-app values for the `hackmind-ai` project:
+2. Copy the environment template and configure the Firebase web-app values for the `hackmind-ai-pro` project:
 
    ```bash
    cp .env.example .env.local
@@ -95,7 +95,17 @@ The `POST /api/demo-probe` endpoint in `server.ts` is a reachability/metadata pr
    npm run build
    ```
 
-Never commit `.env.local`, private credentials, debug tokens, or other secrets. Use the names and descriptions in `.env.example` as the source of truth for environment configuration.
+Never commit `.env.local`, private credentials, debug tokens, or other secrets. Use the names and descriptions in `.env.example` as the source of truth for client environment configuration.
+
+### Server & Cloud Run runtime environment variables (`server.ts`)
+
+When deploying the production Express server (`npm run start`) to Cloud Run (`hackmind-ai-pro`), configure non-secret runtime variables via Cloud Run environment settings (without committing secrets):
+
+- `PORT` (defaults to `3000`; set by Cloud Run automatically)
+- `NODE_ENV=production` (serves the built `dist/` bundle and SPA fallback)
+- `TRUST_PROXY` (optional; defaults safely to `['loopback', 'linklocal', 'uniquelocal']`, accepts `1`-`3`, `loopback`, or `false`)
+- `FIREBASE_PROJECT_ID` (defaults to `VITE_FIREBASE_PROJECT_ID` or `hackmind-ai-pro`)
+- `FIREBASE_WEB_API_KEY` (optional; falls back to `VITE_FIREBASE_API_KEY` for server-side token revocation checks)
 
 ## Verification commands
 
@@ -115,7 +125,7 @@ The repository contains a Firestore Rules CI workflow at `.github/workflows/fire
 
 ## Firebase configuration and plan considerations
 
-The project is configured around Firebase project `hackmind-ai` and the default Firestore database `(default)`. Consult `FIREBASE_SETUP.md` for the required console configuration, authentication providers, Firestore rules and indexes, and App Check setup.
+The project is configured around Firebase project `hackmind-ai-pro` and the default Firestore database `(default)`. Consult `FIREBASE_SETUP.md` for the required console configuration, authentication providers, Firestore rules and indexes, and App Check setup.
 
 The project aims to use Firebase Spark-compatible services and avoid requiring Cloud Functions or a paid-plan deployment as part of its documented baseline. This does **not** guarantee that every AI model, Google Cloud integration, App Check/reCAPTCHA configuration, external provider, quota, or future usage pattern is free or available on Spark. Confirm current product requirements and billing implications in the Firebase and Google Cloud consoles before enabling a service. Do not enable billing or upgrade plans as part of local setup.
 

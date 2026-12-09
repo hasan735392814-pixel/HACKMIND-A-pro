@@ -1,4 +1,6 @@
 import { lookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
 
 export interface ServerDemoProbeResponse {
@@ -31,6 +33,13 @@ export interface ServerProbeDependencies {
   maxBodyBytes?: number;
 }
 
+interface ProbeHttpTransportResult {
+  status: number;
+  headers: Record<string, string | undefined>;
+  url: string;
+  bodyText: string;
+}
+
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
   'localhost.localdomain',
@@ -61,6 +70,45 @@ function ipv4ToInt(ip: string): number | null {
 function inCidr4(ipInt: number, baseInt: number, prefix: number): boolean {
   const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
   return (ipInt & mask) === (baseInt & mask);
+}
+
+function expandIpv6ToBytes(ip: string): Uint8Array | null {
+  let working = ip;
+  if (working.includes('.')) {
+    const lastColon = working.lastIndexOf(':');
+    if (lastColon === -1) return null;
+    const v4Part = working.slice(lastColon + 1);
+    const v4Int = ipv4ToInt(v4Part);
+    if (v4Int === null) return null;
+    const hi = ((v4Int >>> 16) & 0xffff).toString(16);
+    const lo = (v4Int & 0xffff).toString(16);
+    working = `${working.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+
+  const sides = working.split('::');
+  if (sides.length > 2) return null;
+  const left = sides[0] ? sides[0].split(':') : [];
+  const right = sides.length === 2 && sides[1] ? sides[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (sides.length === 1 && missing !== 0) return null;
+  if (sides.length === 2 && missing < 0) return null;
+
+  const hextets = [
+    ...left,
+    ...Array.from({ length: Math.max(0, missing) }, () => '0'),
+    ...right
+  ];
+  if (hextets.length !== 8) return null;
+
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i++) {
+    const h = hextets[i];
+    if (!/^[0-9a-f]{1,4}$/i.test(h)) return null;
+    const val = parseInt(h, 16);
+    bytes[i * 2] = (val >> 8) & 0xff;
+    bytes[i * 2 + 1] = val & 0xff;
+  }
+  return bytes;
 }
 
 export function isPublicIpAddress(rawIp: string): boolean {
@@ -100,33 +148,53 @@ export function isPublicIpAddress(rawIp: string): boolean {
   }
 
   if (ipVersion === 6) {
-    // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1 or ::ffff:7f00:1
-    if (zoneRemoved.startsWith('::ffff:')) {
-      const tail = zoneRemoved.slice('::ffff:'.length);
-      if (isIP(tail) === 4) {
-        return isPublicIpAddress(tail);
+    const bytes = expandIpv6ToBytes(zoneRemoved);
+    if (!bytes) return false;
+
+    const allZeroPrefix10 = bytes.slice(0, 10).every((b) => b === 0);
+    // ::/128 Unspecified & ::1/128 Loopback
+    if (allZeroPrefix10 && bytes[10] === 0 && bytes[11] === 0) {
+      if (bytes[12] === 0 && bytes[13] === 0 && bytes[14] === 0 && (bytes[15] === 0 || bytes[15] === 1)) {
+        return false;
       }
-      const hexPair = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-      if (hexPair) {
-        const hi = parseInt(hexPair[1], 16);
-        const lo = parseInt(hexPair[2], 16);
-        const mappedV4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-        return isPublicIpAddress(mappedV4);
-      }
-      return false;
+      // Deprecated ::/96 IPv4-compatible IPv6
+      const embeddedV4 = `${bytes[12]}.${bytes[13]}.${bytes[14]}.${bytes[15]}`;
+      return isPublicIpAddress(embeddedV4);
     }
 
-    if (zoneRemoved === '::' || zoneRemoved === '::1') return false;
-    const firstHextet = zoneRemoved.split(':')[0] || '0';
-    const firstVal = parseInt(firstHextet, 16);
-    if (Number.isNaN(firstVal)) return false;
-    // fc00::/7 Unique Local, fe80::/10 Link-Local, ff00::/8 Multicast, fec0::/10 Site-Local
-    if ((firstVal & 0xfe00) === 0xfc00) return false;
-    if ((firstVal & 0xffc0) === 0xfe80) return false;
-    if ((firstVal & 0xffc0) === 0xfec0) return false;
-    if ((firstVal & 0xff00) === 0xff00) return false;
-    // 2001:db8::/32 documentation prefix
-    if (zoneRemoved.startsWith('2001:db8:') || zoneRemoved.startsWith('2001:0db8:')) return false;
+    // ::ffff:0:0/96 IPv4-mapped IPv6
+    if (allZeroPrefix10 && bytes[10] === 0xff && bytes[11] === 0xff) {
+      const embeddedV4 = `${bytes[12]}.${bytes[13]}.${bytes[14]}.${bytes[15]}`;
+      return isPublicIpAddress(embeddedV4);
+    }
+
+    // 64:ff9b::/96 & 64:ff9b:1::/48 NAT64 prefixes
+    if (bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b) {
+      return false;
+    }
+    // 100::/64 Discard-Only prefix
+    if (bytes[0] === 0x01 && bytes[1] === 0x00 && bytes.slice(2, 8).every((b) => b === 0)) {
+      return false;
+    }
+    // 2001::/32 Teredo, 2001:2::/48 Benchmarking, 2001:db8::/32 Documentation
+    if (bytes[0] === 0x20 && bytes[1] === 0x01) {
+      if (bytes[2] === 0x00 && bytes[3] === 0x00) return false;
+      if (bytes[2] === 0x00 && bytes[3] === 0x02 && bytes[4] === 0x00 && bytes[5] === 0x00) return false;
+      if (bytes[2] === 0x0d && bytes[3] === 0xb8) return false;
+    }
+    // 2002::/16 Deprecated 6to4 tunnel addresses (can encapsulate internal IPv4 targets)
+    if (bytes[0] === 0x20 && bytes[1] === 0x02) {
+      return false;
+    }
+    // fc00::/7 Unique Local Addresses
+    if ((bytes[0] & 0xfe) === 0xfc) return false;
+    // fe80::/10 Link-Local
+    if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return false;
+    // fec0::/10 Deprecated Site-Local
+    if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0xc0) return false;
+    // ff00::/8 Multicast
+    if (bytes[0] === 0xff) return false;
+
     return true;
   }
 
@@ -136,7 +204,10 @@ export function isPublicIpAddress(rawIp: string): boolean {
 async function validateExternalHttpTarget(
   rawUrl: string,
   dnsLookup: (hostname: string) => Promise<Array<{ address: string; family: number }>>
-): Promise<{ valid: true; url: URL } | { valid: false; reason: string; ssrfBlocked: boolean }> {
+): Promise<
+  | { valid: true; url: URL; resolvedIp: string; family: 4 | 6 }
+  | { valid: false; reason: string; ssrfBlocked: boolean }
+> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -184,7 +255,8 @@ async function validateExternalHttpTarget(
     };
   }
 
-  if (isIP(host) !== 0) {
+  const literalFamily = isIP(host);
+  if (literalFamily === 4 || literalFamily === 6) {
     if (!isPublicIpAddress(host)) {
       return {
         valid: false,
@@ -192,7 +264,7 @@ async function validateExternalHttpTarget(
         ssrfBlocked: true
       };
     }
-    return { valid: true, url: parsed };
+    return { valid: true, url: parsed, resolvedIp: host, family: literalFamily };
   }
 
   let resolved: Array<{ address: string; family: number }>;
@@ -224,7 +296,9 @@ async function validateExternalHttpTarget(
     }
   }
 
-  return { valid: true, url: parsed };
+  const primary = resolved[0];
+  const family: 4 | 6 = primary.family === 6 || isIP(primary.address) === 6 ? 6 : 4;
+  return { valid: true, url: parsed, resolvedIp: primary.address, family };
 }
 
 function defaultDnsLookup(hostname: string): Promise<Array<{ address: string; family: number }>> {
@@ -238,6 +312,185 @@ function scrubControlAndTokens(text: string): string {
     .trim();
 }
 
+async function readStreamWithByteLimit(res: Response, maxBodyBytes: number): Promise<string> {
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const text = await res.text();
+    return Buffer.from(text, 'utf8').subarray(0, maxBodyBytes).toString('utf8');
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (totalBytes < maxBodyBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      const remaining = maxBodyBytes - totalBytes;
+      if (value.byteLength >= remaining) {
+        chunks.push(value.subarray(0, remaining));
+        totalBytes += remaining;
+        await reader.cancel().catch(() => {});
+        break;
+      }
+
+      chunks.push(value);
+      totalBytes += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return Buffer.concat(chunks, totalBytes).toString('utf8');
+}
+
+function executePinnedNativeHttpRequest(params: {
+  url: URL;
+  resolvedIp: string;
+  family: 4 | 6;
+  maxBodyBytes: number;
+  signal: AbortSignal;
+}): Promise<ProbeHttpTransportResult> {
+  const { url, resolvedIp, family, maxBodyBytes, signal } = params;
+  const isHttps = url.protocol === 'https:';
+  const targetHost = url.hostname.replace(/^\[|\]$/g, '');
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finishResolve = (val: ProbeHttpTransportResult) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      resolve(val);
+    };
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(err);
+    };
+
+    const transport = isHttps ? https : http;
+    const defaultPort = isHttps ? 443 : 80;
+    const requestOptions: https.RequestOptions = {
+      protocol: url.protocol,
+      hostname: targetHost,
+      port: url.port ? Number(url.port) : defaultPort,
+      path: `${url.pathname || '/'}${url.search || ''}`,
+      method: 'GET',
+      headers: {
+        Host: url.host,
+        'User-Agent': 'HackMind-AI-DemoProbe/1.0 (read-only)',
+        Accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1'
+      },
+      // Pin socket IP directly while preserving real hostname + SNI for TLS certificate validation
+      lookup: ((_hostname, opts, cb) => {
+        if (opts && typeof opts === 'object' && opts.all) {
+          cb(null, [{ address: resolvedIp, family }]);
+          return;
+        }
+        cb(null, resolvedIp, family);
+      }) as http.RequestOptions['lookup'],
+      ...(isHttps
+        ? {
+            servername: isIP(targetHost) === 0 ? targetHost : undefined,
+            rejectUnauthorized: true
+          }
+        : {})
+    };
+
+    const req = transport.request(requestOptions, (res) => {
+      const normalizedHeaders: Record<string, string | undefined> = {};
+      for (const [k, v] of Object.entries(res.headers)) {
+        if (typeof v === 'string') {
+          normalizedHeaders[k.toLowerCase()] = v;
+        } else if (Array.isArray(v) && v.length > 0) {
+          normalizedHeaders[k.toLowerCase()] = v.join(', ');
+        }
+      }
+
+      const status = res.statusCode ?? 0;
+      const chunks: Buffer[] = [];
+      let receivedBytes = 0;
+      let truncated = false;
+
+      if (status >= 300 && status < 400) {
+        res.destroy();
+        finishResolve({
+          status,
+          headers: normalizedHeaders,
+          url: url.toString(),
+          bodyText: ''
+        });
+        return;
+      }
+
+      res.on('data', (chunk: Buffer) => {
+        if (truncated) return;
+        const remaining = maxBodyBytes - receivedBytes;
+        if (chunk.length >= remaining) {
+          chunks.push(chunk.subarray(0, remaining));
+          receivedBytes += remaining;
+          truncated = true;
+          res.destroy();
+          req.destroy();
+          finishResolve({
+            status,
+            headers: normalizedHeaders,
+            url: url.toString(),
+            bodyText: Buffer.concat(chunks, receivedBytes).toString('utf8')
+          });
+          return;
+        }
+        chunks.push(chunk);
+        receivedBytes += chunk.length;
+      });
+
+      res.on('end', () => {
+        finishResolve({
+          status,
+          headers: normalizedHeaders,
+          url: url.toString(),
+          bodyText: Buffer.concat(chunks, receivedBytes).toString('utf8')
+        });
+      });
+
+      res.on('error', (err) => {
+        if (truncated) {
+          finishResolve({
+            status,
+            headers: normalizedHeaders,
+            url: url.toString(),
+            bodyText: Buffer.concat(chunks, receivedBytes).toString('utf8')
+          });
+          return;
+        }
+        finishReject(err);
+      });
+    });
+
+    const onAbort = () => {
+      const abortErr = new Error('Server probe request aborted due to timeout.');
+      abortErr.name = 'AbortError';
+      req.destroy(abortErr);
+      finishReject(abortErr);
+    };
+
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    req.on('error', (err) => {
+      finishReject(err);
+    });
+    req.end();
+  });
+}
+
 export async function probePublicDemoFromServer(
   rawUrl: string,
   deps?: ServerProbeDependencies
@@ -245,7 +498,7 @@ export async function probePublicDemoFromServer(
   const checkedAt = new Date().toISOString();
   const trimmed = (rawUrl || '').trim();
   const dnsLookup = deps?.dnsLookup ?? defaultDnsLookup;
-  const fetchFn = deps?.fetchFn ?? fetch;
+  const customFetch = deps?.fetchFn;
   const timeoutMs = deps?.timeoutMs ?? 5_500;
   const maxRedirects = deps?.maxRedirects ?? 3;
   const maxBodyBytes = deps?.maxBodyBytes ?? 65_536;
@@ -294,27 +547,53 @@ export async function probePublicDemoFromServer(
       if (!check.valid) {
         return baseBlocked(check.reason, {
           ssrfBlocked: check.ssrfBlocked,
-          status: check.ssrfBlocked ? 'BLOCKED' : 'BLOCKED'
+          status: 'BLOCKED'
         });
       }
 
-      const res = await fetchFn(check.url.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        credentials: 'omit',
-        headers: {
-          'user-agent': 'HackMind-AI-DemoProbe/1.0 (read-only)',
-          accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1'
-        },
-        signal: controller.signal
-      });
+      let httpResult: ProbeHttpTransportResult;
+      if (customFetch) {
+        const res = await customFetch(check.url.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          credentials: 'omit',
+          headers: {
+            Host: check.url.host,
+            'x-hackmind-pinned-ip': check.resolvedIp,
+            'user-agent': 'HackMind-AI-DemoProbe/1.0 (read-only)',
+            accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1'
+          },
+          signal: controller.signal
+        });
+        const hdrs: Record<string, string | undefined> = {
+          location: res.headers.get('location') ?? undefined,
+          'content-type': res.headers.get('content-type') ?? undefined
+        };
+        const isRedirect = res.status >= 300 && res.status < 400;
+        const bodyText =
+          !isRedirect && res.ok ? await readStreamWithByteLimit(res, maxBodyBytes) : '';
+        httpResult = {
+          status: res.status,
+          headers: hdrs,
+          url: res.url || check.url.toString(),
+          bodyText
+        };
+      } else {
+        httpResult = await executePinnedNativeHttpRequest({
+          url: check.url,
+          resolvedIp: check.resolvedIp,
+          family: check.family,
+          maxBodyBytes,
+          signal: controller.signal
+        });
+      }
 
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get('location');
+      if (httpResult.status >= 300 && httpResult.status < 400) {
+        const location = httpResult.headers.location;
         if (!location) {
           return {
-            ...baseBlocked(`HTTP ${res.status} redirect without Location header.`, {
-              httpStatus: res.status
+            ...baseBlocked(`HTTP ${httpResult.status} redirect without Location header.`, {
+              httpStatus: httpResult.status
             }),
             redirectCount
           };
@@ -322,7 +601,7 @@ export async function probePublicDemoFromServer(
         if (redirectCount >= maxRedirects) {
           return {
             ...baseBlocked(`Exceeded maximum redirect limit (${maxRedirects}).`, {
-              httpStatus: res.status
+              httpStatus: httpResult.status
             }),
             redirectCount
           };
@@ -333,23 +612,39 @@ export async function probePublicDemoFromServer(
           nextUrlObj = new URL(location, check.url);
         } catch {
           return {
-            ...baseBlocked('Malformed redirect Location header.', { httpStatus: res.status }),
+            ...baseBlocked('Malformed redirect Location header.', { httpStatus: httpResult.status }),
+            redirectCount
+          };
+        }
+
+        // Re-validate redirect target BEFORE inspecting auth/login heuristics
+        const redirectTargetCheck = await validateExternalHttpTarget(nextUrlObj.toString(), dnsLookup);
+        if (!redirectTargetCheck.valid) {
+          return {
+            ...baseBlocked(redirectTargetCheck.reason, {
+              ssrfBlocked: redirectTargetCheck.ssrfBlocked,
+              httpStatus: httpResult.status
+            }),
             redirectCount
           };
         }
 
         // Detect login/OAuth gate redirects cleanly without bypassing authentication
         const lowerRedirect = nextUrlObj.pathname.toLowerCase();
-        if (/(\/login|\/signin|\/sign-in|\/auth\/|\/oauth|accounts\.google\.com)/.test(lowerRedirect) ||
-            /accounts\.google\.com|login\.microsoftonline\.com|auth0\.com/.test(nextUrlObj.hostname.toLowerCase())) {
+        if (
+          /(\/login|\/signin|\/sign-in|\/auth\/|\/oauth|accounts\.google\.com)/.test(lowerRedirect) ||
+          /accounts\.google\.com|login\.microsoftonline\.com|auth0\.com/.test(
+            nextUrlObj.hostname.toLowerCase()
+          )
+        ) {
           return {
             ok: true,
             demoUrl: trimmed,
             checkedAt,
             reachable: true,
-            httpStatus: res.status,
+            httpStatus: httpResult.status,
             finalUrl: nextUrlObj.toString(),
-            contentType: res.headers.get('content-type'),
+            contentType: httpResult.headers['content-type'] ?? null,
             title: null,
             hasCrashBanner: false,
             requiresAuth: true,
@@ -359,13 +654,13 @@ export async function probePublicDemoFromServer(
             probeMethod: 'server_http_probe',
             manualVerificationRequired: true,
             checkedAspects: [
-              `Server HTTP GET returned redirect (${res.status}) toward ${nextUrlObj.hostname}`
+              `Server HTTP GET returned redirect (${httpResult.status}) toward ${nextUrlObj.hostname}`
             ],
             blockedAspects: [
               'Demo requires user login; unauthenticated server probe never bypasses authentication. Judge must verify authenticated flows manually.'
             ],
             status: 'BLOCKED',
-            summary: `Server HTTP probe observed redirect (${res.status}) to a login/auth endpoint (${nextUrlObj.hostname}); manual judge verification is required.`
+            summary: `Server HTTP probe observed redirect (${httpResult.status}) to a login/auth endpoint (${nextUrlObj.hostname}); manual judge verification is required.`
           };
         }
 
@@ -374,69 +669,62 @@ export async function probePublicDemoFromServer(
         continue;
       }
 
-      const contentType = res.headers.get('content-type');
-      const finalUrl = res.url || check.url.toString();
+      const contentType = httpResult.headers['content-type'] ?? null;
+      const finalUrl = httpResult.url || check.url.toString();
 
-      if (res.status === 401 || res.status === 403) {
+      if (httpResult.status === 401 || httpResult.status === 403) {
         return {
           ok: true,
           demoUrl: trimmed,
           checkedAt,
           reachable: true,
-          httpStatus: res.status,
+          httpStatus: httpResult.status,
           finalUrl,
           contentType,
           title: null,
           hasCrashBanner: false,
           requiresAuth: true,
-          blockedReason: `HTTP ${res.status} authentication or access restriction.`,
+          blockedReason: `HTTP ${httpResult.status} authentication or access restriction.`,
           ssrfBlocked: false,
           redirectCount,
           probeMethod: 'server_http_probe',
           manualVerificationRequired: true,
-          checkedAspects: [`Server HTTP GET returned ${res.status}`],
+          checkedAspects: [`Server HTTP GET returned ${httpResult.status}`],
           blockedAspects: [
             'Protected demo endpoint requires authentication or authorization; manual judge verification is required.'
           ],
           status: 'BLOCKED',
-          summary: `Server HTTP probe returned HTTP ${res.status} (access/auth restricted); interactive flows remain BLOCKED without manual verification.`
+          summary: `Server HTTP probe returned HTTP ${httpResult.status} (access/auth restricted); interactive flows remain BLOCKED without manual verification.`
         };
       }
 
-      if (!res.ok) {
+      if (httpResult.status < 200 || httpResult.status >= 300) {
         return {
           ok: true,
           demoUrl: trimmed,
           checkedAt,
           reachable: false,
-          httpStatus: res.status,
+          httpStatus: httpResult.status,
           finalUrl,
           contentType,
           title: null,
           hasCrashBanner: false,
           requiresAuth: false,
-          blockedReason: `Demo endpoint returned non-2xx HTTP ${res.status}.`,
+          blockedReason: `Demo endpoint returned non-2xx HTTP ${httpResult.status}.`,
           ssrfBlocked: false,
           redirectCount,
           probeMethod: 'server_http_probe',
           manualVerificationRequired: true,
-          checkedAspects: [`Server HTTP GET returned ${res.status}`],
+          checkedAspects: [`Server HTTP GET returned ${httpResult.status}`],
           blockedAspects: [
-            `Demo endpoint returned HTTP ${res.status}; availability claim contradicted by server probe.`
+            `Demo endpoint returned HTTP ${httpResult.status}; availability claim contradicted by server probe.`
           ],
           status: 'CONTRADICTED',
-          summary: `Server HTTP probe returned HTTP ${res.status} for ${finalUrl}; availability contradicted.`
+          summary: `Server HTTP probe returned HTTP ${httpResult.status} for ${finalUrl}; availability contradicted.`
         };
       }
 
-      let rawBody = '';
-      try {
-        const text = await res.text();
-        rawBody = text.slice(0, maxBodyBytes);
-      } catch {
-        rawBody = '';
-      }
-
+      const rawBody = httpResult.bodyText;
       const titleMatch = rawBody.match(/<title[^>]*>([^<]{1,140})<\/title>/i);
       const title = titleMatch?.[1] ? scrubControlAndTokens(titleMatch[1]) : null;
       const hasCrashBanner =
@@ -450,7 +738,7 @@ export async function probePublicDemoFromServer(
           demoUrl: trimmed,
           checkedAt,
           reachable: true,
-          httpStatus: res.status,
+          httpStatus: httpResult.status,
           finalUrl,
           contentType,
           title,
@@ -462,14 +750,14 @@ export async function probePublicDemoFromServer(
           probeMethod: 'server_http_probe',
           manualVerificationRequired: true,
           checkedAspects: [
-            `Server HTTP GET returned ${res.status} (${contentType || 'unknown content-type'})`,
+            `Server HTTP GET returned ${httpResult.status} (${contentType || 'unknown content-type'})`,
             'Scanned HTML body for runtime error signatures'
           ],
           blockedAspects: [
             'Initial HTML shows an application crash banner; manual browser inspection required.'
           ],
           status: 'CONTRADICTED',
-          summary: `Server HTTP probe returned HTTP ${res.status} but detected an application error banner in HTML.`
+          summary: `Server HTTP probe returned HTTP ${httpResult.status} but detected an application error banner in HTML.`
         };
       }
 
@@ -478,7 +766,7 @@ export async function probePublicDemoFromServer(
         demoUrl: trimmed,
         checkedAt,
         reachable: true,
-        httpStatus: res.status,
+        httpStatus: httpResult.status,
         finalUrl,
         contentType,
         title,
@@ -490,7 +778,7 @@ export async function probePublicDemoFromServer(
         probeMethod: 'server_http_probe',
         manualVerificationRequired: true,
         checkedAspects: [
-          `Server-side read-only HTTP GET returned ${res.status} (${contentType || 'unknown content-type'})`,
+          `Server-side read-only HTTP GET returned ${httpResult.status} (${contentType || 'unknown content-type'})`,
           ...(redirectCount > 0 ? [`Followed ${redirectCount} validated HTTP redirect(s) to ${finalUrl}`] : []),
           ...(title ? [`HTML <title>: "${title}"`] : [])
         ],
@@ -499,7 +787,7 @@ export async function probePublicDemoFromServer(
         ],
         // Strictly never mark PRODUCTION_CONFIRMED from HTTP GET reachability
         status: 'UNVERIFIED',
-        summary: `Server HTTP probe succeeded with HTTP ${res.status} (reachability only${title ? `, title="${title}"` : ''}). Interactive flows remain UNVERIFIED and require manual browser verification.`
+        summary: `Server HTTP probe succeeded with HTTP ${httpResult.status} (reachability only${title ? `, title="${title}"` : ''}). Interactive flows remain UNVERIFIED and require manual browser verification.`
       };
     }
 

@@ -29,6 +29,11 @@ import {
 } from '../services/firebase/firestoreService';
 import type { AccountRole, UserPrivateInfo, UserProfile } from '../types/domain';
 import { sanitizeOptionalHttpUrl, sanitizeString } from '../utils/validation';
+import { clearAllOfflineDraftWork } from '../services/hybridAI/inferenceManager';
+import { clearAllAnalysisMemoryCaches } from '../services/judging/batchAnalysisCoordinator';
+import { clearAllJudgingV2Caches } from '../services/judgingV2/cacheAndCheckpoints';
+import { clearAllLocalHumanEvaluationCaches } from '../services/judgingV2/humanEvaluationStore';
+import { judgingV2Analyzer } from '../services/judgingV2/quotaProtectedAnalyzer';
 
 interface AuthContextValue {
   user: User | null;
@@ -253,8 +258,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (activeUidRef.current !== firebaseUser.uid) {
+        const previousUid = activeUidRef.current;
         activeUidRef.current = firebaseUser.uid;
         authEpochRef.current += 1;
+        if (previousUid !== null) {
+          try {
+            clearAllOfflineDraftWork();
+            clearAllJudgingV2Caches();
+            clearAllAnalysisMemoryCaches();
+            clearAllLocalHumanEvaluationCaches();
+            judgingV2Analyzer.resetSessionState();
+          } catch {
+            // Ignore cleanup errors in locked environments
+          }
+          setProfile(null);
+          setPrivateInfo(null);
+          setIsAdmin(false);
+        }
       }
       const capturedEpoch = authEpochRef.current;
 
@@ -292,9 +312,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearRecoveryListeners();
 
       const nextUid = firebaseUser?.uid ?? null;
-      if (activeUidRef.current !== nextUid) {
+      const previousUid = activeUidRef.current;
+      if (previousUid !== nextUid) {
         activeUidRef.current = nextUid;
         authEpochRef.current += 1;
+        pendingGoogleAuthDefaults = null;
+        if (previousUid !== null) {
+          try {
+            clearAllOfflineDraftWork();
+            clearAllJudgingV2Caches();
+            clearAllAnalysisMemoryCaches();
+            clearAllLocalHumanEvaluationCaches();
+            judgingV2Analyzer.resetSessionState();
+          } catch {
+            // Ignore cleanup errors in locked environments
+          }
+          setProfile(null);
+          setPrivateInfo(null);
+          setIsAdmin(false);
+        }
       }
       const sessionEpoch = authEpochRef.current;
 
@@ -446,6 +482,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pendingGoogleAuthDefaults = { requestedRole: defaultRole, locale };
     try {
       const cred = await signInWithPopup(requireAuthInstance(), provider);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(
+          `hackmind_pending_reg_${cred.user.uid}`,
+          JSON.stringify({
+            displayName: cred.user.displayName || '',
+            requestedRole: defaultRole,
+            locale
+          })
+        );
+      }
       await loadUserRecords(cred.user, {
         requestedRole: defaultRole,
         locale,
@@ -509,6 +555,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const previousUid = activeUidRef.current;
     activeUidRef.current = null;
     authEpochRef.current += 1;
+    pendingGoogleAuthDefaults = null;
     if (auth) {
       await signOut(auth);
     }
@@ -518,6 +565,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // Ignore storage access error in locked environments
       }
+    }
+    try {
+      clearAllOfflineDraftWork();
+      clearAllJudgingV2Caches();
+      clearAllAnalysisMemoryCaches();
+      clearAllLocalHumanEvaluationCaches();
+      judgingV2Analyzer.resetSessionState();
+    } catch {
+      // Ignore storage/cache cleanup errors in restricted environments
     }
     setUser(null);
     setEmailVerified(false);

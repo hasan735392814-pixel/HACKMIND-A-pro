@@ -109,6 +109,8 @@ export interface Team {
   lookingForRoles: string[];
   track: string;
   status: TeamStatus;
+  linkedProjectIds?: string[];
+  linkedSubmissionIds?: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }

@@ -12,7 +12,8 @@ The project uses Vitest and includes:
 - `tests/integration/hybridAIManager.test.ts`: device capability reporting, inference-source reporting, strict on-device behavior, explicit cloud-consent checks, model routing/configuration, and bilingual translation parity.
 - `tests/integration/unifiedJudgingRemediation.test.tsx`: judging workflow integration and alignment of the organizer's canonical default rubric with V2 criteria.
 - `tests/unit/firestoreWorkflowFirstTimeGet.test.ts`: Firestore workflow behavior including normalized evaluation criterion subcollection writes and evaluation state transitions.
-- `tests/security/firestoreRulesSpec.test.ts`: static/specification checks for rule coverage and security invariants, including normalized evaluation subcollection rules.
+- `tests/unit/judgingClosureLock.test.ts`: strict `AND` (`status === 'completed' && resultsPublished === true`) judging & assignment closure lock across all 7 hackathon states.
+- `tests/security/firestoreRulesSpec.test.ts`: static/specification checks for rule coverage and security invariants, including normalized evaluation subcollection rules and judging closure locks.
 - `tests/security/firestoreRules.emulator.test.ts`: Firestore Emulator security/workflow tests. The suite imports shared/legacy judging helpers for score and migration-related assertions; this does not mean V2 writes use the legacy inline storage format.
 
 ## Verification commands
@@ -36,7 +37,7 @@ A successful command verifies only the checks it actually ran. Record the comman
 
 ## Manual Firebase and application checklist
 
-1. **Configuration:** verify the local `.env.local` values correspond to Firebase project `hackmind-ai` and the `(default)` Firestore database.
+1. **Configuration:** verify the local `.env.local` values or runtime Secrets correspond to Firebase project `hackmind-ai-pro` and the `(default)` Firestore database.
 2. **Authentication:** test Email/Password and Google sign-in where configured, email verification, and authorized domains.
 3. **App Check:** verify valid client tokens in diagnostics before considering enforcement. Do not infer enforcement status from the presence of a site key.
 4. **Hybrid AI:** test each inference mode on a supported desktop environment and on mobile/unsupported browsers. Confirm cloud consent is required before cloud execution and that status labels reflect the actual result.

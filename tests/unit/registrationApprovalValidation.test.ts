@@ -414,6 +414,7 @@ describe('Registration Resolution & Team Creation Authorization (10 Scenarios)',
   });
 
   it('9. Mismatched userId inside a composite registration document is rejected', async () => {
+    mockAuthState.currentUser = { uid: 'user_attacker', emailVerified: true };
     mockGetDoc.mockResolvedValueOnce({
       exists: () => true,
       id: 'hack_1_user_approved',
@@ -546,6 +547,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
   it('B. Approved registration is never masked by withdrawn duplicates across Discover, Organizer Studio, and Builder Workspace', async () => {
     const hackId = 'hack_mwl6rcwa_6545644f368d41';
     const uid = 'user_1';
+    mockAuthState.currentUser = { uid, emailVerified: true };
     const docs = [
       mapRegistrationDocData(`${hackId}_${uid}`, {
         id: `${hackId}_${uid}`,
@@ -923,7 +925,9 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
 
     // 1. Brand new registration creates approved record immediately
     mockGetDoc.mockResolvedValueOnce({ exists: () => true, id: 'hack_open', data: () => futureHack });
-    mockGetDocs.mockResolvedValueOnce({ docs: [] });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listJudgeAssignmentsByJudge COI guard
+      .mockResolvedValueOnce({ docs: [] }); // listUserRegistrations
     mockTxGet.mockResolvedValueOnce({ exists: () => false, data: () => null });
     const mockTxSet = vi.fn();
     mockRunTransaction.mockImplementationOnce(async (_db, fn) =>
@@ -956,16 +960,18 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     // 2. Duplicate registration while already approved is rejected
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => true, id: 'hack_open', data: () => futureHack });
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        makeRegDoc({
-          id: 'hack_open_u_new',
-          hackathonId: 'hack_open',
-          userId: 'u_new',
-          status: 'approved'
-        })
-      ]
-    });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listJudgeAssignmentsByJudge COI guard
+      .mockResolvedValueOnce({
+        docs: [
+          makeRegDoc({
+            id: 'hack_open_u_new',
+            hackathonId: 'hack_open',
+            userId: 'u_new',
+            status: 'approved'
+          })
+        ]
+      });
     await expect(
       registerForHackathon({
         hackathonId: 'hack_open',
@@ -981,16 +987,18 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     // 3. Rejected participant cannot re-register to bypass organizer rejection
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => true, id: 'hack_open', data: () => futureHack });
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        makeRegDoc({
-          id: 'hack_open_u_new',
-          hackathonId: 'hack_open',
-          userId: 'u_new',
-          status: 'rejected'
-        })
-      ]
-    });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listJudgeAssignmentsByJudge COI guard
+      .mockResolvedValueOnce({
+        docs: [
+          makeRegDoc({
+            id: 'hack_open_u_new',
+            hackathonId: 'hack_open',
+            userId: 'u_new',
+            status: 'rejected'
+          })
+        ]
+      });
     await expect(
       registerForHackathon({
         hackathonId: 'hack_open',
@@ -1006,16 +1014,18 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     // 4. Existing pending registration is upgraded in-place to approved
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => true, id: 'hack_open', data: () => futureHack });
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        makeRegDoc({
-          id: 'hack_open_u_new',
-          hackathonId: 'hack_open',
-          userId: 'u_new',
-          status: 'pending'
-        })
-      ]
-    });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listJudgeAssignmentsByJudge COI guard
+      .mockResolvedValueOnce({
+        docs: [
+          makeRegDoc({
+            id: 'hack_open_u_new',
+            hackathonId: 'hack_open',
+            userId: 'u_new',
+            status: 'pending'
+          })
+        ]
+      });
     mockTxGet
       .mockResolvedValueOnce({
         exists: () => true,
@@ -1232,7 +1242,9 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
 
     // Initial reads during registerForHackathon: hackathon exists, 0 existing registrations, missing composite doc inside transaction
     mockGetDoc.mockResolvedValueOnce({ exists: () => true, id: hackId, data: () => liveHack });
-    mockGetDocs.mockResolvedValueOnce({ docs: [] });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listJudgeAssignmentsByJudge COI guard
+      .mockResolvedValueOnce({ docs: [] }); // listUserRegistrations
     mockTxGet.mockResolvedValueOnce({ exists: () => false, data: () => null });
     const mockTxSet = vi.fn();
     mockRunTransaction.mockImplementationOnce(async (_db, fn) =>

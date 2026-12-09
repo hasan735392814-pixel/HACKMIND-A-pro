@@ -159,7 +159,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /data\.status != 'submitted' \|\| data\.conflictOfInterest \|\| \(\('scoredCriterionCount' in data\) && data\.scoredCriterionCount >= 1\)/
     );
     expect(rulesText).toMatch(
-      /match \/evaluations\/\{evaluationId\}[\s\S]*existing\(\)\.status in \['draft', 'finalizing'\][\s\S]*canFinalizeNonCoiEvaluation\(evaluationId,[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*canMutateCriterionWithParent\(/
+      /match \/evaluations\/\{evaluationId\}[\s\S]*canFinalizeWithHackathonData\(evalId,[\s\S]*existing\(\)\.status in \['draft', 'finalizing'\][\s\S]*canJudgeUpdateOpenHackathonEvaluation\(evaluationId,[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*canMutateCriterionWithParent\(/
     );
   });
 
@@ -231,7 +231,45 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).toMatch(/function isValidProjectTaskList\(tasks\)[\s\S]*n <= 15/);
     expect(rulesText).toMatch(/function isValidRankingItem\(item, all, idRe\)[\s\S]*item\.keys\(\)\.hasOnly\(all\)/);
   });
+
+  it('blocks hackathon organizers and active assigned judges from registering as participants and blocks assigning approved participants as judges', () => {
+    expect(rulesText).toMatch(
+      /match \/registrations\/\{registrationId\}[\s\S]*function isNotAssignedJudgeForHackathon\(hackId\)[\s\S]*get\(assignPath\)\.data\.status == 'declined'[\s\S]*data\.organizerId != request\.auth\.uid[\s\S]*isNotAssignedJudgeForHackathon\(data\.id\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/judgeAssignments\/\{assignmentId\}[\s\S]*allow create:[\s\S]*!hasApprovedRegistration\(incoming\(\)\.hackathonId, incoming\(\)\.judgeId\)[\s\S]*allow update:[\s\S]*!hasApprovedRegistration\(existing\(\)\.hackathonId, existing\(\)\.judgeId\)/
+    );
+  });
+
+  it('prevents forming team deletion from orphaning linked projects or submissions in firestore.rules', () => {
+    expect(rulesText).toContain('linkedProjectIds');
+    expect(rulesText).toContain('linkedSubmissionIds');
+    expect(rulesText).toMatch(/function canDeleteTeam\(teamId\)[\s\S]*linkedSubmissionIds[\s\S]*allLinkedProjectsAtomicallyDeleted/);
+    expect(rulesText).toMatch(/function isValidTeamProjectLinkUpdate\(teamId, newData, oldData\)[\s\S]*existsAfter/);
+    expect(rulesText).toMatch(/function isValidTeamSubmissionLinkUpdate\(teamId, newData, oldData\)[\s\S]*existsAfter/);
+  });
+
+  it('strictly locks judging, assignments, criteria, and organizer submission status mutations ONLY when hackathon.status == completed && hackathon.resultsPublished == true', () => {
+    expect(rulesText).toMatch(
+      /function isHackathonJudgingClosed\(hack\)[\s\S]*hack\.status == 'completed' && hack\.resultsPublished == true/
+    );
+    expect(rulesText).toContain('function isHackathonOpenForJudging(hackathonId)');
+    expect(rulesText).toContain('function isHackathonNotClosedIfExists(hackathonId)');
+    expect(rulesText).toMatch(
+      /match \/judgeAssignments\/\{assignmentId\}[\s\S]*canCreateAssignmentForOpenHackathon[\s\S]*isHackathonOpenForJudging\(existing\(\)\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/evaluations\/\{evaluationId\}[\s\S]*isHackathonOpenForJudging\(incoming\(\)\.hackathonId\)[\s\S]*canJudgeUpdateOpenHackathonEvaluation[\s\S]*canAdminUpdateEvaluation[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/evaluations\/\{evaluationId\}[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*matchesAnyHackathonRubricItem[\s\S]*isHackathonOpenForJudging\(parent\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(/
+    );
+    expect(rulesText).toMatch(
+      /function canUpdateSubmission\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['status', 'updatedAt'\]\)[\s\S]*isHackathonOpenForJudging\(oldData\.hackathonId\)/
+    );
+  });
 });
+
 
 
 

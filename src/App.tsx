@@ -1,27 +1,63 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { LandingPage } from './pages/LandingPage';
-import { AuthPage } from './pages/AuthPage';
-import { OverviewDashboard } from './pages/OverviewDashboard';
-import { DiscoveryPage } from './pages/DiscoveryPage';
-import { OrganizerStudioPage } from './pages/OrganizerStudioPage';
-import { BuilderWorkspacePage } from './pages/BuilderWorkspacePage';
-import { TeamsMatchingPage } from './pages/TeamsMatchingPage';
-import { AIMentorPage } from './pages/AIMentorPage';
-import { SubmissionsPage } from './pages/SubmissionsPage';
-import { EvidenceJudgingPage } from './pages/EvidenceJudgingPage';
-import { SponsorAnalyticsPage } from './pages/SponsorAnalyticsPage';
-import { DiagnosticsPage } from './pages/DiagnosticsPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { ProfilePage } from './pages/ProfilePage';
-
-import { AdminConsolePage } from './pages/AdminConsolePage';
-import { HackathonDetailPage } from './pages/HackathonDetailPage';
 import { RoleGuard } from './components/auth/RoleGuard';
+
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+const OverviewDashboard = lazy(() =>
+  import('./pages/OverviewDashboard').then((m) => ({ default: m.OverviewDashboard }))
+);
+const DiscoveryPage = lazy(() =>
+  import('./pages/DiscoveryPage').then((m) => ({ default: m.DiscoveryPage }))
+);
+const OrganizerStudioPage = lazy(() =>
+  import('./pages/OrganizerStudioPage').then((m) => ({ default: m.OrganizerStudioPage }))
+);
+const BuilderWorkspacePage = lazy(() =>
+  import('./pages/BuilderWorkspacePage').then((m) => ({ default: m.BuilderWorkspacePage }))
+);
+const TeamsMatchingPage = lazy(() =>
+  import('./pages/TeamsMatchingPage').then((m) => ({ default: m.TeamsMatchingPage }))
+);
+const AIMentorPage = lazy(() =>
+  import('./pages/AIMentorPage').then((m) => ({ default: m.AIMentorPage }))
+);
+const SubmissionsPage = lazy(() =>
+  import('./pages/SubmissionsPage').then((m) => ({ default: m.SubmissionsPage }))
+);
+const EvidenceJudgingPage = lazy(() =>
+  import('./pages/EvidenceJudgingPage').then((m) => ({ default: m.EvidenceJudgingPage }))
+);
+const SponsorAnalyticsPage = lazy(() =>
+  import('./pages/SponsorAnalyticsPage').then((m) => ({ default: m.SponsorAnalyticsPage }))
+);
+const DiagnosticsPage = lazy(() =>
+  import('./pages/DiagnosticsPage').then((m) => ({ default: m.DiagnosticsPage }))
+);
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const AdminConsolePage = lazy(() =>
+  import('./pages/AdminConsolePage').then((m) => ({ default: m.AdminConsolePage }))
+);
+const HackathonDetailPage = lazy(() =>
+  import('./pages/HackathonDetailPage').then((m) => ({ default: m.HackathonDetailPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center text-sm text-slate-500">
+      Loading workspace...
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -35,7 +71,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   if (!user) {
     return <Navigate to="/auth" replace />;
   }
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return <DashboardLayout key={user.uid}>{children}</DashboardLayout>;
 }
 
 export default function App() {
@@ -44,137 +80,136 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route
-                path="/app"
-                element={
-                  <ProtectedRoute>
-                    <OverviewDashboard />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/discover"
-                element={
-                  <ProtectedRoute>
-                    <DiscoveryPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/hackathons/:hackathonId"
-                element={
-                  <ProtectedRoute>
-                    <HackathonDetailPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/admin"
-                element={
-                  <ProtectedRoute>
-                    <RoleGuard requireAdmin>
-                      <AdminConsolePage />
-                    </RoleGuard>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/organizer"
-                element={
-                  <ProtectedRoute>
-                    <RoleGuard requireOrganizerOrAdmin>
-                      <OrganizerStudioPage />
-                    </RoleGuard>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/builder"
-                element={
-                  <ProtectedRoute>
-                    <BuilderWorkspacePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/teams"
-                element={
-                  <ProtectedRoute>
-                    <TeamsMatchingPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/mentor"
-                element={
-                  <ProtectedRoute>
-                    <AIMentorPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/submissions"
-                element={
-                  <ProtectedRoute>
-                    <SubmissionsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/judging"
-                element={<Navigate to="/app/judging-v2" replace />}
-              />
-              <Route
-                path="/app/judging-v2"
-                element={
-                  <ProtectedRoute>
-                    <RoleGuard allowedRoles={['judge', 'organizer']}>
-                      <EvidenceJudgingPage />
-                    </RoleGuard>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/sponsors"
-                element={
-                  <ProtectedRoute>
-                    <RoleGuard allowedRoles={['organizer', 'sponsor']}>
-                      <SponsorAnalyticsPage />
-                    </RoleGuard>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/diagnostics"
-                element={
-                  <ProtectedRoute>
-                    <RoleGuard requireAdmin>
-                      <DiagnosticsPage />
-                    </RoleGuard>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/notifications"
-                element={
-                  <ProtectedRoute>
-                    <NotificationsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/app/profile"
-                element={
-                  <ProtectedRoute>
-                    <ProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/auth" element={<AuthPage />} />
+                <Route
+                  path="/app"
+                  element={
+                    <ProtectedRoute>
+                      <OverviewDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/discover"
+                  element={
+                    <ProtectedRoute>
+                      <DiscoveryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/hackathons/:hackathonId"
+                  element={
+                    <ProtectedRoute>
+                      <HackathonDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/admin"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard requireAdmin>
+                        <AdminConsolePage />
+                      </RoleGuard>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/organizer"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard requireOrganizerOrAdmin>
+                        <OrganizerStudioPage />
+                      </RoleGuard>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/builder"
+                  element={
+                    <ProtectedRoute>
+                      <BuilderWorkspacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/teams"
+                  element={
+                    <ProtectedRoute>
+                      <TeamsMatchingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/mentor"
+                  element={
+                    <ProtectedRoute>
+                      <AIMentorPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/submissions"
+                  element={
+                    <ProtectedRoute>
+                      <SubmissionsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/app/judging" element={<Navigate to="/app/judging-v2" replace />} />
+                <Route
+                  path="/app/judging-v2"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard allowedRoles={['judge', 'organizer']}>
+                        <EvidenceJudgingPage />
+                      </RoleGuard>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/sponsors"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard allowedRoles={['organizer', 'sponsor']}>
+                        <SponsorAnalyticsPage />
+                      </RoleGuard>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/diagnostics"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard requireAdmin>
+                        <DiagnosticsPage />
+                      </RoleGuard>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/profile"
+                  element={
+                    <ProtectedRoute>
+                      <ProfilePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </LanguageProvider>

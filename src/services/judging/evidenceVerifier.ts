@@ -1,4 +1,5 @@
 import { isValidHttpUrl, parseGitHubOwnerRepo } from '../../utils/validation';
+import { auth } from '../firebase/config';
 import type { Hackathon, ProjectSubmission } from '../../types/domain';
 import {
   buildGitHubBlobUrl,
@@ -457,6 +458,7 @@ export async function verifyPublicDemoSafely(
     timeoutMs?: number;
     disableServerProbe?: boolean;
     serverProbeEndpoint?: string;
+    idToken?: string | null;
   }
 ): Promise<LiveDemoCheckResult> {
   const checkedAt = new Date().toISOString();
@@ -642,13 +644,26 @@ export async function verifyPublicDemoSafely(
         options?.signal?.addEventListener('abort', onProbeAbort, { once: true });
         try {
           const probeEndpoint = options?.serverProbeEndpoint || '/api/demo-probe';
+          const resolvedIdToken =
+            options && 'idToken' in options
+              ? options.idToken
+              : await (auth?.currentUser?.getIdToken().catch(() => null) ?? Promise.resolve(null));
+          const probeHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (typeof resolvedIdToken === 'string' && resolvedIdToken.trim()) {
+            probeHeaders.Authorization = `Bearer ${resolvedIdToken.trim()}`;
+          }
+
           const probeRes = await fetch(probeEndpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: probeHeaders,
             body: JSON.stringify({ url: trimmed }),
             signal: probeController.signal
           });
-          if (probeRes.ok) {
+          const probeContentType = (probeRes.headers.get('content-type') || '').toLowerCase();
+          if (
+            probeRes.ok &&
+            (!probeContentType || probeContentType.includes('application/json'))
+          ) {
             const data = (await probeRes.json()) as {
               reachable?: boolean;
               httpStatus?: number | null;

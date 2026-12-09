@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InferenceMode } from 'firebase/ai';
 import { RotateCcw, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { listUserProjects, saveProject } from '../services/firebase/firestoreService';
 import {
+  clearLegacyUnscopedDrafts,
+  clearOfflineDraftWork,
   executeHybridInference,
   loadOfflineDraftWork,
   saveOfflineDraftWork
@@ -39,57 +41,76 @@ interface MentorPayload {
 }
 
 export function AIMentorPage() {
+  const { user } = useAuth();
+  return <AIMentorPageInner key={user?.uid || 'anon'} />;
+}
+
+function AIMentorPageInner() {
   const { user, privateInfo, emailVerified, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
+  const ownerUid = user?.uid || '';
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [workflow, setWorkflow] = useState<'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch'>(
     () => {
-      const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')
-        ?.payload?.workflow;
+      clearLegacyUnscopedDrafts();
+      const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>(
+        'mentor',
+        ownerUid
+      )?.payload?.workflow;
       return wf === 'mentor_ideation' || wf === 'mentor_roadmap' || wf === 'mentor_pitch'
         ? wf
         : 'mentor_ideation';
     }
   );
   const [mode, setMode] = useState<InferenceMode>(() => {
-    const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')
-      ?.payload?.workflow;
+    const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>(
+      'mentor',
+      ownerUid
+    )?.payload?.workflow;
     return wf === 'mentor_roadmap'
       ? InferenceMode.PREFER_IN_CLOUD
       : InferenceMode.PREFER_ON_DEVICE;
   });
   const [promptInput, setPromptInput] = useState(
     () =>
-      loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor')?.payload
-        ?.promptInput || ''
+      loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>('mentor', ownerUid)
+        ?.payload?.promptInput || ''
   );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<HybridExecutionResult<MentorPayload> | null>(null);
   const [savedNotice, setSavedNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const activeUidRef = useRef(ownerUid);
 
   useEffect(() => {
+    activeUidRef.current = ownerUid;
     let active = true;
     if (!user) return;
-    void listUserProjects(user.uid)
+    const capturedUid = user.uid;
+    void listUserProjects(capturedUid)
       .then((list) => {
-        if (!active) return;
+        if (!active || activeUidRef.current !== capturedUid) return;
         setProjects(list);
         if (list.length > 0) setSelectedProjectId(list[0].id);
       })
       .catch(() => {
-        if (active) setProjects([]);
+        if (active && activeUidRef.current === capturedUid) setProjects([]);
       });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [ownerUid, user]);
 
   useEffect(() => {
-    saveOfflineDraftWork('mentor', { promptInput, workflow });
-  }, [promptInput, workflow]);
+    if (!ownerUid) return;
+    if (!promptInput.trim() && workflow === 'mentor_ideation') {
+      clearOfflineDraftWork('mentor', ownerUid);
+      return;
+    }
+    saveOfflineDraftWork('mentor', { promptInput, workflow }, ownerUid);
+  }, [ownerUid, promptInput, workflow]);
 
   const handleWorkflowChange = (next: 'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch') => {
     setWorkflow(next);

@@ -268,6 +268,7 @@ export interface CriterionAIRecommendation {
 export interface AIJudgingRecommendation {
   recommendationId: string;
   cacheKey: string;
+  judgeId?: string;
   projectId: string;
   submissionId: string;
   repoUrl: string;
@@ -288,6 +289,7 @@ export interface AIJudgingRecommendation {
 
 export interface AnalysisCheckpoint {
   jobId: string;
+  judgeId?: string;
   submissionId: string;
   projectId: string;
   repoUrl: string;
@@ -313,6 +315,7 @@ export interface AnalysisCheckpoint {
 
 export interface PersistedEvidenceRecord {
   evidenceKey: string;
+  judgeId?: string;
   submissionId: string;
   projectId: string;
   repoUrl: string;

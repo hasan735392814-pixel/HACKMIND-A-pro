@@ -256,14 +256,12 @@ export function SponsorAnalyticsPage() {
                         <span className="font-medium text-slate-800 dark:text-slate-200">{tech}</span>
                         <span className="font-mono tabular-nums text-slate-500">{count}</span>
                       </div>
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-indigo-600"
-                          style={{
-                            width: `${Math.min(100, (count / Math.max(1, hackathons.length)) * 100)}%`
-                          }}
-                        />
-                      </div>
+                      <progress
+                        value={Math.min(count, Math.max(1, hackathons.length))}
+                        max={Math.max(1, hackathons.length)}
+                        aria-label={tech}
+                        className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-slate-100 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-indigo-600 [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-indigo-600"
+                      />
                     </div>
                   ))}
                 </div>
@@ -286,14 +284,12 @@ export function SponsorAnalyticsPage() {
                         <span className="font-medium text-slate-800 dark:text-slate-200">{trackName}</span>
                         <span className="font-mono tabular-nums text-slate-500">{count}</span>
                       </div>
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-indigo-500"
-                          style={{
-                            width: `${Math.min(100, (count / Math.max(1, hackathons.length)) * 100)}%`
-                          }}
-                        />
-                      </div>
+                      <progress
+                        value={Math.min(count, Math.max(1, hackathons.length))}
+                        max={Math.max(1, hackathons.length)}
+                        aria-label={trackName}
+                        className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-slate-100 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-indigo-500 [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-indigo-500"
+                      />
                     </div>
                   ))}
                 </div>

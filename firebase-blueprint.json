@@ -123,6 +123,8 @@
         "lookingForRoles": { "type": "array" },
         "track": { "type": "string", "maxLength": 100 },
         "status": { "type": "string", "enum": ["forming", "locked", "submitted"] },
+        "linkedProjectIds": { "type": "array" },
+        "linkedSubmissionIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

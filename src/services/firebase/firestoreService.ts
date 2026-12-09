@@ -1,4 +1,5 @@
 import {
+  arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
@@ -35,6 +36,9 @@ import {
   validateRegistrationStatusTransition,
   type ResolvedRegistrationVerification
 } from '../../utils/registrationResolution';
+import { isHackathonJudgingLocked } from '../../utils/hackathonStatus';
+
+export { isHackathonJudgingLocked };
 import type {
   AccountRole,
   AIUsageRecord,
@@ -210,6 +214,7 @@ export async function adminUpdateUserApprovedRole(
 }
 
 export async function listPendingRoleRequestsForAdmin(): Promise<UserProfile[]> {
+  if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const q = query(
@@ -224,6 +229,7 @@ export async function listPendingRoleRequestsForAdmin(): Promise<UserProfile[]> 
 }
 
 export async function adminListAllUsers(): Promise<UserProfile[]> {
+  if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const snap = await getDocs(collection(db, 'users'));
@@ -255,6 +261,7 @@ export async function upsertUserPrivateInfo(info: Omit<UserPrivateInfo, 'updated
 }
 
 export async function listTeamMatchingCandidates(): Promise<UserProfile[]> {
+  if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const q = query(
@@ -269,6 +276,7 @@ export async function listTeamMatchingCandidates(): Promise<UserProfile[]> {
 }
 
 export async function listJudgeDirectory(): Promise<UserProfile[]> {
+  if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const q = query(collection(db, 'users'), where('approvedRole', '==', 'judge'));
@@ -404,6 +412,7 @@ export async function listPublishedHackathons(): Promise<Hackathon[]> {
 }
 
 export async function listOrganizerHackathons(organizerId: string): Promise<Hackathon[]> {
+  if (!auth?.currentUser || !organizerId) return [];
   const path = 'hackathons';
   try {
     const q = query(collection(db, 'hackathons'), where('organizerId', '==', organizerId));
@@ -415,6 +424,7 @@ export async function listOrganizerHackathons(organizerId: string): Promise<Hack
 }
 
 export async function adminListAllHackathons(): Promise<Hackathon[]> {
+  if (!auth?.currentUser) return [];
   const path = 'hackathons';
   try {
     const snap = await getDocs(collection(db, 'hackathons'));
@@ -602,6 +612,25 @@ function assertHackathonDocEligibleForRegistration(
   }
 }
 
+async function assertUserNotOrganizerOrJudgeForHackathon(params: {
+  hackathonId: string;
+  organizerId?: string;
+  userId: string;
+}): Promise<void> {
+  if (params.organizerId && params.organizerId === params.userId) {
+    throw new Error('Hackathon organizers cannot register as participants in their own hackathon.');
+  }
+  const assignments = await listJudgeAssignmentsByJudge(params.userId).catch(() => []);
+  const activeAssignment = assignments.find(
+    (a) => a.hackathonId === params.hackathonId && a.status !== 'declined'
+  );
+  if (activeAssignment) {
+    throw new Error(
+      'Assigned judges cannot register as participants in the same hackathon (conflict of interest).'
+    );
+  }
+}
+
 export async function registerForHackathon(
   reg: Omit<HackathonRegistration, 'id' | 'status' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
@@ -622,6 +651,11 @@ export async function registerForHackathon(
       registrationDeadlineAt?: { toMillis?: () => number };
     };
     assertHackathonDocEligibleForRegistration(hackData);
+    await assertUserNotOrganizerOrJudgeForHackathon({
+      hackathonId: reg.hackathonId,
+      organizerId: hackData.organizerId || reg.organizerId,
+      userId: reg.userId
+    });
 
     // Prevent duplicate registrations across composite and legacy non-composite records
     const existingRegs = await listUserRegistrations(reg.userId);
@@ -695,6 +729,7 @@ export async function registerForHackathon(
 }
 
 export async function listUserRegistrations(userId: string): Promise<HackathonRegistration[]> {
+  if (!auth?.currentUser || !userId) return [];
   const path = 'registrations';
   try {
     const q = query(collection(db, 'registrations'), where('userId', '==', userId));
@@ -1032,6 +1067,7 @@ export async function inspectCompositeRegistrationForDiagnostics(
 }
 
 export async function listOrganizerRegistrations(organizerId: string): Promise<HackathonRegistration[]> {
+  if (!auth?.currentUser) return [];
   const path = 'registrations';
   try {
     const q = query(collection(db, 'registrations'), where('organizerId', '==', organizerId));
@@ -1159,11 +1195,18 @@ export async function approveOwnPendingRegistration(
         if (!hackSnap.exists()) {
           throw new Error('Selected hackathon does not exist.');
         }
-        assertHackathonDocEligibleForRegistration(
-          hackSnap.data() as Partial<Hackathon> & {
-            registrationDeadlineAt?: { toMillis?: () => number };
-          }
-        );
+        const hackData = hackSnap.data() as Partial<Hackathon> & {
+          registrationDeadlineAt?: { toMillis?: () => number };
+        };
+        assertHackathonDocEligibleForRegistration(hackData);
+        const actorUid = currentData.userId || currentUid || '';
+        if (actorUid) {
+          await assertUserNotOrganizerOrJudgeForHackathon({
+            hackathonId: currentData.hackathonId,
+            organizerId: hackData.organizerId || currentData.organizerId,
+            userId: actorUid
+          });
+        }
       }
       const updates: Record<string, unknown> = {
         status: 'approved',
@@ -1217,11 +1260,18 @@ export async function reapplyForHackathon(
         if (!hackSnap.exists()) {
           throw new Error('Selected hackathon does not exist.');
         }
-        assertHackathonDocEligibleForRegistration(
-          hackSnap.data() as Partial<Hackathon> & {
-            registrationDeadlineAt?: { toMillis?: () => number };
-          }
-        );
+        const hackData = hackSnap.data() as Partial<Hackathon> & {
+          registrationDeadlineAt?: { toMillis?: () => number };
+        };
+        assertHackathonDocEligibleForRegistration(hackData);
+        const actorUid = currentData.userId || currentUid || '';
+        if (actorUid) {
+          await assertUserNotOrganizerOrJudgeForHackathon({
+            hackathonId: currentData.hackathonId,
+            organizerId: hackData.organizerId || currentData.organizerId,
+            userId: actorUid
+          });
+        }
       }
       tx.update(regRef, {
         preferredTrack: sanitizeString(params.preferredTrack || 'General', 100),
@@ -1467,6 +1517,7 @@ export async function rotateTeamJoinCode(
 }
 
 export async function listTeamMembers(teamId: string): Promise<TeamMemberRecord[]> {
+  if (!auth?.currentUser || !teamId) return [];
   const path = `teams/${teamId}/members`;
   try {
     const snap = await getDocs(collection(db, 'teams', teamId, 'members'));
@@ -1645,6 +1696,7 @@ export async function joinTeamByCode(
 }
 
 export async function listUserTeams(userId: string): Promise<Team[]> {
+  if (!auth?.currentUser || !userId) return [];
   const path = 'teams';
   try {
     const q = query(collection(db, 'teams'), where('memberIds', 'array-contains', userId));
@@ -1656,6 +1708,7 @@ export async function listUserTeams(userId: string): Promise<Team[]> {
 }
 
 export async function listOrganizerTeams(organizerId: string): Promise<Team[]> {
+  if (!auth?.currentUser || !organizerId) return [];
   const path = 'teams';
   try {
     const q = query(collection(db, 'teams'), where('organizerId', '==', organizerId));
@@ -1954,23 +2007,98 @@ export async function leaveTeam(teamId: string, userId: string): Promise<void> {
 export async function deleteFormingTeam(teamId: string): Promise<void> {
   const path = `teams/${teamId}`;
   try {
-    const [teamSnap, membersSnap, privateSnap] = await Promise.all([
+    const [teamSnap, membersSnap, privateSnap, refsSnap] = await Promise.all([
       getDoc(doc(db, 'teams', teamId)),
-      getDocs(collection(db, 'teams', teamId, 'members')).catch(() => null),
-      getDoc(doc(db, 'teams', teamId, 'private', 'joinCode')).catch(() => null)
+      Promise.resolve(getDocs(collection(db, 'teams', teamId, 'members'))).catch(() => null),
+      Promise.resolve(getDoc(doc(db, 'teams', teamId, 'private', 'joinCode'))).catch(() => null),
+      Promise.resolve(getDocs(collection(db, 'teams', teamId, 'resourceRefs'))).catch(() => null)
     ]);
     if (!teamSnap.exists()) return;
 
+    const team = teamSnap.data() as Team;
+    if (team.status !== 'forming') {
+      throw new Error('Only forming teams can be deleted.');
+    }
+
+    const queryUid = auth?.currentUser?.uid || team.leaderId;
+    const linkedSubmissionIds = Array.isArray(team.linkedSubmissionIds)
+      ? team.linkedSubmissionIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    if (linkedSubmissionIds.length > 0) {
+      throw new Error(
+        'Cannot delete this team because it already has associated submissions.'
+      );
+    }
+
+    const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, queryUid);
+    const projectMap = new Map(projects.map((p) => [p.id, p]));
+    const linkedProjectIds = Array.isArray(team.linkedProjectIds)
+      ? team.linkedProjectIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    for (const linkedProjId of linkedProjectIds) {
+      if (!projectMap.has(linkedProjId)) {
+        const linkedSnap = await Promise.resolve(getDoc(doc(db, 'projects', linkedProjId))).catch(() => null);
+        if (linkedSnap?.exists()) {
+          const p = linkedSnap.data() as Project;
+          if (p.teamId === teamId) projectMap.set(linkedSnap.id, p);
+        }
+      }
+    }
+    const allProjects = Array.from(projectMap.values());
+
+    if (submissions.length > 0) {
+      throw new Error(
+        'Cannot delete this team because it already has associated submissions.'
+      );
+    }
+    if (allProjects.some((p) => p.status === 'submitted')) {
+      throw new Error(
+        'Cannot delete this team because one of its projects has already been submitted.'
+      );
+    }
+    if (allProjects.some((p) => p.ownerId !== queryUid)) {
+      throw new Error(
+        'Cannot delete this team while another member owns a project linked to it. Have them delete their project first.'
+      );
+    }
+
+    const memberCount = membersSnap?.docs.length ?? 0;
+    const refCount = refsSnap?.docs.length ?? 0;
+    const hasPrivateJoinCode = Boolean(privateSnap?.exists());
+    const verifierHash = hasPrivateJoinCode
+      ? (privateSnap?.data() as { verifierHash?: string } | undefined)?.verifierHash
+      : undefined;
+    const totalOps =
+      1 +
+      allProjects.length +
+      refCount +
+      memberCount +
+      (hasPrivateJoinCode ? 1 : 0) +
+      (verifierHash ? 1 : 0);
+
+    if (totalOps > 450) {
+      throw new Error(
+        'Team has too many associated resources to delete in a single atomic batch. Delete draft projects first.'
+      );
+    }
+
     const batch = writeBatch(db);
-    if (membersSnap) {
+    for (const proj of allProjects) {
+      batch.delete(doc(db, 'projects', proj.id));
+    }
+    if (refsSnap && Array.isArray(refsSnap.docs)) {
+      refsSnap.docs.forEach((r) => {
+        batch.delete(doc(db, 'teams', teamId, 'resourceRefs', r.id));
+      });
+    }
+    if (membersSnap && Array.isArray(membersSnap.docs)) {
       membersSnap.docs.forEach((m) => {
         batch.delete(doc(db, 'teams', teamId, 'members', m.id));
       });
     }
-    if (privateSnap?.exists()) {
-      const pData = privateSnap.data() as { verifierHash?: string };
-      if (pData.verifierHash) {
-        batch.delete(doc(db, 'teamJoinCodes', pData.verifierHash));
+    if (hasPrivateJoinCode) {
+      if (verifierHash) {
+        batch.delete(doc(db, 'teamJoinCodes', verifierHash));
       }
       batch.delete(doc(db, 'teams', teamId, 'private', 'joinCode'));
     }
@@ -2010,6 +2138,7 @@ export async function sendTeamInvitation(
 }
 
 export async function listMyInvitations(userId: string): Promise<TeamInvitation[]> {
+  if (!auth?.currentUser || !userId) return [];
   const path = 'teamInvitations';
   try {
     const [incomingSnap, outgoingSnap] = await Promise.all([
@@ -2126,6 +2255,7 @@ export async function cancelTeamInvitation(invitationId: string): Promise<void> 
 
 // --- Projects ---
 export async function listUserProjects(userId: string): Promise<Project[]> {
+  if (!auth?.currentUser) return [];
   const path = 'projects';
   try {
     const q = query(collection(db, 'projects'), where('memberIds', 'array-contains', userId));
@@ -2188,6 +2318,12 @@ export async function saveProject(
       });
     }
     if (project.teamId) {
+      if (isNew) {
+        batch.update(doc(db, 'teams', project.teamId), {
+          linkedProjectIds: arrayUnion(project.id),
+          updatedAt: serverTimestamp()
+        });
+      }
       batch.set(doc(db, 'teams', project.teamId, 'resourceRefs', refId), {
         id: refId,
         teamId: project.teamId,
@@ -2208,9 +2344,19 @@ export async function deleteProject(projectId: string): Promise<void> {
     const snap = await getDoc(doc(db, 'projects', projectId)).catch(() => null);
     const teamId = snap?.exists() ? (snap.data() as Partial<Project>).teamId : undefined;
     if (teamId) {
+      const teamSnap = await getDoc(doc(db, 'teams', teamId)).catch(() => null);
+      const linkedProjects = teamSnap?.exists()
+        ? ((teamSnap.data() as Partial<Team>).linkedProjectIds ?? [])
+        : [];
       const batch = writeBatch(db);
       batch.delete(doc(db, 'projects', projectId));
       batch.delete(doc(db, 'teams', teamId, 'resourceRefs', `proj_${projectId}`));
+      if (Array.isArray(linkedProjects) && linkedProjects.includes(projectId)) {
+        batch.update(doc(db, 'teams', teamId), {
+          linkedProjectIds: arrayRemove(projectId),
+          updatedAt: serverTimestamp()
+        });
+      }
       await batch.commit();
     } else {
       await deleteDoc(doc(db, 'projects', projectId));
@@ -2222,6 +2368,7 @@ export async function deleteProject(projectId: string): Promise<void> {
 
 // --- Submissions ---
 export async function listUserSubmissions(userId: string): Promise<ProjectSubmission[]> {
+  if (!auth?.currentUser || !userId) return [];
   const path = 'submissions';
   try {
     const q = query(collection(db, 'submissions'), where('memberIds', 'array-contains', userId));
@@ -2233,6 +2380,7 @@ export async function listUserSubmissions(userId: string): Promise<ProjectSubmis
 }
 
 export async function listOrganizerSubmissions(organizerId: string): Promise<ProjectSubmission[]> {
+  if (!auth?.currentUser || !organizerId) return [];
   const path = 'submissions';
   try {
     const q = query(collection(db, 'submissions'), where('organizerId', '==', organizerId));
@@ -2244,6 +2392,7 @@ export async function listOrganizerSubmissions(organizerId: string): Promise<Pro
 }
 
 export async function listJudgeAssignedSubmissions(judgeId: string): Promise<ProjectSubmission[]> {
+  if (!auth?.currentUser || !judgeId) return [];
   const path = 'submissions';
   try {
     const assignments = await listJudgeAssignmentsByJudge(judgeId);
@@ -2314,6 +2463,12 @@ export async function saveSubmission(
       });
     }
     if (submission.teamId) {
+      if (isNew) {
+        batch.update(doc(db, 'teams', submission.teamId), {
+          linkedSubmissionIds: arrayUnion(submission.id),
+          updatedAt: serverTimestamp()
+        });
+      }
       batch.set(doc(db, 'teams', submission.teamId, 'resourceRefs', refId), {
         id: refId,
         teamId: submission.teamId,
@@ -2329,6 +2484,16 @@ export async function saveSubmission(
 }
 
 // --- Judge Assignments & Evaluations ---
+async function assertHackathonOpenForJudging(hackathonId: string): Promise<void> {
+  if (!hackathonId) return;
+  const hackSnap = await getDoc(doc(db, 'hackathons', hackathonId));
+  if (hackSnap?.exists() && isHackathonJudgingLocked(hackSnap.data() as Hackathon)) {
+    throw new Error(
+      'Judging and judge assignments are closed for this completed hackathon because official results are published.'
+    );
+  }
+}
+
 export async function assignJudgeToHackathon(params: {
   hackathonId: string;
   organizerId: string;
@@ -2340,6 +2505,20 @@ export async function assignJudgeToHackathon(params: {
   const path = `judgeAssignments/${id}`;
   try {
     const existingSnap = await getDoc(doc(db, 'judgeAssignments', id));
+    await assertHackathonOpenForJudging(params.hackathonId);
+    const orgRegs = await listOrganizerRegistrations(params.organizerId).catch(() => []);
+    const approvedParticipantConflict = orgRegs.some(
+      (r) =>
+        r.hackathonId === params.hackathonId &&
+        r.userId === params.judgeId &&
+        r.status === 'approved'
+    );
+    if (approvedParticipantConflict) {
+      throw new Error(
+        'Cannot assign an approved participant as a judge for the same hackathon (conflict of interest).'
+      );
+    }
+
     const batch = writeBatch(db);
     const nextIds = sanitizeStringArray(params.submissionIds, 50, 128);
 
@@ -2384,6 +2563,7 @@ export async function assignJudgeToHackathon(params: {
 }
 
 export async function listJudgeAssignmentsByJudge(judgeId: string): Promise<JudgeAssignment[]> {
+  if (!auth?.currentUser) return [];
   const path = 'judgeAssignments';
   try {
     const q = query(collection(db, 'judgeAssignments'), where('judgeId', '==', judgeId));
@@ -2395,6 +2575,7 @@ export async function listJudgeAssignmentsByJudge(judgeId: string): Promise<Judg
 }
 
 export async function listJudgeAssignmentsByOrganizer(organizerId: string): Promise<JudgeAssignment[]> {
+  if (!auth?.currentUser) return [];
   const path = 'judgeAssignments';
   try {
     const q = query(collection(db, 'judgeAssignments'), where('organizerId', '==', organizerId));
@@ -2413,6 +2594,13 @@ export async function updateJudgeAssignmentResponse(params: {
 }): Promise<void> {
   const path = `judgeAssignments/${params.assignmentId}`;
   try {
+    const assignSnap = await getDoc(doc(db, 'judgeAssignments', params.assignmentId));
+    if (assignSnap?.exists()) {
+      const assignData = assignSnap.data() as JudgeAssignment | undefined;
+      if (assignData?.hackathonId) {
+        await assertHackathonOpenForJudging(assignData.hackathonId);
+      }
+    }
     await updateDoc(doc(db, 'judgeAssignments', params.assignmentId), {
       status: params.status,
       conflictDeclared: params.conflictDeclared,
@@ -2427,6 +2615,13 @@ export async function updateJudgeAssignmentResponse(params: {
 export async function deleteJudgeAssignment(assignmentId: string): Promise<void> {
   const path = `judgeAssignments/${assignmentId}`;
   try {
+    const assignSnap = await getDoc(doc(db, 'judgeAssignments', assignmentId));
+    if (assignSnap?.exists()) {
+      const assignData = assignSnap.data() as JudgeAssignment | undefined;
+      if (assignData?.hackathonId) {
+        await assertHackathonOpenForJudging(assignData.hackathonId);
+      }
+    }
     await deleteDoc(doc(db, 'judgeAssignments', assignmentId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -2473,6 +2668,7 @@ export async function saveCriterionScoreDraft(params: {
 }): Promise<void> {
   const path = `evaluations/${params.evaluationId}/criteria/${params.criterion.criterionId}`;
   try {
+    await assertHackathonOpenForJudging(params.hackathonId);
     const ref = doc(db, 'evaluations', params.evaluationId, 'criteria', params.criterion.criterionId);
     const existing = await getDoc(ref);
     const payload = {
@@ -2504,6 +2700,13 @@ export async function deleteCriterionScoreDraft(
 ): Promise<void> {
   const path = `evaluations/${evaluationId}/criteria/${criterionId}`;
   try {
+    const evalSnap = await getDoc(doc(db, 'evaluations', evaluationId));
+    if (evalSnap?.exists()) {
+      const evalData = evalSnap.data() as Evaluation | undefined;
+      if (evalData?.hackathonId) {
+        await assertHackathonOpenForJudging(evalData.hackathonId);
+      }
+    }
     await deleteDoc(doc(db, 'evaluations', evaluationId, 'criteria', criterionId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -2571,6 +2774,7 @@ export async function saveEvaluation(
         throw new Error('Final submitted evaluations are immutable and locked by Firestore security rules.');
       }
     }
+    await assertHackathonOpenForJudging(evaluation.hackathonId);
 
     const computedWeightedTotal =
       conflict || desiredScores.length === 0 ? 0 : calculateWeightedTotal(desiredScores);
@@ -2724,6 +2928,7 @@ export async function saveEvaluation(
 }
 
 export async function listJudgeEvaluations(judgeId: string): Promise<Evaluation[]> {
+  if (!auth?.currentUser || !judgeId) return [];
   const path = 'evaluations';
   try {
     const q = query(collection(db, 'evaluations'), where('judgeId', '==', judgeId));
@@ -2737,6 +2942,7 @@ export async function listJudgeEvaluations(judgeId: string): Promise<Evaluation[
 }
 
 export async function listOrganizerEvaluations(organizerId: string): Promise<Evaluation[]> {
+  if (!auth?.currentUser || !organizerId) return [];
   const path = 'evaluations';
   try {
     const q = query(collection(db, 'evaluations'), where('organizerId', '==', organizerId));
@@ -3220,6 +3426,7 @@ export async function recordAuditLog(
 }
 
 export async function listUserAuditLogs(actorId: string): Promise<AuditLogEntry[]> {
+  if (!auth?.currentUser || !actorId) return [];
   const path = 'auditLogs';
   try {
     const q = query(collection(db, 'auditLogs'), where('actorId', '==', actorId));
@@ -3231,6 +3438,7 @@ export async function listUserAuditLogs(actorId: string): Promise<AuditLogEntry[
 }
 
 export async function adminListAllAuditLogs(): Promise<AuditLogEntry[]> {
+  if (!auth?.currentUser) return [];
   const path = 'auditLogs';
   try {
     const snap = await getDocs(collection(db, 'auditLogs'));
@@ -3267,6 +3475,7 @@ export async function recordAIUsageInFirestore(
 
 // --- Sponsors ---
 export async function listSponsorRecords(userId: string): Promise<SponsorRecord[]> {
+  if (!auth?.currentUser || !userId) return [];
   const path = 'sponsors';
   try {
     const [bySponsor, byOrganizer] = await Promise.all([

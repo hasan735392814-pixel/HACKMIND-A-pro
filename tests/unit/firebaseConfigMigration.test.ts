@@ -88,6 +88,11 @@ describe('Firebase Migration Config & Error Formatting', () => {
     ]);
     expect(getAppCheckStatus().initialized).toBe(false);
     expect(getAppCheckStatus().provider).toBe('unconfigured');
+    expect(
+      resolveFirebaseClientConfig({}, undefined, {
+        firestoreDatabaseId: 'ai-studio-named-db-override'
+      }).firestoreDatabaseId
+    ).toBe('(default)');
   });
 
   it('calls getFirestore with single app argument when database is (default)', async () => {

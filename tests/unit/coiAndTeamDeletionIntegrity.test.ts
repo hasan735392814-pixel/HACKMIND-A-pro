@@ -1,0 +1,368 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockGetDoc = vi.fn();
+const mockGetDocs = vi.fn();
+const mockBatchDelete = vi.fn();
+const mockBatchSet = vi.fn();
+const mockBatchUpdate = vi.fn();
+const mockBatchCommit = vi.fn();
+const mockRunTransaction = vi.fn();
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: vi.fn(() => ({})),
+  arrayUnion: vi.fn((...vals: unknown[]) => ({ __op: 'arrayUnion', vals })),
+  arrayRemove: vi.fn((...vals: unknown[]) => ({ __op: 'arrayRemove', vals })),
+  collection: vi.fn((_, ...segments: string[]) => ({ path: segments.join('/') })),
+  doc: vi.fn((_, ...segments: string[]) => ({
+    col: segments[0],
+    id: segments[segments.length - 1],
+    path: segments.join('/')
+  })),
+  query: vi.fn((col) => col),
+  where: vi.fn((field, op, val) => ({ field, op, val })),
+  getDoc: (...args: unknown[]) => mockGetDoc(...args),
+  getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  setDoc: vi.fn(),
+  updateDoc: vi.fn(),
+  deleteDoc: vi.fn(),
+  runTransaction: (...args: unknown[]) => mockRunTransaction(...args),
+  writeBatch: vi.fn(() => ({
+    set: mockBatchSet,
+    update: mockBatchUpdate,
+    delete: mockBatchDelete,
+    commit: mockBatchCommit
+  })),
+  serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP')
+}));
+
+vi.mock('../../src/services/firebase/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/services/firebase/config')>();
+  return {
+    ...actual,
+    db: {},
+    auth: {
+      currentUser: {
+        uid: 'user_actor_1',
+        emailVerified: true,
+        getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+      }
+    }
+  };
+});
+
+import {
+  assignJudgeToHackathon,
+  deleteFormingTeam,
+  deleteProject,
+  registerForHackathon,
+  saveProject,
+  saveSubmission
+} from '../../src/services/firebase/firestoreService';
+
+describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDocs.mockResolvedValue({ docs: [] });
+  });
+
+  it('blocks hackathon organizers and active assigned judges from registering as participants, while allowing declined judges', async () => {
+    // 1. Organizer registering in own hackathon -> rejected
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: 'hack_1', organizerId: 'user_actor_1', status: 'published' })
+    });
+    await expect(
+      registerForHackathon({
+        hackathonId: 'hack_1',
+        organizerId: 'user_actor_1',
+        userId: 'user_actor_1',
+        userName: 'Org User',
+        userTitle: 'Organizer',
+        preferredTrack: 'AI',
+        motivation: 'Build'
+      })
+    ).rejects.toThrow(/organizers cannot register as participants/i);
+
+    // 2. Active assigned judge registering -> rejected
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: 'hack_1', organizerId: 'org_other', status: 'published' })
+    });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ id: 'hack_1_user_actor_1', data: () => ({ hackathonId: 'hack_1', judgeId: 'user_actor_1', status: 'accepted' }) }]
+    });
+    await expect(
+      registerForHackathon({
+        hackathonId: 'hack_1',
+        organizerId: 'org_other',
+        userId: 'user_actor_1',
+        userName: 'Judge User',
+        userTitle: 'Judge',
+        preferredTrack: 'AI',
+        motivation: 'Compete'
+      })
+    ).rejects.toThrow(/Assigned judges cannot register as participants/i);
+
+    // 3. Declined judge registering -> allowed through transaction
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: 'hack_1', organizerId: 'org_other', status: 'published' })
+    });
+    mockGetDocs
+      .mockResolvedValueOnce({
+        docs: [{ id: 'hack_1_user_actor_1', data: () => ({ hackathonId: 'hack_1', judgeId: 'user_actor_1', status: 'declined' }) }]
+      })
+      .mockResolvedValueOnce({ docs: [] }); // listUserRegistrations
+    mockRunTransaction.mockImplementationOnce(async (_db, fn) => {
+      const tx = {
+        get: vi.fn(async () => ({ exists: () => false })),
+        set: vi.fn(),
+        update: vi.fn()
+      };
+      await fn(tx);
+    });
+    const regId = await registerForHackathon({
+      hackathonId: 'hack_1',
+      organizerId: 'org_other',
+      userId: 'user_actor_1',
+      userName: 'Declined Judge',
+      userTitle: 'Builder',
+      preferredTrack: 'AI',
+      motivation: 'Compete cleanly'
+    });
+    expect(regId).toBe('hack_1_user_actor_1');
+  });
+
+  it('blocks assigning an already-approved participant as a judge in the same hackathon', async () => {
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => false })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_1',
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'hack_1_part_99',
+          data: () => ({
+            id: 'hack_1_part_99',
+            hackathonId: 'hack_1',
+            organizerId: 'org_1',
+            userId: 'part_99',
+            status: 'approved'
+          })
+        }
+      ]
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_1',
+        organizerId: 'org_1',
+        judgeId: 'part_99',
+        judgeName: 'Participant 99',
+        submissionIds: ['sub_1']
+      })
+    ).rejects.toThrow(/approved participant as a judge/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+
+  it('deleteFormingTeam blocks orphaned submissions/non-leader projects and deletes draft projects + resourceRefs atomically when clear', async () => {
+    // 1. Blocks when submissions exist
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_1', leaderId: 'user_actor_1', status: 'forming' })
+      })
+      .mockResolvedValueOnce({ exists: () => false }); // private/joinCode
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [{ id: 'user_actor_1' }] }) // members
+      .mockResolvedValueOnce({ docs: [] }) // initial resourceRefs
+      .mockResolvedValueOnce({ docs: [] }) // discoverTeamProjectsAndSubmissions resourceRefs
+      .mockResolvedValueOnce({ docs: [] }) // projects
+      .mockResolvedValueOnce({
+        docs: [{ id: 'sub_orphan', data: () => ({ id: 'sub_orphan', teamId: 'team_1', ownerId: 'user_actor_1' }) }]
+      }); // submissions
+
+    await expect(deleteFormingTeam('team_1')).rejects.toThrow(/associated submissions/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+
+    // 2. Deletes leader-owned draft project + resourceRefs + members + joinCode + team atomically
+    vi.clearAllMocks();
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_1', leaderId: 'user_actor_1', status: 'forming' })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ verifierHash: 'abcd'.repeat(16) })
+      }); // private/joinCode
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [{ id: 'user_actor_1' }] }) // members
+      .mockResolvedValueOnce({ docs: [{ id: 'project_proj_1', data: () => ({ resourceId: 'proj_1' }) }] }) // resourceRefs
+      .mockResolvedValueOnce({ docs: [{ id: 'project_proj_1', data: () => ({ resourceId: 'proj_1' }) }] }) // discover refs
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'proj_1',
+            data: () => ({
+              id: 'proj_1',
+              teamId: 'team_1',
+              ownerId: 'user_actor_1',
+              status: 'building'
+            })
+          }
+        ]
+      }) // projects
+      .mockResolvedValueOnce({ docs: [] }); // submissions
+
+    await deleteFormingTeam('team_1');
+
+    expect(mockBatchDelete).toHaveBeenCalledWith(expect.objectContaining({ path: 'projects/proj_1' }));
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1/resourceRefs/project_proj_1' })
+    );
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1/members/user_actor_1' })
+    );
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: `teamJoinCodes/${'abcd'.repeat(16)}` })
+    );
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1/private/joinCode' })
+    );
+    expect(mockBatchDelete).toHaveBeenCalledWith(expect.objectContaining({ path: 'teams/team_1' }));
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('saveProject, deleteProject, and saveSubmission atomically update linkedProjectIds/linkedSubmissionIds on team docs and deleteFormingTeam blocks teams with linkedSubmissionIds or teammate-owned linkedProjectIds', async () => {
+    await saveProject(
+      {
+        id: 'proj_new',
+        hackathonId: 'hack_1',
+        organizerId: 'org_1',
+        teamId: 'team_1',
+        ownerId: 'user_actor_1',
+        memberIds: ['user_actor_1'],
+        title: 'AI Pipeline',
+        problemStatement: 'Slow audits',
+        proposedSolution: 'Fast pipeline',
+        targetUsers: 'Judges',
+        technologies: ['TypeScript'],
+        roadmap: ['Step 1'],
+        tasks: [],
+        notes: '',
+        aiMentorApprovedSummary: '',
+        status: 'building'
+      },
+      true
+    );
+
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1' }),
+      expect.objectContaining({
+        linkedProjectIds: { __op: 'arrayUnion', vals: ['proj_new'] }
+      })
+    );
+
+    vi.clearAllMocks();
+    mockBatchCommit.mockResolvedValue(undefined);
+    await saveSubmission(
+      {
+        id: 'sub_new',
+        hackathonId: 'hack_1',
+        organizerId: 'org_1',
+        teamId: 'team_1',
+        teamName: 'Nova',
+        projectId: 'proj_new',
+        ownerId: 'user_actor_1',
+        memberIds: ['user_actor_1'],
+        memberNames: ['Actor'],
+        title: 'Nova Build',
+        shortDescription: 'Working prototype',
+        fullDescription: '',
+        problemStatement: '',
+        proposedSolution: '',
+        technologies: ['TypeScript'],
+        githubUrl: 'https://github.com/org/repo',
+        demoUrl: '',
+        videoUrl: '',
+        screenshotUrls: [],
+        track: 'AI',
+        status: 'submitted'
+      },
+      true
+    );
+
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1' }),
+      expect.objectContaining({
+        linkedSubmissionIds: { __op: 'arrayUnion', vals: ['sub_new'] }
+      })
+    );
+
+    vi.clearAllMocks();
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'proj_new', teamId: 'team_1' })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_1', linkedProjectIds: ['proj_new'] })
+      });
+    await deleteProject('proj_new');
+    expect(mockBatchDelete).toHaveBeenCalledWith(expect.objectContaining({ path: 'projects/proj_new' }));
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'teams/team_1' }),
+      expect.objectContaining({
+        linkedProjectIds: { __op: 'arrayRemove', vals: ['proj_new'] }
+      })
+    );
+
+    // Blocks deleting team if linkedSubmissionIds is non-empty even when sub query returns []
+    vi.clearAllMocks();
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        id: 'team_locked_sub',
+        leaderId: 'user_actor_1',
+        status: 'forming',
+        linkedSubmissionIds: ['sub_hidden']
+      })
+    });
+    await expect(deleteFormingTeam('team_locked_sub')).rejects.toThrow(/associated submissions/i);
+
+    // Blocks deleting team if teammate owns a project listed in linkedProjectIds
+    vi.clearAllMocks();
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'team_teammate_proj',
+          leaderId: 'user_actor_1',
+          status: 'forming',
+          linkedProjectIds: ['proj_teammate']
+        })
+      })
+      .mockResolvedValueOnce({ exists: () => false }) // private/joinCode
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'proj_teammate',
+          teamId: 'team_teammate_proj',
+          ownerId: 'member_2',
+          status: 'building'
+        })
+      });
+    mockGetDocs.mockResolvedValue({ docs: [] });
+
+    await expect(deleteFormingTeam('team_teammate_proj')).rejects.toThrow(/another member owns a project/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckSquare,
@@ -47,6 +47,8 @@ import type {
 } from '../types/domain';
 import { generateFirestoreId, isDeadlinePassed } from '../utils/validation';
 import {
+  clearLegacyUnscopedDrafts,
+  clearOfflineDraftWork,
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../services/hybridAI/inferenceManager';
@@ -73,8 +75,15 @@ import {
 } from '../i18n/statusLabels';
 
 export function BuilderWorkspacePage() {
+  const { user } = useAuth();
+  return <BuilderWorkspacePageInner key={user?.uid || 'anon'} />;
+}
+
+function BuilderWorkspacePageInner() {
   const { user, profile, emailVerified, isAdmin } = useAuth();
   const { locale, t } = useLanguage();
+  const ownerUid = user?.uid || '';
+  const activeUidRef = useRef(ownerUid);
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [registrations, setRegistrations] = useState<HackathonRegistration[]>([]);
@@ -95,31 +104,41 @@ export function BuilderWorkspacePage() {
   const [editTeamRoles, setEditTeamRoles] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
 
-  // Project forms (lazy-load cached local draft synchronously without effect setState)
+  // Project forms (lazy-load strictly UID-scoped offline draft after clearing any legacy unscoped keys)
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [projectTitle, setProjectTitle] = useState(
-    () =>
-      loadOfflineDraftWork<{ projectTitle?: string }>('builder_project')?.payload?.projectTitle ||
-      ''
-  );
+  const [projectTitle, setProjectTitle] = useState(() => {
+    clearLegacyUnscopedDrafts();
+    return (
+      loadOfflineDraftWork<{ projectTitle?: string }>('builder_project', ownerUid)?.payload
+        ?.projectTitle || ''
+    );
+  });
   const [problemStatement, setProblemStatement] = useState(
     () =>
-      loadOfflineDraftWork<{ problemStatement?: string }>('builder_project')?.payload
+      loadOfflineDraftWork<{ problemStatement?: string }>('builder_project', ownerUid)?.payload
         ?.problemStatement || ''
   );
   const [proposedSolution, setProposedSolution] = useState(
     () =>
-      loadOfflineDraftWork<{ proposedSolution?: string }>('builder_project')?.payload
+      loadOfflineDraftWork<{ proposedSolution?: string }>('builder_project', ownerUid)?.payload
         ?.proposedSolution || ''
   );
-  const [targetUsers, setTargetUsers] = useState('');
+  const [targetUsers, setTargetUsers] = useState(
+    () =>
+      loadOfflineDraftWork<{ targetUsers?: string }>('builder_project', ownerUid)?.payload
+        ?.targetUsers || ''
+  );
   const [techText, setTechText] = useState(
     () =>
-      loadOfflineDraftWork<{ techText?: string }>('builder_project')?.payload?.techText ||
-      'React, TypeScript, Firebase'
+      loadOfflineDraftWork<{ techText?: string }>('builder_project', ownerUid)?.payload
+        ?.techText || 'React, TypeScript, Firebase'
   );
-  const [projectNotes, setProjectNotes] = useState('');
+  const [projectNotes, setProjectNotes] = useState(
+    () =>
+      loadOfflineDraftWork<{ projectNotes?: string }>('builder_project', ownerUid)?.payload
+        ?.projectNotes || ''
+  );
   const [projectStatus, setProjectStatus] = useState<'ideation' | 'building'>('building');
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [activeProject, setActiveProject] = useState<Project | null>(null);
@@ -186,8 +205,8 @@ export function BuilderWorkspacePage() {
   }, [user]);
 
   const applyWorkspaceData = useCallback(
-    (data: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceData>>>) => {
-      if (!user) return;
+    (data: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceData>>>, expectedUid: string) => {
+      if (!user || activeUidRef.current !== expectedUid || user.uid !== expectedUid) return;
       if (data.loadErrors.length > 0) {
         setErrorMsg(data.loadErrors.join(' · '));
       }
@@ -223,32 +242,55 @@ export function BuilderWorkspacePage() {
   );
 
   const loadWorkspace = useCallback(async () => {
+    const capturedUid = user?.uid || '';
+    if (!capturedUid) return;
     const data = await fetchWorkspaceData();
-    if (data) applyWorkspaceData(data);
-  }, [applyWorkspaceData, fetchWorkspaceData]);
+    if (data) applyWorkspaceData(data, capturedUid);
+  }, [applyWorkspaceData, fetchWorkspaceData, user?.uid]);
 
   useEffect(() => {
+    activeUidRef.current = ownerUid;
     let active = true;
+    const capturedUid = ownerUid;
+    if (!capturedUid) return;
     void (async () => {
       const data = await fetchWorkspaceData();
-      if (!active || !data) return;
-      applyWorkspaceData(data);
+      if (!active || !data || activeUidRef.current !== capturedUid) return;
+      applyWorkspaceData(data, capturedUid);
     })();
     return () => {
       active = false;
     };
-  }, [applyWorkspaceData, fetchWorkspaceData, emailVerified]);
+  }, [applyWorkspaceData, fetchWorkspaceData, emailVerified, ownerUid]);
 
   useEffect(() => {
-    if (!editingProjectId && (projectTitle || problemStatement || proposedSolution)) {
-      saveOfflineDraftWork('builder_project', {
-        projectTitle,
-        problemStatement,
-        proposedSolution,
-        techText
-      });
+    if (!ownerUid || editingProjectId) return;
+    if (projectTitle || problemStatement || proposedSolution || targetUsers || projectNotes) {
+      saveOfflineDraftWork(
+        'builder_project',
+        {
+          projectTitle,
+          problemStatement,
+          proposedSolution,
+          targetUsers,
+          projectNotes,
+          techText
+        },
+        ownerUid
+      );
+    } else {
+      clearOfflineDraftWork('builder_project', ownerUid);
     }
-  }, [editingProjectId, projectTitle, problemStatement, proposedSolution, techText]);
+  }, [
+    ownerUid,
+    editingProjectId,
+    projectTitle,
+    problemStatement,
+    proposedSolution,
+    targetUsers,
+    projectNotes,
+    techText
+  ]);
 
   const resetProjectForm = () => {
     setEditingProjectId(null);
@@ -259,6 +301,9 @@ export function BuilderWorkspacePage() {
     setProjectNotes('');
     setTechText('React, TypeScript, Firebase');
     setProjectStatus('building');
+    if (ownerUid) {
+      clearOfflineDraftWork('builder_project', ownerUid);
+    }
   };
 
   const loadProjectIntoForm = (p: Project) => {
@@ -486,6 +531,9 @@ export function BuilderWorkspacePage() {
     setErrorMsg('');
     try {
       await deleteFormingTeam(tm.id);
+      if (projects.some((p) => p.teamId === tm.id && p.id === editingProjectId)) {
+        resetProjectForm();
+      }
       await loadWorkspace();
       setFeedback(locale === 'ar' ? `تم حذف الفريق "${tm.name}".` : `Forming team "${tm.name}" deleted.`);
     } catch (err) {

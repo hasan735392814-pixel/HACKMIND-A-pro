@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
 import {
@@ -15,6 +15,7 @@ import {
 import { ensureVerifiedIdToken, useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  adminListAllHackathons,
   assignJudgeToHackathon,
   deleteDraftHackathon,
   deleteJudgeAssignment,
@@ -58,13 +59,17 @@ import type {
   UserProfile
 } from '../types/domain';
 import { generateFirestoreId } from '../utils/validation';
-import { getAllowedHackathonStatusOptions } from '../utils/hackathonStatus';
+import {
+  getAllowedHackathonStatusOptions,
+  isHackathonJudgingLocked
+} from '../utils/hackathonStatus';
 import {
   formatActionableError,
   indexOrganizerRegistrations
 } from '../utils/registrationResolution';
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
+import { OrganizerHackathonSelector } from '../components/organizer/OrganizerHackathonSelector';
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
@@ -167,40 +172,98 @@ export function OrganizerStudioPage() {
   const [savedResultsDoc, setSavedResultsDoc] = useState<HackathonResults | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [studioLoading, setStudioLoading] = useState(false);
+  const [studioLoadError, setStudioLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const loadedOrganizerIdsRef = useRef<Set<string>>(new Set());
 
-  const fetchStudioData = useCallback(async () => {
-    if (!user) return null;
-    let studioLoadError = '';
-    const [hacks, regs, tms, subs, evals, jList, assigns, spList] = await Promise.all([
-      listOrganizerHackathons(user.uid).catch((err) => {
-        studioLoadError = formatActionableError(err, 'Failed to load organizer hackathons.');
-        return [] as Hackathon[];
-      }),
-      listOrganizerRegistrations(user.uid).catch(() => []),
-      listOrganizerTeams(user.uid).catch(() => []),
-      listOrganizerSubmissions(user.uid).catch(() => []),
-      listOrganizerEvaluations(user.uid).catch(() => []),
-      listJudgeDirectory().catch(() => []),
-      listJudgeAssignmentsByOrganizer(user.uid).catch(() => []),
-      listSponsorRecords(user.uid).catch(() => [])
+  const fetchScopedCollectionsForOrganizer = useCallback(async (targetOrgId: string) => {
+    const [regs, tms, subs, evals, assigns, spList] = await Promise.all([
+      listOrganizerRegistrations(targetOrgId).catch(() => []),
+      listOrganizerTeams(targetOrgId).catch(() => []),
+      listOrganizerSubmissions(targetOrgId).catch(() => []),
+      listOrganizerEvaluations(targetOrgId).catch(() => []),
+      listJudgeAssignmentsByOrganizer(targetOrgId).catch(() => []),
+      listSponsorRecords(targetOrgId).catch(() => [])
     ]);
     return {
-      studioLoadError,
-      hacks,
       regs,
       tms,
       subs,
       evals,
-      jList,
       assigns,
-      spList: spList.filter((sp) => sp.organizerId === user.uid)
+      spList: spList.filter((sp) => sp.organizerId === targetOrgId)
     };
-  }, [user]);
+  }, []);
+
+  const mergeById = <T extends { id: string }>(primary: T[], secondary: T[]): T[] => {
+    const map = new Map<string, T>();
+    for (const item of primary) map.set(item.id, item);
+    for (const item of secondary) {
+      if (!map.has(item.id)) map.set(item.id, item);
+    }
+    return Array.from(map.values());
+  };
+
+  const fetchStudioData = useCallback(async () => {
+    if (!user) return null;
+    let loadError = '';
+    const hacksPromise = isAdmin
+      ? adminListAllHackathons().catch((err) => {
+          loadError = formatActionableError(err, 'Failed to load hackathons.');
+          return [] as Hackathon[];
+        })
+      : listOrganizerHackathons(user.uid).catch((err) => {
+          loadError = formatActionableError(err, 'Failed to load organizer hackathons.');
+          return [] as Hackathon[];
+        });
+
+    const [hacks, ownScope, jList] = await Promise.all([
+      hacksPromise,
+      fetchScopedCollectionsForOrganizer(user.uid),
+      listJudgeDirectory().catch(() => [])
+    ]);
+
+    const sortedHacks = [...hacks].sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    const loadedOrgs = new Set<string>([user.uid]);
+    let mergedScope = ownScope;
+
+    const firstExternalOrgId = isAdmin
+      ? sortedHacks.find((h) => h.organizerId && h.organizerId !== user.uid)?.organizerId
+      : undefined;
+
+    if (isAdmin && firstExternalOrgId && !ownScope.subs.length) {
+      const extraScope = await fetchScopedCollectionsForOrganizer(firstExternalOrgId);
+      loadedOrgs.add(firstExternalOrgId);
+      mergedScope = {
+        regs: mergeById(ownScope.regs, extraScope.regs),
+        tms: mergeById(ownScope.tms, extraScope.tms),
+        subs: mergeById(ownScope.subs, extraScope.subs),
+        evals: mergeById(ownScope.evals, extraScope.evals),
+        assigns: mergeById(ownScope.assigns, extraScope.assigns),
+        spList: mergeById(ownScope.spList, extraScope.spList)
+      };
+    }
+
+    loadedOrganizerIdsRef.current = loadedOrgs;
+
+    return {
+      studioLoadError: loadError,
+      hacks: sortedHacks,
+      regs: mergedScope.regs,
+      tms: mergedScope.tms,
+      subs: mergedScope.subs,
+      evals: mergedScope.evals,
+      jList,
+      assigns: mergedScope.assigns,
+      spList: mergedScope.spList
+    };
+  }, [fetchScopedCollectionsForOrganizer, isAdmin, user]);
 
   const applyStudioData = useCallback(
     (data: NonNullable<Awaited<ReturnType<typeof fetchStudioData>>>) => {
+      setStudioLoadError(data.studioLoadError);
       if (data.studioLoadError) {
         setErrorMsg(data.studioLoadError);
       }
@@ -212,32 +275,97 @@ export function OrganizerStudioPage() {
       setJudges(data.jList);
       setAssignments(data.assigns);
       setSponsors(data.spList);
-      setSelectedHackathonId((prev) => prev || data.hacks[0]?.id || '');
+      setSelectedHackathonId((prev) => {
+        if (prev && data.hacks.some((h) => h.id === prev)) return prev;
+        return data.hacks[0]?.id || '';
+      });
     },
     []
   );
 
   const loadAll = useCallback(async () => {
-    const data = await fetchStudioData();
-    if (data) applyStudioData(data);
-  }, [applyStudioData, fetchStudioData]);
+    if (!user) return;
+    setStudioLoading(true);
+    setStudioLoadError('');
+    try {
+      const data = await fetchStudioData();
+      if (data) applyStudioData(data);
+    } finally {
+      setStudioLoading(false);
+    }
+  }, [applyStudioData, fetchStudioData, user]);
 
   useEffect(() => {
     let active = true;
+    loadedOrganizerIdsRef.current = new Set();
+    if (!user) {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setHackathons([]);
+        setSelectedHackathonId('');
+        setSelectedJudgeId('');
+        setSelectedSubIds([]);
+        setSavedResultsDoc(null);
+        setComputedRankings([]);
+        setStudioLoading(false);
+        setStudioLoadError('');
+      });
+      return () => {
+        active = false;
+      };
+    }
     void (async () => {
-      const data = await fetchStudioData();
-      if (!active || !data) return;
-      applyStudioData(data);
+      setStudioLoading(true);
+      setStudioLoadError('');
+      try {
+        const data = await fetchStudioData();
+        if (!active || !data) return;
+        applyStudioData(data);
+      } finally {
+        if (active) setStudioLoading(false);
+      }
     })();
     return () => {
       active = false;
     };
-  }, [applyStudioData, fetchStudioData]);
+  }, [applyStudioData, fetchStudioData, user]);
+
+  // If an admin selects a hackathon belonging to another organizer whose scoped collections aren't loaded yet, fetch them
+  useEffect(() => {
+    let active = true;
+    if (!isAdmin || !selectedHackathonId) return;
+    const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    const targetOrgId = targetHack?.organizerId;
+    if (!targetOrgId || loadedOrganizerIdsRef.current.has(targetOrgId)) return;
+
+    loadedOrganizerIdsRef.current.add(targetOrgId);
+    void fetchScopedCollectionsForOrganizer(targetOrgId).then((extraScope) => {
+      if (!active) return;
+      setRegistrations((prev) => mergeById(prev, extraScope.regs));
+      setTeams((prev) => mergeById(prev, extraScope.tms));
+      setSubmissions((prev) => mergeById(prev, extraScope.subs));
+      setEvaluations((prev) => mergeById(prev, extraScope.evals));
+      setAssignments((prev) => mergeById(prev, extraScope.assigns));
+      setSponsors((prev) => mergeById(prev, extraScope.spList));
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchScopedCollectionsForOrganizer, hackathons, isAdmin, selectedHackathonId]);
 
   // Load saved/published results doc when selectedHackathonId changes
   useEffect(() => {
     let active = true;
-    if (!selectedHackathonId) return;
+    if (!selectedHackathonId) {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setSavedResultsDoc(null);
+        setComputedRankings([]);
+      });
+      return () => {
+        active = false;
+      };
+    }
     void getHackathonResults(selectedHackathonId)
       .then((resDoc) => {
         if (!active) return;
@@ -684,13 +812,22 @@ export function OrganizerStudioPage() {
     }
     const judgeProfile = judges.find((j) => j.uid === selectedJudgeId);
     if (!judgeProfile) return;
+    const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    if (isHackathonJudgingLocked(targetHack)) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تم إغلاق التحكيم وتعيين المحكمين لأن الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
+          : 'Judging and judge assignments are locked because this hackathon is completed with published results.'
+      );
+      return;
+    }
 
     setBusy(true);
     setErrorMsg('');
     try {
       await assignJudgeToHackathon({
         hackathonId: selectedHackathonId,
-        organizerId: user.uid,
+        organizerId: targetHack?.organizerId || user.uid,
         judgeId: judgeProfile.uid,
         judgeName: judgeProfile.displayName,
         submissionIds: selectedSubIds
@@ -709,6 +846,15 @@ export function OrganizerStudioPage() {
   };
 
   const handleRemoveAssignment = async (assignment: JudgeAssignment) => {
+    const assignHack = hackathons.find((h) => h.id === assignment.hackathonId);
+    if (isHackathonJudgingLocked(assignHack)) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'لا يمكن إزالة تكليف محكم بعد إكمال الهاكاثون ونشر النتائج الرسمية.'
+          : 'Cannot remove judge assignments after the hackathon is completed with published results.'
+      );
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
     setFeedback('');
@@ -779,7 +925,7 @@ export function OrganizerStudioPage() {
     try {
       await saveHackathonResults({
         hackathonId: selectedHackathonId,
-        organizerId: user.uid,
+        organizerId: targetHack?.organizerId || user.uid,
         published: publishFinal,
         rankings: computedRankings
       });
@@ -912,6 +1058,7 @@ export function OrganizerStudioPage() {
     (a) => a.hackathonId === selectedHackathonId && a.judgeId === selectedJudgeId
   );
   const selectedHackObj = hackathons.find((h) => h.id === selectedHackathonId);
+  const isSelectedHackathonJudgingClosed = isHackathonJudgingLocked(selectedHackObj);
   const resultsAlreadyPublished = Boolean(
     savedResultsDoc?.published || selectedHackObj?.resultsPublished
   );
@@ -1938,22 +2085,30 @@ export function OrganizerStudioPage() {
             {locale === 'ar' ? 'تعيين المحكمين للتسليمات' : 'Assign Judges to Submissions'}
           </h2>
 
+          {isSelectedHackathonJudgingClosed && (
+            <StatusAlert tone="warning">
+              {locale === 'ar'
+                ? 'تم إقفال تعيين المحكمين وإدارتهم لهذا الهاكاثون لأنه مكتمل وتم نشر نتائجه الرسمية.'
+                : 'Judging closed: judge assignments are locked because this hackathon is completed and results are published.'}
+            </StatusAlert>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">
-                {locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}
-              </label>
-              <select
-                value={selectedHackathonId}
-                onChange={(e) => handleSelectHackathonChange(e.target.value)}
-                className={`${SELECT_CLS} w-full`}
-              >
-                {hackathons.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.title}
-                  </option>
-                ))}
-              </select>
+              <OrganizerHackathonSelector
+                id="judging-hackathon-select"
+                label={locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}
+                hackathons={hackathons}
+                selectedHackathonId={selectedHackathonId}
+                onSelectHackathon={handleSelectHackathonChange}
+                loading={studioLoading}
+                errorMessage={studioLoadError}
+                onRetry={() => void loadAll()}
+                onCreateHackathon={() => setActiveTab('events')}
+                locale={locale}
+                currentUserId={user?.uid}
+                isAdmin={isAdmin}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">
@@ -1961,8 +2116,9 @@ export function OrganizerStudioPage() {
               </label>
               <select
                 value={selectedJudgeId}
+                disabled={busy || isSelectedHackathonJudgingClosed}
                 onChange={(e) => handleSelectJudgeChange(e.target.value)}
-                className={`${SELECT_CLS} w-full`}
+                className={`${SELECT_CLS} w-full disabled:opacity-60`}
               >
                 <option value="">{locale === 'ar' ? 'اختر محكماً...' : 'Select judge...'}</option>
                 {judges.map((j) => (
@@ -1998,12 +2154,17 @@ export function OrganizerStudioPage() {
                   return (
                     <label
                       key={sub.id}
-                      className="flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
+                      className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs transition-colors ${
+                        isSelectedHackathonJudgingClosed
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                      }`}
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={busy || isSelectedHackathonJudgingClosed}
                           onChange={() =>
                             setSelectedSubIds((prev) =>
                               checked ? prev.filter((id) => id !== sub.id) : [...prev, sub.id]
@@ -2026,7 +2187,7 @@ export function OrganizerStudioPage() {
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || isSelectedHackathonJudgingClosed}
             onClick={() => void handleAssignJudge()}
             className={BTN_PRIMARY_CLS}
           >
@@ -2044,7 +2205,10 @@ export function OrganizerStudioPage() {
               <div className="text-xs font-semibold text-slate-900 dark:text-white">
                 {locale === 'ar' ? 'التكليفات النشطة' : 'Active Assignments'}
               </div>
-              {assignments.map((a) => (
+              {assignments.map((a) => {
+                const assignHack = hackathons.find((h) => h.id === a.hackathonId);
+                const assignClosed = isHackathonJudgingLocked(assignHack);
+                return (
                 <div
                   key={a.id}
                   className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3"
@@ -2060,6 +2224,11 @@ export function OrganizerStudioPage() {
                     <StatusChip tone={a.status === 'accepted' ? 'success' : a.status === 'declined' ? 'danger' : 'warning'}>
                       {formatAssignmentStatus(a.status, locale)}
                     </StatusChip>
+                    {assignClosed && (
+                      <StatusChip tone="danger">
+                        {locale === 'ar' ? 'مغلق (النتائج منشورة)' : 'Locked (Results Published)'}
+                      </StatusChip>
+                    )}
                     {a.conflictDeclared && (
                       <StatusChip tone="danger">
                         {locale === 'ar' ? 'تعارض معلن' : 'Conflict Declared'}
@@ -2067,16 +2236,17 @@ export function OrganizerStudioPage() {
                     )}
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || assignClosed}
                       onClick={() => void handleRemoveAssignment(a)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={locale === 'ar' ? 'إزالة التكليف' : 'Remove assignment'}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -2134,20 +2304,21 @@ export function OrganizerStudioPage() {
 
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex-1 min-w-[220px]">
-              <label className="block text-xs font-medium mb-1">
-                {locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}
-              </label>
-              <select
-                value={selectedHackathonId}
-                onChange={(e) => handleSelectHackathonChange(e.target.value)}
-                className={`${SELECT_CLS} w-full`}
-              >
-                {hackathons.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.title} ({formatHackathonStatus(h.status, locale)})
-                  </option>
-                ))}
-              </select>
+              <OrganizerHackathonSelector
+                id="results-hackathon-select"
+                label={locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}
+                hackathons={hackathons}
+                selectedHackathonId={selectedHackathonId}
+                onSelectHackathon={handleSelectHackathonChange}
+                loading={studioLoading}
+                errorMessage={studioLoadError}
+                onRetry={() => void loadAll()}
+                onCreateHackathon={() => setActiveTab('events')}
+                locale={locale}
+                currentUserId={user?.uid}
+                isAdmin={isAdmin}
+                includeStatusInOption
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">

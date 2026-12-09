@@ -200,8 +200,9 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
   inferenceSource: string;
   fromCache: boolean;
   geminiRequestsUsed: number;
+  judgeId?: string;
 }): AIJudgingRecommendation | null {
-  const { raw, cacheKey, bundle, modelUsed, inferenceSource, fromCache, geminiRequestsUsed } = params;
+  const { raw, cacheKey, bundle, modelUsed, inferenceSource, fromCache, geminiRequestsUsed, judgeId } = params;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const obj = raw as Record<string, unknown>;
@@ -248,6 +249,7 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
   return {
     recommendationId: `rec_${bundle.submissionId}_${Date.now().toString(36)}`,
     cacheKey,
+    ...(judgeId ? { judgeId } : {}),
     projectId: bundle.projectId,
     submissionId: bundle.submissionId,
     repoUrl: bundle.sanitizedSubmission.githubUrl,
@@ -309,6 +311,21 @@ export class QuotaProtectedJudgingAnalyzer {
     return this.getState();
   }
 
+  resetSessionState(): void {
+    this.state = {
+      quotaSafeMode: true,
+      geminiAuthorizedForRun: false,
+      requestInFlight: false,
+      activeSubmissionId: null,
+      requestsSentSession: 0,
+      cacheHitsSession: 0,
+      lastRetryDelayMs: null,
+      quotaStopped: false,
+      quotaStopReason: null,
+      preferredInferenceMode: InferenceMode.ONLY_IN_CLOUD
+    };
+  }
+
   /**
    * Hydrogen judge_evidence is permanently locked to ONLY_IN_CLOUD.
    */
@@ -361,7 +378,7 @@ export class QuotaProtectedJudgingAnalyzer {
 
     // 1. Deterministic composite cache lookup (0 Gemini quota, never requires live authorization)
     if (!forceBypassCache) {
-      const cached = getCachedAIAnalysis(cacheKey);
+      const cached = getCachedAIAnalysis(cacheKey, userId);
       if (cached) {
         this.state.cacheHitsSession += 1;
         return {
@@ -493,6 +510,7 @@ export class QuotaProtectedJudgingAnalyzer {
             jobId: `job_${bundle.submissionId}`,
             submissionId: bundle.submissionId,
             projectId: bundle.projectId,
+            ...(userId ? { judgeId: userId } : {}),
             repoUrl: bundle.sanitizedSubmission.githubUrl,
             commitSha: bundle.coverage.commitSha,
             criteriaVersion: CRITERIA_VERSION,
@@ -532,6 +550,7 @@ export class QuotaProtectedJudgingAnalyzer {
             jobId: `job_${bundle.submissionId}`,
             submissionId: bundle.submissionId,
             projectId: bundle.projectId,
+            ...(userId ? { judgeId: userId } : {}),
             repoUrl: bundle.sanitizedSubmission.githubUrl,
             commitSha: bundle.coverage.commitSha,
             criteriaVersion: CRITERIA_VERSION,
@@ -597,7 +616,8 @@ export class QuotaProtectedJudgingAnalyzer {
               ? 'IN_CLOUD'
               : result.statusIndicator,
         fromCache: false,
-        geminiRequestsUsed: requestsSentThisRun
+        geminiRequestsUsed: requestsSentThisRun,
+        judgeId: userId
       });
 
       if (!normalized) {
@@ -611,7 +631,7 @@ export class QuotaProtectedJudgingAnalyzer {
         };
       }
 
-      saveCachedAIAnalysis(normalized);
+      saveCachedAIAnalysis(normalized, userId);
 
       return {
         ok: true,

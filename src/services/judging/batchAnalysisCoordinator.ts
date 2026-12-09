@@ -51,6 +51,7 @@ const CHECKPOINT_STORAGE_PREFIX = 'hackmind_judge_batch_ckpt_v1:';
 export interface PersistentBatchCheckpoint {
   version: 1;
   auditSessionId?: string;
+  judgeId?: string;
   submissionId: string;
   repoFullName: string | null;
   commitSha: string | null;
@@ -90,6 +91,7 @@ interface FetchedBatchSliceCacheEntry {
 }
 
 interface SessionBatchMemoryState {
+  judgeId?: string;
   submissionId: string;
   commitSha: string | null;
   locale: 'en' | 'ar';
@@ -112,6 +114,11 @@ interface SessionBatchMemoryState {
 const sessionMemoryCheckpoints = new Map<string, SessionBatchMemoryState>();
 const activeSubmissionRuns = new Map<string, Promise<RunResumableJudgeAnalysisResult>>();
 
+function buildScopedCheckpointKey(submissionId: string, userId?: string): string {
+  const cleanUid = (userId || '').trim();
+  return cleanUid ? `${submissionId}::u:${cleanUid}` : submissionId;
+}
+
 function canUseLocalStorage(): boolean {
   try {
     return typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
@@ -120,15 +127,22 @@ function canUseLocalStorage(): boolean {
   }
 }
 
-export function getSavedAnalysisCheckpoint(submissionId: string): PersistentBatchCheckpoint | null {
+export function getSavedAnalysisCheckpoint(
+  submissionId: string,
+  userId?: string
+): PersistentBatchCheckpoint | null {
   if (!submissionId || !canUseLocalStorage()) return null;
+  const cleanUid = (userId || '').trim();
   try {
-    const raw = localStorage.getItem(`${CHECKPOINT_STORAGE_PREFIX}${submissionId}`);
+    const raw = localStorage.getItem(
+      `${CHECKPOINT_STORAGE_PREFIX}${buildScopedCheckpointKey(submissionId, cleanUid)}`
+    );
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistentBatchCheckpoint>;
     if (
       parsed.version !== 1 ||
       parsed.submissionId !== submissionId ||
+      (cleanUid && parsed.judgeId && parsed.judgeId !== cleanUid) ||
       !Array.isArray(parsed.batchPlanPaths) ||
       !Array.isArray(parsed.validatedBatchOutputs) ||
       typeof parsed.completedBatches !== 'number' ||
@@ -142,24 +156,29 @@ export function getSavedAnalysisCheckpoint(submissionId: string): PersistentBatc
   }
 }
 
-function saveAnalysisCheckpoint(checkpoint: PersistentBatchCheckpoint): void {
+function saveAnalysisCheckpoint(checkpoint: PersistentBatchCheckpoint, userId?: string): void {
   if (!canUseLocalStorage()) return;
+  const cleanUid = (userId || checkpoint.judgeId || '').trim();
   try {
+    const payload: PersistentBatchCheckpoint = cleanUid
+      ? { ...checkpoint, judgeId: cleanUid }
+      : checkpoint;
     localStorage.setItem(
-      `${CHECKPOINT_STORAGE_PREFIX}${checkpoint.submissionId}`,
-      JSON.stringify(checkpoint)
+      `${CHECKPOINT_STORAGE_PREFIX}${buildScopedCheckpointKey(checkpoint.submissionId, cleanUid)}`,
+      JSON.stringify(payload)
     );
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function clearAnalysisCheckpoint(submissionId: string): void {
+export function clearAnalysisCheckpoint(submissionId: string, userId?: string): void {
   if (!submissionId) return;
-  sessionMemoryCheckpoints.delete(submissionId);
+  const scopedKey = buildScopedCheckpointKey(submissionId, userId);
+  sessionMemoryCheckpoints.delete(scopedKey);
   if (canUseLocalStorage()) {
     try {
-      localStorage.removeItem(`${CHECKPOINT_STORAGE_PREFIX}${submissionId}`);
+      localStorage.removeItem(`${CHECKPOINT_STORAGE_PREFIX}${scopedKey}`);
     } catch {
       // Ignore storage errors
     }
@@ -168,6 +187,20 @@ export function clearAnalysisCheckpoint(submissionId: string): void {
 
 export function clearAllAnalysisMemoryCaches(): void {
   sessionMemoryCheckpoints.clear();
+  if (canUseLocalStorage()) {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(CHECKPOINT_STORAGE_PREFIX)) {
+          keysToRemove.push(k);
+        }
+      }
+      for (const k of keysToRemove) localStorage.removeItem(k);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 }
 
 export function buildBoundedRepoBatches(
@@ -250,7 +283,9 @@ export interface RunResumableJudgeAnalysisResult {
 export async function runResumableJudgeAnalysis(
   params: RunResumableJudgeAnalysisParams
 ): Promise<RunResumableJudgeAnalysisResult> {
-  const submissionKey = params.submission?.id || '';
+  const submissionKey = params.submission?.id
+    ? buildScopedCheckpointKey(params.submission.id, params.userId)
+    : '';
   if (submissionKey) {
     const existingRun = activeSubmissionRuns.get(submissionKey);
     if (existingRun) {
@@ -319,13 +354,14 @@ async function executeResumableJudgeAnalysisInternal(
     }
   });
 
-  const existingDiskCheckpoint = getSavedAnalysisCheckpoint(submission.id);
+  const scopedCkptKey = buildScopedCheckpointKey(submission.id, userId);
+  const existingDiskCheckpoint = getSavedAnalysisCheckpoint(submission.id, userId);
   const savedDiskCheckpoint = resumeIfAvailable ? existingDiskCheckpoint : null;
   const preservedFreshRestartBackup = !resumeIfAvailable ? existingDiskCheckpoint : null;
   if (!resumeIfAvailable) {
-    sessionMemoryCheckpoints.delete(submission.id);
+    sessionMemoryCheckpoints.delete(scopedCkptKey);
   }
-  const savedMem = resumeIfAvailable ? sessionMemoryCheckpoints.get(submission.id) : undefined;
+  const savedMem = resumeIfAvailable ? sessionMemoryCheckpoints.get(scopedCkptKey) : undefined;
 
   const [freshPlan, demoProbe] = await Promise.all([
     discoverGitHubRepoPlan(submission.githubUrl, {
@@ -470,7 +506,7 @@ async function executeResumableJudgeAnalysisInternal(
     (savedDiskCheckpoint!.completedBatches > 0 || savedDiskCheckpoint!.failedBatchIndex !== undefined);
 
   if (savedDiskCheckpoint && !canResumeDisk) {
-    clearAnalysisCheckpoint(submission.id);
+    clearAnalysisCheckpoint(submission.id, userId);
   }
 
   const activeCiCheckNote = !freshPlan.commitSha
@@ -642,6 +678,7 @@ async function executeResumableJudgeAnalysisInternal(
     batchRetryAttempts?: number
   ): PersistentBatchCheckpoint => {
     const memState: SessionBatchMemoryState = {
+      ...(userId ? { judgeId: userId } : {}),
       submissionId: submission.id,
       commitSha: freshPlan.commitSha,
       locale,
@@ -660,7 +697,7 @@ async function executeResumableJudgeAnalysisInternal(
       validatedBatchOutputs: [...validatedBatchOutputs],
       lastAiResult
     };
-    sessionMemoryCheckpoints.set(submission.id, memState);
+    sessionMemoryCheckpoints.set(scopedCkptKey, memState);
 
     const pendingBatchIndices: number[] = [];
     for (let idx = completedBatches; idx < batches.length; idx++) {
@@ -681,6 +718,7 @@ async function executeResumableJudgeAnalysisInternal(
     const ckpt: PersistentBatchCheckpoint = {
       version: 1,
       auditSessionId,
+      ...(userId ? { judgeId: userId } : {}),
       submissionId: submission.id,
       repoFullName: freshPlan.repoFullName,
       commitSha: freshPlan.commitSha,
@@ -717,7 +755,7 @@ async function executeResumableJudgeAnalysisInternal(
       ...(lastError ? { lastError } : {}),
       updatedAt: new Date().toISOString()
     };
-    saveAnalysisCheckpoint(ckpt);
+    saveAnalysisCheckpoint(ckpt, userId);
     return ckpt;
   };
 
@@ -833,7 +871,7 @@ async function executeResumableJudgeAnalysisInternal(
         ciCheckNote: ciNote
       }
     });
-    clearAnalysisCheckpoint(submission.id);
+    clearAnalysisCheckpoint(submission.id, userId);
     onProgress?.({
       stage: zeroBatchStatus === 'COMPLETED' ? 'completed' : 'interrupted',
       currentBatch: !allowLiveGemini || res?.ok ? 1 : 0,
@@ -1266,7 +1304,7 @@ async function executeResumableJudgeAnalysisInternal(
 
   let finalCheckpoint: PersistentBatchCheckpoint | null;
   if (canRestorePriorCheckpointOnZeroBatchFail && preservedFreshRestartBackup) {
-    saveAnalysisCheckpoint(preservedFreshRestartBackup);
+    saveAnalysisCheckpoint(preservedFreshRestartBackup, userId);
     finalCheckpoint = preservedFreshRestartBackup;
   } else if (isResumable && isRecoverableFailure) {
     finalCheckpoint = persistCheckpointSnapshot(
@@ -1279,7 +1317,7 @@ async function executeResumableJudgeAnalysisInternal(
       lastAiResult?.retryAttempts
     );
   } else {
-    clearAnalysisCheckpoint(submission.id);
+    clearAnalysisCheckpoint(submission.id, userId);
     finalCheckpoint = null;
   }
 

@@ -373,26 +373,94 @@ function formatActionableErrorMessage(
 }
 
 const OFFLINE_DRAFT_PREFIX = 'hackmind_offline_ai_draft_';
+const LEGACY_UNSCOPED_DRAFT_KEYS = ['builder_project', 'submission_form', 'mentor'] as const;
 
-export function saveOfflineDraftWork(key: string, payload: unknown): void {
+function buildOfflineDraftStorageKey(key: string, userId?: string): string {
+  const cleanKey = (key || '').trim();
+  const cleanUid = (userId || '').trim();
+  return cleanUid ? `${OFFLINE_DRAFT_PREFIX}u_${cleanUid}__${cleanKey}` : `${OFFLINE_DRAFT_PREFIX}${cleanKey}`;
+}
+
+export function clearLegacyUnscopedDrafts(): void {
   if (typeof localStorage === 'undefined') return;
   try {
+    for (const legacyKey of LEGACY_UNSCOPED_DRAFT_KEYS) {
+      localStorage.removeItem(`${OFFLINE_DRAFT_PREFIX}${legacyKey}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function saveOfflineDraftWork(key: string, payload: unknown, userId?: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanUid = (userId || '').trim();
+  if (!cleanUid) return;
+  try {
     localStorage.setItem(
-      `${OFFLINE_DRAFT_PREFIX}${key}`,
-      JSON.stringify({ savedAt: new Date().toISOString(), payload })
+      buildOfflineDraftStorageKey(key, cleanUid),
+      JSON.stringify({ savedAt: new Date().toISOString(), ownerUid: cleanUid, payload })
     );
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function loadOfflineDraftWork<T>(key: string): { savedAt: string; payload: T } | null {
+export function loadOfflineDraftWork<T>(
+  key: string,
+  userId?: string
+): { savedAt: string; payload: T } | null {
   if (typeof localStorage === 'undefined') return null;
+  const cleanUid = (userId || '').trim();
+  if (!cleanUid) return null;
   try {
-    const raw = localStorage.getItem(`${OFFLINE_DRAFT_PREFIX}${key}`);
-    return raw ? (JSON.parse(raw) as { savedAt: string; payload: T }) : null;
+    const raw = localStorage.getItem(buildOfflineDraftStorageKey(key, cleanUid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: string; ownerUid?: string; payload?: T };
+    if (!parsed || typeof parsed !== 'object' || parsed.ownerUid !== cleanUid || !parsed.payload) {
+      return null;
+    }
+    return {
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+      payload: parsed.payload
+    };
   } catch {
     return null;
+  }
+}
+
+export function clearOfflineDraftWork(key: string, userId?: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanUid = (userId || '').trim();
+  try {
+    if (cleanUid) {
+      localStorage.removeItem(buildOfflineDraftStorageKey(key, cleanUid));
+    } else {
+      localStorage.removeItem(`${OFFLINE_DRAFT_PREFIX}${(key || '').trim()}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAllOfflineDraftWork(userId?: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const cleanUid = (userId || '').trim();
+  const scopedPrefix = cleanUid ? `${OFFLINE_DRAFT_PREFIX}u_${cleanUid}__` : OFFLINE_DRAFT_PREFIX;
+  try {
+    clearLegacyUnscopedDrafts();
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(scopedPrefix)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 

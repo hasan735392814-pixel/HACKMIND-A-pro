@@ -410,6 +410,7 @@ describe('Judging V2 UI — Persisted Coverage Reconciliation & Stale Checkpoint
       jobId: 'job_cp_v2',
       submissionId: 'sub_culturepulse',
       projectId: 'proj_culturepulse',
+      judgeId: 'judge_1',
       repoUrl: REPO_URL,
       defaultBranch: 'main',
       commitSha: COMMIT_SHA,
@@ -433,6 +434,7 @@ describe('Judging V2 UI — Persisted Coverage Reconciliation & Stale Checkpoint
       jobId: 'job_cp_legacy',
       submissionId: 'sub_culturepulse',
       projectId: 'proj_culturepulse',
+      judgeId: 'judge_1',
       repoUrl: REPO_URL,
       defaultBranch: 'main',
       commitSha: COMMIT_SHA,
@@ -498,26 +500,30 @@ describe('Judging V2 UI — Persisted Coverage Reconciliation & Stale Checkpoint
     const legacyBundle = makeLegacyBundle22_8_42();
     const completeBundle = makeCompleteBundle36_0_36();
 
-    saveJudgingV2Checkpoint({
-      jobId: 'job_cp_legacy_only',
-      submissionId: 'sub_culturepulse',
-      projectId: 'proj_culturepulse',
-      repoUrl: REPO_URL,
-      defaultBranch: 'main',
-      commitSha: COMMIT_SHA,
-      criteriaVersion: CRITERIA_VERSION,
-      analysisVersion: ANALYSIS_VERSION,
-      evidenceCollectorVersion: 'v2.collector.1',
-      status: 'EVIDENCE_READY',
-      completedBatches: 3,
-      totalBatches: 3,
-      inspectedPaths: ['src/App.tsx'],
-      evidenceBundle: legacyBundle,
-      aiRecommendation: null,
-      lastError: null,
-      quotaStopped: false,
-      updatedAt: '2026-11-24T09:00:00Z'
-    });
+    saveJudgingV2Checkpoint(
+      {
+        jobId: 'job_cp_legacy_only',
+        submissionId: 'sub_culturepulse',
+        projectId: 'proj_culturepulse',
+        judgeId: 'judge_1',
+        repoUrl: REPO_URL,
+        defaultBranch: 'main',
+        commitSha: COMMIT_SHA,
+        criteriaVersion: CRITERIA_VERSION,
+        analysisVersion: ANALYSIS_VERSION,
+        evidenceCollectorVersion: 'v2.collector.1',
+        status: 'EVIDENCE_READY',
+        completedBatches: 3,
+        totalBatches: 3,
+        inspectedPaths: ['src/App.tsx'],
+        evidenceBundle: legacyBundle,
+        aiRecommendation: null,
+        lastError: null,
+        quotaStopped: false,
+        updatedAt: '2026-11-24T09:00:00Z'
+      },
+      { allowReplaceCompleted: true }
+    );
 
     mockCollectProjectEvidence.mockResolvedValueOnce({
       bundle: completeBundle,
@@ -554,7 +560,8 @@ describe('Judging V2 UI — Persisted Coverage Reconciliation & Stale Checkpoint
     const resolved = resolveEvidenceForSubmission({
       submissionId: 'sub_culturepulse',
       projectId: 'proj_culturepulse',
-      repoUrl: REPO_URL
+      repoUrl: REPO_URL,
+      judgeId: 'judge_1'
     });
     expect(resolved.activeRecord?.evidenceCollectorVersion).toBe(EVIDENCE_COLLECTOR_VERSION);
     expect(resolved.preservedVersions.some((v) => v.evidenceCollectorVersion === 'v2.collector.1')).toBe(
