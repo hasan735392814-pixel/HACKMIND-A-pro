@@ -786,17 +786,17 @@ service cloud.firestore {
     function isValidEvaluationUpdate(data, changed) {
       let scc = data.get('scoredCriterionCount', 0);
       let coi = data.conflictOfInterest;
-      return (!('criteriaScores' in changed) || (data.criteriaScores is list && data.criteriaScores.size() == 0))
-        && (!('scoreScale' in changed) || data.get('scoreScale', '0_to_10') in ['0_to_10', '0_to_100'])
+      return (!('criteriaScores' in changed) || data.criteriaScores == [])
+        && (!('scoreScale' in changed) || data.scoreScale in ['0_to_10', '0_to_100'])
         && (!('scoredCriterionCount' in data) || (scc is number && scc >= 0 && scc <= 8))
-        && (!('storageSchema' in changed) || data.get('storageSchema', 'v2_subcollection') in ['v1_inline', 'v2_subcollection'])
-        && isNumRange(data.weightedTotal, 0, 100)
+        && (!('storageSchema' in changed) || data.storageSchema in ['v1_inline', 'v2_subcollection'])
+        && data.weightedTotal is number && data.weightedTotal >= 0 && data.weightedTotal <= 100
         && ((scc > 0 && !coi) || data.weightedTotal == 0)
         && coi is bool
-        && (!('conflictReason' in changed) || isStrMaxLen(data.get('conflictReason', ''), 500))
+        && (!('conflictReason' in changed) || (data.conflictReason is string && data.conflictReason.size() <= 500))
         && (
           !coi || (
-            data.criteriaScores.size() == 0
+            data.criteriaScores == []
             && data.weightedTotal == 0
             && scc == 0
             && ('conflictReason' in data)
@@ -804,11 +804,11 @@ service cloud.firestore {
             && data.conflictReason.trim().size() >= 1
           )
         )
-        && (!('humanFeedback' in changed) || isStrMaxLen(data.get('humanFeedback', ''), 4000))
-        && (!('aiReportSummary' in changed) || isStrMaxLen(data.get('aiReportSummary', ''), 6000))
-        && (!('aiInferenceSource' in changed) || isStrMaxLen(data.get('aiInferenceSource', ''), 60))
+        && (!('humanFeedback' in changed) || (data.humanFeedback is string && data.humanFeedback.size() <= 4000))
+        && (!('aiReportSummary' in changed) || (data.aiReportSummary is string && data.aiReportSummary.size() <= 6000))
+        && (!('aiInferenceSource' in changed) || (data.aiInferenceSource is string && data.aiInferenceSource.size() <= 60))
         && data.status in ['draft', 'finalizing', 'submitted']
-        && (!('submittedAt' in changed) || !('submittedAt' in data) || data.submittedAt is timestamp)
+        && (!('submittedAt' in changed) || data.submittedAt is timestamp)
         && (data.status != 'submitted' || coi || (('scoredCriterionCount' in data) && scc >= 1));
     }
 
@@ -2217,14 +2217,11 @@ service cloud.firestore {
           && submissionId in assign.assignedSubmissionIds;
       }
 
-      function critDataTuple(cData) {
-        let w = cData.weight;
-        return [w, (cData.get('scoreScale', '0_to_10') == '0_to_100' ? cData.score : cData.score * 10) * w];
-      }
-
       function critDocTuple(evalId, critId) {
         let crit = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId));
-        return crit != null ? critDataTuple(crit.data) : [-10000.0, 0.0];
+        return crit != null
+          ? [crit.data.weight, (crit.data.get('scoreScale', '0_to_10') == '0_to_100' ? crit.data.score : crit.data.score * 10) * crit.data.weight]
+          : [-10000.0, 0.0];
       }
 
       function matchesRubricWeightedTotal4(evalId, rubric, n, data) {
@@ -2239,23 +2236,21 @@ service cloud.firestore {
       }
 
       function matchesRubricWeightedTotal5To8(evalId, rubric, n, data) {
-        let r = rubric;
-        let s0 = critDocTuple(evalId, r[0].id);
-        let s1 = critDocTuple(evalId, r[1].id);
-        let s2 = critDocTuple(evalId, r[2].id);
-        let s3 = critDocTuple(evalId, r[3].id);
-        let s4 = critDocTuple(evalId, r[4].id);
-        let s5 = n >= 6 ? critDocTuple(evalId, r[5].id) : [0.0, 0.0];
-        let s6 = n >= 7 ? critDocTuple(evalId, r[6].id) : [0.0, 0.0];
-        let s7 = n >= 8 ? critDocTuple(evalId, r[7].id) : [0.0, 0.0];
+        let s0 = critDocTuple(evalId, rubric[0].id);
+        let s1 = critDocTuple(evalId, rubric[1].id);
+        let s2 = critDocTuple(evalId, rubric[2].id);
+        let s3 = critDocTuple(evalId, rubric[3].id);
+        let s4 = critDocTuple(evalId, rubric[4].id);
+        let s5 = n >= 6 ? critDocTuple(evalId, rubric[5].id) : [0.0, 0.0];
+        let s6 = n >= 7 ? critDocTuple(evalId, rubric[6].id) : [0.0, 0.0];
+        let s7 = n >= 8 ? critDocTuple(evalId, rubric[7].id) : [0.0, 0.0];
         let totalW = s0[0] + s1[0] + s2[0] + s3[0] + s4[0] + s5[0] + s6[0] + s7[0];
         let totalProd = s0[1] + s1[1] + s2[1] + s3[1] + s4[1] + s5[1] + s6[1] + s7[1];
         return totalW > 0
           && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
       }
 
-      function matchesRubricWeightedTotal8(evalId, rubric, data) {
-        let n = rubric.size();
+      function matchesRubricWeightedTotal8(evalId, rubric, n, data) {
         return n <= 4
           ? matchesRubricWeightedTotal4(evalId, rubric, n, data)
           : matchesRubricWeightedTotal5To8(evalId, rubric, n, data);
@@ -2278,7 +2273,7 @@ service cloud.firestore {
           && n <= 8
           && ('scoredCriterionCount' in data)
           && data.scoredCriterionCount == n
-          && matchesRubricWeightedTotal8(evalId, rubric, data);
+          && matchesRubricWeightedTotal8(evalId, rubric, n, data);
       }
 
       function canFinalizeWithDefaultRubric(evalId, data) {
@@ -2290,7 +2285,6 @@ service cloud.firestore {
       function canFinalizeWithHackathon(evalId, hack, data) {
         let hasRubric = ('rubric' in hack) && hack.rubric is list && hack.rubric.size() >= 1;
         return hack.status in ['published', 'judging', 'completed']
-          && !isHackathonJudgingClosed(hack)
           && (
             hasRubric
               ? canFinalizeWithCustomRubric(evalId, hack.rubric, data)
@@ -2330,18 +2324,16 @@ service cloud.firestore {
       }
 
       function canAdminUpdateEvaluation() {
-        let data = request.resource.data;
         let old = resource.data;
-        return isAdmin()
-          && isHackathonNotClosedIfExists(old.hackathonId)
-          && data.id == old.id
-          && data.hackathonId == old.hackathonId
-          && data.organizerId == old.organizerId
-          && data.submissionId == old.submissionId
-          && data.judgeId == old.judgeId
-          && data.createdAt == old.createdAt
-          && data.updatedAt == request.time
-          && isValidEvaluation(data);
+        return isHackathonNotClosedIfExists(old.hackathonId)
+          && request.resource.data.id == old.id
+          && request.resource.data.hackathonId == old.hackathonId
+          && request.resource.data.organizerId == old.organizerId
+          && request.resource.data.submissionId == old.submissionId
+          && request.resource.data.judgeId == old.judgeId
+          && request.resource.data.createdAt == old.createdAt
+          && request.resource.data.updatedAt == request.time
+          && isValidEvaluation(request.resource.data);
       }
 
       allow create: if isValidCompositeId(evaluationId)
@@ -2366,7 +2358,7 @@ service cloud.firestore {
             canJudgeUpdateEvaluationCore() &&
             canJudgeUpdateOpenHackathonEvaluation(evaluationId, existing().hackathonId, incoming())
           ) ||
-          canAdminUpdateEvaluation()
+          (isAdmin() && canAdminUpdateEvaluation())
         );
       allow delete: if isValidCompositeId(evaluationId)
         && isAdmin()
