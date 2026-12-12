@@ -61,6 +61,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  ConfirmDialog,
   EmptyStateCard,
   INPUT_CLS,
   PageHeader,
@@ -145,6 +146,11 @@ function BuilderWorkspacePageInner() {
 
   const [busy, setBusy] = useState(false);
   const [confirmWithdrawRegId, setConfirmWithdrawRegId] = useState<string | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<
+    | { type: 'team'; team: Team }
+    | { type: 'project'; project: Project }
+    | null
+  >(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -1355,7 +1361,7 @@ function BuilderWorkspacePageInner() {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => void handleDeleteTeam(tm)}
+                                  onClick={() => setConfirmDeleteTarget({ type: 'team', team: tm })}
                                   className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -1535,7 +1541,9 @@ function BuilderWorkspacePageInner() {
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleDeleteProject(activeProject)}
+                          onClick={() =>
+                            setConfirmDeleteTarget({ type: 'project', project: activeProject })
+                          }
                           className="inline-flex items-center justify-center rounded-xl border border-red-500/40 px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                         >
                           {t.common.delete}
@@ -1616,6 +1624,43 @@ function BuilderWorkspacePageInner() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTarget)}
+        tone="danger"
+        busy={busy}
+        title={
+          confirmDeleteTarget?.type === 'team'
+            ? locale === 'ar'
+              ? 'حذف الفريق قيد التشكيل'
+              : 'Delete Forming Team'
+            : locale === 'ar'
+              ? 'حذف المشروع'
+              : 'Delete Project'
+        }
+        description={
+          confirmDeleteTarget?.type === 'team'
+            ? locale === 'ar'
+              ? `هل أنت متأكد من حذف الفريق "${confirmDeleteTarget.team.name}" نهائياً؟`
+              : `Are you sure you want to permanently delete team "${confirmDeleteTarget.team.name}"?`
+            : confirmDeleteTarget?.type === 'project'
+              ? locale === 'ar'
+                ? `هل أنت متأكد من حذف المشروع "${confirmDeleteTarget.project.title}" وجميع مهامه؟`
+                : `Are you sure you want to delete project "${confirmDeleteTarget.project.title}" and its tasks?`
+              : ''
+        }
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setConfirmDeleteTarget(null)}
+        onConfirm={() => {
+          const target = confirmDeleteTarget;
+          setConfirmDeleteTarget(null);
+          if (target?.type === 'team') {
+            void handleDeleteTeam(target.team);
+          } else if (target?.type === 'project') {
+            void handleDeleteProject(target.project);
+          }
+        }}
+      />
     </div>
   );
 }

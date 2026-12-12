@@ -1,10 +1,16 @@
 import { AlertCircle, Shield, Sparkles } from 'lucide-react';
-import { OFFICIAL_JUDGING_CRITERIA } from '../../services/judgingV2/criteria';
-import type { AIJudgingRecommendation } from '../../services/judgingV2/types';
+import { OFFICIAL_JUDGING_CRITERIA, roundScoreTwoDecimals } from '../../services/judgingV2/criteria';
+import type {
+  ActiveCriterionDefinition,
+  AIJudgingRecommendation,
+  HumanJudgingEvaluation
+} from '../../services/judgingV2/types';
 
 interface Props {
   locale: 'en' | 'ar';
   recommendation: AIJudgingRecommendation | null;
+  activeCriteria?: readonly ActiveCriterionDefinition[];
+  humanEvaluation?: HumanJudgingEvaluation | null;
   quotaSafeMode: boolean;
   quotaStopped: boolean;
   quotaStopReason: string | null;
@@ -13,14 +19,59 @@ interface Props {
 export function AIRecommendationsPanel({
   locale,
   recommendation,
+  activeCriteria,
+  humanEvaluation,
   quotaSafeMode,
   quotaStopped,
   quotaStopReason
 }: Props) {
   const isAr = locale === 'ar';
 
+  const criteriaToRender: Array<{
+    id: string;
+    name: string;
+    nameAr: string;
+    weightPercent: number;
+  }> = (() => {
+    if (activeCriteria && activeCriteria.length > 0) {
+      return activeCriteria.map((c) => ({
+        id: c.id,
+        name: c.name,
+        nameAr: c.nameAr || c.name,
+        weightPercent: c.weightPercent
+      }));
+    }
+    if (recommendation?.criteriaDefinitions && recommendation.criteriaDefinitions.length > 0) {
+      return recommendation.criteriaDefinitions.map((c) => ({
+        id: c.id,
+        name: c.name,
+        nameAr: c.nameAr || c.name,
+        weightPercent: c.weightPercent
+      }));
+    }
+    if (recommendation && Object.keys(recommendation.criteriaRecommendations || {}).length > 0) {
+      return Object.values(recommendation.criteriaRecommendations).map((item) => ({
+        id: item.criterionId,
+        name: item.criterionName,
+        nameAr: item.criterionName,
+        weightPercent: item.weightPercent
+      }));
+    }
+    return OFFICIAL_JUDGING_CRITERIA.map((c) => ({
+      id: c.id,
+      name: c.name,
+      nameAr: c.nameAr,
+      weightPercent: c.weightPercent
+    }));
+  })();
+
+  const humanWeighted =
+    typeof humanEvaluation?.finalWeightedScore === 'number'
+      ? humanEvaluation.finalWeightedScore
+      : null;
+
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
+    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -46,6 +97,21 @@ export function AIRecommendationsPanel({
                 {recommendation.advisoryWeightedScore.toFixed(2)}/100
               </strong>
             </span>
+            {humanWeighted !== null && (
+              <>
+                <span>·</span>
+                <span>
+                  {isAr ? 'درجة المحكم:' : 'Human:'}{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    {humanWeighted.toFixed(2)}/100
+                  </strong>{' '}
+                  <span className="text-slate-500">
+                    (Δ {humanWeighted - recommendation.advisoryWeightedScore >= 0 ? '+' : ''}
+                    {roundScoreTwoDecimals(humanWeighted - recommendation.advisoryWeightedScore).toFixed(1)})
+                  </span>
+                </span>
+              </>
+            )}
             <span>·</span>
             <span>{recommendation.modelUsed}</span>
             <span>·</span>
@@ -86,25 +152,50 @@ export function AIRecommendationsPanel({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 divide-slate-200 dark:divide-slate-800">
-            {OFFICIAL_JUDGING_CRITERIA.map((def) => {
+            {criteriaToRender.map((def) => {
               const item = recommendation.criteriaRecommendations[def.id];
+              const humanScore = humanEvaluation?.criteria?.[def.id]?.score;
+              if (!item) {
+                return (
+                  <div
+                    key={def.id}
+                    className="pt-3 md:pt-0 space-y-1.5 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-slate-800 md:even:ps-4"
+                  >
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      {isAr ? def.nameAr : def.name} ({def.weightPercent}%)
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {isAr
+                        ? 'لم تُولد توصية استشارية لهذا المعيار في النسخة المخزنة. أعد تشغيل تحليل Gemini لمطابقة نموذج التحكيم الحالي.'
+                        : 'No AI advisory entry stored for this criterion in the cached run. Run a fresh analysis to align with the updated rubric.'}
+                    </p>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={def.id}
                   className="pt-3 md:pt-0 space-y-2 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-slate-800 md:even:ps-4"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-xs font-semibold text-slate-900 dark:text-white">
                         {isAr ? def.nameAr : def.name}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-slate-500">
-                        {isAr ? 'الوزن:' : 'Weight:'} {def.weightPercent}% · {isAr ? 'الثقة:' : 'Confidence:'}{' '}
-                        {item.confidence}
+                        {isAr ? 'الوزن:' : 'Weight:'} {def.weightPercent}% ·{' '}
+                        {isAr ? 'الثقة:' : 'Confidence:'} {item.confidence}
                       </div>
                     </div>
-                    <div className="text-base font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300">
-                      {item.recommendedScore}/100
+                    <div className="text-end shrink-0">
+                      <div className="text-base font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300">
+                        {item.recommendedScore}/100
+                      </div>
+                      {typeof humanScore === 'number' && Number.isFinite(humanScore) && (
+                        <div className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                          {isAr ? 'البشري:' : 'Human:'} {humanScore}/100
+                        </div>
+                      )}
                     </div>
                   </div>
 

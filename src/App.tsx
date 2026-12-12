@@ -132,7 +132,9 @@ export default function App() {
                   path="/app/builder"
                   element={
                     <ProtectedRoute>
-                      <BuilderWorkspacePage />
+                      <RoleGuard allowedRoles={['participant']}>
+                        <BuilderWorkspacePage />
+                      </RoleGuard>
                     </ProtectedRoute>
                   }
                 />
@@ -140,7 +142,9 @@ export default function App() {
                   path="/app/teams"
                   element={
                     <ProtectedRoute>
-                      <TeamsMatchingPage />
+                      <RoleGuard allowedRoles={['participant', 'organizer']}>
+                        <TeamsMatchingPage />
+                      </RoleGuard>
                     </ProtectedRoute>
                   }
                 />
@@ -148,7 +152,9 @@ export default function App() {
                   path="/app/mentor"
                   element={
                     <ProtectedRoute>
-                      <AIMentorPage />
+                      <RoleGuard allowedRoles={['participant']}>
+                        <AIMentorPage />
+                      </RoleGuard>
                     </ProtectedRoute>
                   }
                 />
@@ -156,7 +162,9 @@ export default function App() {
                   path="/app/submissions"
                   element={
                     <ProtectedRoute>
-                      <SubmissionsPage />
+                      <RoleGuard allowedRoles={['participant', 'organizer']}>
+                        <SubmissionsPage />
+                      </RoleGuard>
                     </ProtectedRoute>
                   }
                 />

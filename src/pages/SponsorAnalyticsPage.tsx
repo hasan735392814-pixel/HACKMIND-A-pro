@@ -16,7 +16,9 @@ import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
   EmptyStateCard,
+  HorizontalBarChart,
   INPUT_CLS,
+  KpiStatCard,
   PageHeader,
   SELECT_CLS,
   StatusAlert,
@@ -192,30 +194,22 @@ export function SponsorAnalyticsPage() {
 
       {/* Aggregate KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
-          <div className="text-xs text-slate-500">
-            {locale === 'ar' ? 'الهاكاثونات المنشورة' : 'Published Hackathons'}
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{hackathons.length}</div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
-          <div className="text-xs text-slate-500">
-            {locale === 'ar' ? 'تقارير النتائج المنشورة' : 'Published Outcome Reports'}
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{results.length}</div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
-          <div className="text-xs text-slate-500">
-            {locale === 'ar' ? 'الشراكات المعتمدة' : 'Approved Partnerships'}
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{approvedPartnerships.length}</div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
-          <div className="text-xs text-slate-500">
-            {locale === 'ar' ? 'وسوم المسارات المنشورة' : 'Published Track Tags'}
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{trackCounts.size}</div>
-        </div>
+        <KpiStatCard
+          label={locale === 'ar' ? 'الهاكاثونات المنشورة' : 'Published Hackathons'}
+          value={hackathons.length}
+        />
+        <KpiStatCard
+          label={locale === 'ar' ? 'تقارير النتائج المنشورة' : 'Published Outcome Reports'}
+          value={results.length}
+        />
+        <KpiStatCard
+          label={locale === 'ar' ? 'الشراكات المعتمدة' : 'Approved Partnerships'}
+          value={approvedPartnerships.length}
+        />
+        <KpiStatCard
+          label={locale === 'ar' ? 'وسوم المسارات المنشورة' : 'Published Track Tags'}
+          value={trackCounts.size}
+        />
       </div>
 
       {hackathons.length === 0 ? (
@@ -242,58 +236,38 @@ export function SponsorAnalyticsPage() {
                 <BarChart3 className="h-4 w-4 text-indigo-500" />
                 <span>{locale === 'ar' ? 'اتجاهات التقنيات' : 'Technology Trends'}</span>
               </h2>
-              {topTechnologies.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  {locale === 'ar'
+              <HorizontalBarChart
+                items={topTechnologies.map(([tech, count]) => ({
+                  key: tech,
+                  label: tech,
+                  value: count,
+                  max: Math.max(1, hackathons.length),
+                  tone: 'indigo'
+                }))}
+                emptyLabel={
+                  locale === 'ar'
                     ? 'لا توجد تقنيات هاكاثون منشورة بعد.'
-                    : 'No published hackathon technologies recorded yet.'}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {topTechnologies.map(([tech, count]) => (
-                    <div key={tech} className="space-y-1 text-xs">
-                      <div className="flex justify-between">
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{tech}</span>
-                        <span className="font-mono tabular-nums text-slate-500">{count}</span>
-                      </div>
-                      <progress
-                        value={Math.min(count, Math.max(1, hackathons.length))}
-                        max={Math.max(1, hackathons.length)}
-                        aria-label={tech}
-                        className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-slate-100 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-indigo-600 [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-indigo-600"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
+                    : 'No published hackathon technologies recorded yet.'
+                }
+              />
             </div>
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4 shadow-sm">
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                 {locale === 'ar' ? 'توزيع مسارات المنافسة' : 'Competition Track Distribution'}
               </h2>
-              {topTracks.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  {locale === 'ar' ? 'لا توجد مسارات منشورة بعد.' : 'No competition tracks published yet.'}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {topTracks.map(([trackName, count]) => (
-                    <div key={trackName} className="space-y-1 text-xs">
-                      <div className="flex justify-between">
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{trackName}</span>
-                        <span className="font-mono tabular-nums text-slate-500">{count}</span>
-                      </div>
-                      <progress
-                        value={Math.min(count, Math.max(1, hackathons.length))}
-                        max={Math.max(1, hackathons.length)}
-                        aria-label={trackName}
-                        className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-slate-100 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-indigo-500 [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-indigo-500"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
+              <HorizontalBarChart
+                items={topTracks.map(([trackName, count]) => ({
+                  key: trackName,
+                  label: trackName,
+                  value: count,
+                  max: Math.max(1, hackathons.length),
+                  tone: 'emerald'
+                }))}
+                emptyLabel={
+                  locale === 'ar' ? 'لا توجد مسارات منشورة بعد.' : 'No competition tracks published yet.'
+                }
+              />
             </div>
           </div>
 

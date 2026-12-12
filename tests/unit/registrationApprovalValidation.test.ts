@@ -1236,8 +1236,8 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
       id: hackId,
       organizerId: orgId,
       status: 'published',
-      registrationDeadline: '2026-12-10',
-      registrationDeadlineAt: { toMillis: () => Date.UTC(2026, 11, 10) }
+      registrationDeadline: '2099-12-10',
+      registrationDeadlineAt: { toMillis: () => Date.UTC(2099, 11, 10) }
     };
 
     // Initial reads during registerForHackathon: hackathon exists, 0 existing registrations, missing composite doc inside transaction

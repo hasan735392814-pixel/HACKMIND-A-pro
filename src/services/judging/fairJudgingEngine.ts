@@ -884,6 +884,179 @@ export function computeFairRankings(params: {
   }));
 }
 
+export interface JudgeScoreBreakdown {
+  judgeId: string;
+  judgeName: string;
+  weightedTotal: number;
+  criterionScores: Record<string, number>;
+  submittedAt?: string;
+  overallComment: string;
+}
+
+export interface CriterionSpreadSummary {
+  criterionId: string;
+  criterionName: string;
+  weight: number;
+  minScore: number;
+  maxScore: number;
+  meanScore: number;
+  spread: number;
+}
+
+export interface SubmissionJudgeComparison {
+  submissionId: string;
+  projectTitle: string;
+  teamName: string;
+  track: string;
+  submittedCount: number;
+  expectedJudgesPerSubmission: number;
+  coiCount: number;
+  meanWeightedScore: number;
+  minWeightedScore: number;
+  maxWeightedScore: number;
+  disagreementSpread: number;
+  hasHighDisagreement: boolean;
+  missingJudgeCoverage: boolean;
+  needsEscalationReview: boolean;
+  judgeBreakdowns: JudgeScoreBreakdown[];
+  criterionSpreads: CriterionSpreadSummary[];
+}
+
+export function computeSubmissionJudgeComparisons(params: {
+  submissions: ProjectSubmission[];
+  evaluations: Evaluation[];
+  expectedJudgesPerSubmission?: number;
+  rubric?: RubricCriterion[];
+}): SubmissionJudgeComparison[] {
+  const {
+    submissions,
+    evaluations,
+    expectedJudgesPerSubmission = 1,
+    rubric
+  } = params;
+  const expectedCount = Math.max(1, Math.floor(expectedJudgesPerSubmission));
+  const comparisons: SubmissionJudgeComparison[] = [];
+
+  for (const sub of submissions) {
+    if (sub.status === 'draft') continue;
+
+    const subEvals = evaluations.filter((ev) => ev.submissionId === sub.id);
+    const coiCount = subEvals.filter(
+      (ev) => ev.status === 'submitted' && Boolean(ev.conflictOfInterest)
+    ).length;
+
+    const judgeBreakdowns: JudgeScoreBreakdown[] = [];
+    const fallbackCriteriaMeta = new Map<string, { name: string; weight: number }>();
+
+    for (const ev of subEvals) {
+      const check = getAuthoritativeEvaluationTotal(ev, rubric);
+      if (!check.eligible) continue;
+
+      const normalized = normalizeCriterionScoresTo100(ev.criteriaScores || [], ev);
+      const criterionScores: Record<string, number> = {};
+      for (const c of normalized) {
+        criterionScores[c.criterionId] = roundWeightedScore(c.score);
+        if (!fallbackCriteriaMeta.has(c.criterionId)) {
+          fallbackCriteriaMeta.set(c.criterionId, {
+            name: c.criterionName || c.criterionId,
+            weight: c.weight
+          });
+        }
+      }
+
+      judgeBreakdowns.push({
+        judgeId: ev.judgeId,
+        judgeName: ev.judgeName || ev.judgeId,
+        weightedTotal: check.total,
+        criterionScores,
+        submittedAt:
+          typeof ev.submittedAt === 'string'
+            ? ev.submittedAt
+            : typeof ev.updatedAt === 'string'
+              ? ev.updatedAt
+              : undefined,
+        overallComment: ev.humanFeedback || ''
+      });
+    }
+
+    judgeBreakdowns.sort((a, b) => b.weightedTotal - a.weightedTotal);
+
+    const submittedCount = judgeBreakdowns.length;
+    const totals = judgeBreakdowns.map((j) => j.weightedTotal);
+    const meanWeightedScore =
+      submittedCount > 0
+        ? roundWeightedScore(totals.reduce((sum, v) => sum + v, 0) / submittedCount)
+        : 0;
+    const minWeightedScore = submittedCount > 0 ? Math.min(...totals) : 0;
+    const maxWeightedScore = submittedCount > 0 ? Math.max(...totals) : 0;
+    const disagreementSpread =
+      submittedCount > 1 ? roundWeightedScore(maxWeightedScore - minWeightedScore) : 0;
+    const hasHighDisagreement = disagreementSpread >= 20;
+    const missingJudgeCoverage = submittedCount < expectedCount;
+    const needsEscalationReview = hasHighDisagreement || missingJudgeCoverage;
+
+    const criteriaSource: Array<{ id: string; name: string; weight: number }> =
+      rubric && rubric.length > 0
+        ? rubric.map((c) => ({ id: c.id, name: c.name, weight: c.weight }))
+        : Array.from(fallbackCriteriaMeta.entries()).map(([id, meta]) => ({
+            id,
+            name: meta.name,
+            weight: meta.weight
+          }));
+
+    const criterionSpreads: CriterionSpreadSummary[] = [];
+    for (const crit of criteriaSource) {
+      const vals = judgeBreakdowns
+        .map((j) => j.criterionScores[crit.id])
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      if (vals.length === 0) continue;
+      const minVal = Math.min(...vals);
+      const maxVal = Math.max(...vals);
+      const meanVal = roundWeightedScore(vals.reduce((sum, v) => sum + v, 0) / vals.length);
+      criterionSpreads.push({
+        criterionId: crit.id,
+        criterionName: crit.name,
+        weight: crit.weight,
+        minScore: minVal,
+        maxScore: maxVal,
+        meanScore: meanVal,
+        spread: vals.length > 1 ? roundWeightedScore(maxVal - minVal) : 0
+      });
+    }
+
+    comparisons.push({
+      submissionId: sub.id,
+      projectTitle: sub.title,
+      teamName: sub.teamName || sub.teamId,
+      track: sub.track || 'General',
+      submittedCount,
+      expectedJudgesPerSubmission: expectedCount,
+      coiCount,
+      meanWeightedScore,
+      minWeightedScore,
+      maxWeightedScore,
+      disagreementSpread,
+      hasHighDisagreement,
+      missingJudgeCoverage,
+      needsEscalationReview,
+      judgeBreakdowns,
+      criterionSpreads
+    });
+  }
+
+  comparisons.sort((a, b) => {
+    if (a.needsEscalationReview !== b.needsEscalationReview) {
+      return a.needsEscalationReview ? -1 : 1;
+    }
+    if (b.disagreementSpread !== a.disagreementSpread) {
+      return b.disagreementSpread - a.disagreementSpread;
+    }
+    return b.meanWeightedScore - a.meanWeightedScore;
+  });
+
+  return comparisons;
+}
+
 export interface AsyncRunToken {
   analysisSeq: number;
   selectionSeq: number;

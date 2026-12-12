@@ -7,20 +7,21 @@ import {
   saveCachedAIAnalysis,
   saveJudgingV2Checkpoint
 } from './cacheAndCheckpoints';
+import { MAX_RUBRIC_CRITERIA } from '../judging/fairJudgingEngine';
 import {
   ANALYSIS_VERSION,
+  buildRubricCriteriaVersion,
   calculateAIWeightedPreview,
-  CRITERIA_VERSION,
-  OFFICIAL_CRITERION_IDS,
-  OFFICIAL_JUDGING_CRITERIA
+  OFFICIAL_JUDGING_CRITERIA,
+  roundScoreTwoDecimals
 } from './criteria';
 import { containsVideoJudgingReference, stripVideoUrlsFromText } from './evidenceSanitizer';
 import type {
+  ActiveCriterionDefinition,
   AIJudgingRecommendation,
   ConfidenceLevel,
   CriterionAIRecommendation,
   EvidenceBundle,
-  OfficialCriterionId,
   QuotaGuardState
 } from './types';
 
@@ -33,6 +34,7 @@ export interface AnalyzeWithQuotaProtectionParams {
   explicitJudgeAction: boolean;
   geminiAuthorizedForRun: boolean;
   cloudConsentGranted: boolean;
+  activeCriteria?: readonly ActiveCriterionDefinition[];
   preferredMode?: InferenceMode;
   locale?: 'en' | 'ar';
   userId?: string;
@@ -93,14 +95,33 @@ export function isPermanentDailyQuotaOrBillingError(rawMsg: string): boolean {
   );
 }
 
+function resolveEffectiveCriteria(
+  activeCriteria?: readonly ActiveCriterionDefinition[] | null
+): ActiveCriterionDefinition[] {
+  if (Array.isArray(activeCriteria) && activeCriteria.length > 0) {
+    return [...activeCriteria];
+  }
+  return OFFICIAL_JUDGING_CRITERIA.map((def) => ({ ...def, isOfficial: true }));
+}
+
+function isValidCriteriaSet(criteria: readonly ActiveCriterionDefinition[]): boolean {
+  if (!Array.isArray(criteria) || criteria.length === 0 || criteria.length > MAX_RUBRIC_CRITERIA) {
+    return false;
+  }
+  const sum = criteria.reduce((acc, c) => acc + Number(c.weightPercent || 0), 0);
+  return sum > 0 && Math.abs(sum - 100) < 0.01;
+}
+
 /**
- * Builds a concise, evidence-only prompt containing strictly verified/inspected facts
- * and zero demo video data.
+ * Builds a concise, evidence-only prompt containing strictly verified/inspected facts,
+ * supporting 1..8 active rubric criteria and zero demo video data.
  */
-export function buildConciseFourCriteriaPrompt(
+export function buildEvidenceJudgingPrompt(
   bundle: EvidenceBundle,
-  locale: 'en' | 'ar' = 'en'
+  locale: 'en' | 'ar' = 'en',
+  activeCriteria: readonly ActiveCriterionDefinition[] = OFFICIAL_JUDGING_CRITERIA
 ): string {
+  const effectiveCriteria = resolveEffectiveCriteria(activeCriteria).slice(0, MAX_RUBRIC_CRITERIA);
   const { sanitizedSubmission, coverage, findings, dependencies, apiEndpointsDetected, testVerification, publicAppProbe, workflowChecks } = bundle;
 
   const compactFindings = findings.slice(0, 18).map((f) => ({
@@ -113,15 +134,37 @@ export function buildConciseFourCriteriaPrompt(
     detail: f.detail.slice(0, 220)
   }));
 
+  const criteriaSpec = effectiveCriteria.map((c) => ({
+    id: c.id,
+    name: c.name,
+    weightPercent: c.weightPercent,
+    description: c.description.slice(0, 220),
+    evidenceStandard: c.evidenceStandard.slice(0, 180)
+  }));
+
+  const criteriaSummaryRule = effectiveCriteria
+    .map((c) => `${c.id} (${c.weightPercent}%)`)
+    .join(', ');
+
+  const criteriaShapeSnippet = effectiveCriteria
+    .map((c, idx) =>
+      idx === 0
+        ? `"${c.id}": { "recommendedScore": number, "confidence": "HIGH"|"MEDIUM"|"LOW", "verifiedEvidence": string[], "strengths": string[], "weaknesses": string[], "missingOrUnverifiedEvidence": string[], "scoringExplanation": string }`
+        : `"${c.id}": {...}`
+    )
+    .join(', ');
+
   const payload = {
     responseLanguage: locale === 'ar' ? 'Arabic' : 'English',
     strictRules: [
-      'Evaluate ONLY the 4 official criteria: innovation_originality (25%), technical_implementation (30%), real_world_impact (25%), ux_completeness (20%).',
-      'Return recommendedScore (0-100) for each criterion.',
+      `Evaluate ONLY the ${effectiveCriteria.length} active rubric criteria: ${criteriaSummaryRule}.`,
+      'Return recommendedScore (0-100) for each active criterion.',
+      'Cite verifiedEvidence file paths/lines when available and flag missingOrUnverifiedEvidence explicitly.',
       'NEVER invent users, adoption, plagiarism checks, or passed tests not present in evidence.',
       'HTTP 200 reachability is NOT proof of full working application workflows.',
       'Demo videos are completely excluded; do not mention or penalize missing demo videos.'
     ],
+    rubricCriteria: criteriaSpec,
     project: {
       title: sanitizedSubmission.title,
       track: sanitizedSubmission.track || 'General',
@@ -168,9 +211,16 @@ export function buildConciseFourCriteriaPrompt(
   return [
     'You are an evidence-based hackathon judging advisor.',
     'Return ONLY valid JSON matching:',
-    '{ "criteria": { "innovation_originality": { "recommendedScore": number, "confidence": "HIGH"|"MEDIUM"|"LOW", "verifiedEvidence": string[], "strengths": string[], "weaknesses": string[], "missingOrUnverifiedEvidence": string[], "scoringExplanation": string }, "technical_implementation": {...}, "real_world_impact": {...}, "ux_completeness": {...} }, "overallSummary": string }',
+    `{ "criteria": { ${criteriaShapeSnippet} }, "overallSummary": string }`,
     JSON.stringify(payload)
   ].join('\n\n');
+}
+
+export function buildConciseFourCriteriaPrompt(
+  bundle: EvidenceBundle,
+  locale: 'en' | 'ar' = 'en'
+): string {
+  return buildEvidenceJudgingPrompt(bundle, locale, OFFICIAL_JUDGING_CRITERIA);
 }
 
 function clampScore(val: unknown): number {
@@ -192,7 +242,7 @@ function normalizeStringList(val: unknown, max = 6): string[] {
     .slice(0, max);
 }
 
-export function validateAndNormalizeFourCriteriaAIOutput(params: {
+export function validateAndNormalizeCriteriaAIOutput(params: {
   raw: unknown;
   cacheKey: string;
   bundle: EvidenceBundle;
@@ -201,8 +251,21 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
   fromCache: boolean;
   geminiRequestsUsed: number;
   judgeId?: string;
+  activeCriteria?: readonly ActiveCriterionDefinition[];
 }): AIJudgingRecommendation | null {
-  const { raw, cacheKey, bundle, modelUsed, inferenceSource, fromCache, geminiRequestsUsed, judgeId } = params;
+  const {
+    raw,
+    cacheKey,
+    bundle,
+    modelUsed,
+    inferenceSource,
+    fromCache,
+    geminiRequestsUsed,
+    judgeId,
+    activeCriteria
+  } = params;
+  const effectiveCriteria = resolveEffectiveCriteria(activeCriteria);
+  if (!isValidCriteriaSet(effectiveCriteria)) return null;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const obj = raw as Record<string, unknown>;
@@ -211,9 +274,9 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
       ? (obj.criteria as Record<string, unknown>)
       : obj;
 
-  const normalizedCriteria = {} as Record<OfficialCriterionId, CriterionAIRecommendation>;
+  const normalizedCriteria: Record<string, CriterionAIRecommendation> = {};
 
-  for (const def of OFFICIAL_JUDGING_CRITERIA) {
+  for (const def of effectiveCriteria) {
     const entry = rawCriteria[def.id];
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       return null;
@@ -222,7 +285,7 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
     normalizedCriteria[def.id] = {
       criterionId: def.id,
       criterionName: def.name,
-      weightPercent: def.weightPercent,
+      weightPercent: roundScoreTwoDecimals(def.weightPercent),
       recommendedScore: clampScore(cObj.recommendedScore ?? cObj.score),
       confidence: normalizeConfidence(cObj.confidence),
       verifiedEvidence: normalizeStringList(cObj.verifiedEvidence),
@@ -236,15 +299,17 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
     };
   }
 
-  // Strictly reject unexpected 5th criterion if present in raw.criteria keys
+  // Strictly reject unexpected extra criteria keys outside the active rubric
   if (obj.criteria && typeof obj.criteria === 'object') {
-    const allowed = new Set<string>(OFFICIAL_CRITERION_IDS);
+    const allowed = new Set<string>(effectiveCriteria.map((c) => c.id));
     for (const k of Object.keys(obj.criteria as Record<string, unknown>)) {
       if (!allowed.has(k)) {
         delete (obj.criteria as Record<string, unknown>)[k];
       }
     }
   }
+
+  const criteriaVersion = buildRubricCriteriaVersion(effectiveCriteria);
 
   return {
     recommendationId: `rec_${bundle.submissionId}_${Date.now().toString(36)}`,
@@ -254,7 +319,7 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
     submissionId: bundle.submissionId,
     repoUrl: bundle.sanitizedSubmission.githubUrl,
     commitSha: bundle.coverage.commitSha || 'no_commit_sha',
-    criteriaVersion: CRITERIA_VERSION,
+    criteriaVersion,
     analysisVersion: ANALYSIS_VERSION,
     generatedAt: new Date().toISOString(),
     modelUsed,
@@ -262,8 +327,14 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
     fromCache,
     geminiRequestsUsed,
     advisoryOnly: true,
+    criteriaDefinitions: effectiveCriteria.map((c) => ({
+      id: c.id,
+      name: c.name,
+      nameAr: c.nameAr,
+      weightPercent: roundScoreTwoDecimals(c.weightPercent)
+    })),
     criteriaRecommendations: normalizedCriteria,
-    advisoryWeightedScore: calculateAIWeightedPreview(normalizedCriteria),
+    advisoryWeightedScore: calculateAIWeightedPreview(normalizedCriteria, effectiveCriteria),
     overallSummary:
       typeof obj.overallSummary === 'string' && obj.overallSummary.trim()
         ? stripVideoUrlsFromText(obj.overallSummary.trim()).slice(0, 800)
@@ -273,6 +344,22 @@ export function validateAndNormalizeFourCriteriaAIOutput(params: {
       'Demo videos are completely excluded from analysis.'
     ]
   };
+}
+
+export function validateAndNormalizeFourCriteriaAIOutput(params: {
+  raw: unknown;
+  cacheKey: string;
+  bundle: EvidenceBundle;
+  modelUsed: string;
+  inferenceSource: string;
+  fromCache: boolean;
+  geminiRequestsUsed: number;
+  judgeId?: string;
+}): AIJudgingRecommendation | null {
+  return validateAndNormalizeCriteriaAIOutput({
+    ...params,
+    activeCriteria: OFFICIAL_JUDGING_CRITERIA
+  });
 }
 
 export class QuotaProtectedJudgingAnalyzer {
@@ -357,6 +444,7 @@ export class QuotaProtectedJudgingAnalyzer {
       explicitJudgeAction,
       geminiAuthorizedForRun,
       cloudConsentGranted,
+      activeCriteria,
       locale = 'en',
       userId,
       emailVerified,
@@ -365,6 +453,21 @@ export class QuotaProtectedJudgingAnalyzer {
       runInferenceFn = executeHybridInference
     } = params;
 
+    const effectiveCriteria = resolveEffectiveCriteria(activeCriteria);
+    if (!isValidCriteriaSet(effectiveCriteria)) {
+      this.state.geminiAuthorizedForRun = false;
+      this.state.quotaSafeMode = true;
+      return {
+        ok: false,
+        recommendation: null,
+        fromCache: false,
+        geminiRequestsUsed: 0,
+        blockedCode: 'INFERENCE_FAILED',
+        blockedReason: `Invalid rubric configuration: criteria must contain 1..${MAX_RUBRIC_CRITERIA} entries summing to 100%.`
+      };
+    }
+
+    const criteriaVersion = buildRubricCriteriaVersion(effectiveCriteria);
     const enforcedMode = InferenceMode.ONLY_IN_CLOUD;
     this.state.preferredInferenceMode = enforcedMode;
 
@@ -372,7 +475,7 @@ export class QuotaProtectedJudgingAnalyzer {
       projectId: bundle.projectId || bundle.sanitizedSubmission.id,
       repoUrl: bundle.sanitizedSubmission.githubUrl,
       commitSha: bundle.coverage.commitSha,
-      criteriaVersion: CRITERIA_VERSION,
+      criteriaVersion,
       analysisVersion: ANALYSIS_VERSION
     });
 
@@ -448,7 +551,7 @@ export class QuotaProtectedJudgingAnalyzer {
       };
     }
 
-    const prompt = buildConciseFourCriteriaPrompt(bundle, locale);
+    const prompt = buildEvidenceJudgingPrompt(bundle, locale, effectiveCriteria);
     if (containsVideoJudgingReference(prompt)) {
       this.state.geminiAuthorizedForRun = false;
       this.state.quotaSafeMode = true;
@@ -462,6 +565,10 @@ export class QuotaProtectedJudgingAnalyzer {
       };
     }
 
+    const weightSummary = effectiveCriteria
+      .map((c) => `${c.id}:${c.weightPercent}%`)
+      .join(', ');
+
     this.state.requestInFlight = true;
     this.state.activeSubmissionId = bundle.submissionId;
 
@@ -474,8 +581,7 @@ export class QuotaProtectedJudgingAnalyzer {
       const result: HybridExecutionResult<unknown> = await runInferenceFn({
         taskKey: 'judge_evidence',
         prompt,
-        systemInstruction:
-          'Evaluate strictly on the four official criteria (25/30/25/20) using ONLY the provided evidence JSON. Never invent evidence, users, originality proofs, or passed tests.',
+        systemInstruction: `Evaluate strictly on the ${effectiveCriteria.length} active rubric criteria (${weightSummary}) using ONLY the provided evidence JSON. Never invent evidence, users, originality proofs, or passed tests.`,
         preferredMode: InferenceMode.ONLY_IN_CLOUD,
         locale,
         useHeavyCloudModel: true,
@@ -513,7 +619,7 @@ export class QuotaProtectedJudgingAnalyzer {
             ...(userId ? { judgeId: userId } : {}),
             repoUrl: bundle.sanitizedSubmission.githubUrl,
             commitSha: bundle.coverage.commitSha,
-            criteriaVersion: CRITERIA_VERSION,
+            criteriaVersion,
             analysisVersion: ANALYSIS_VERSION,
             evidenceCollectorVersion: bundle.evidenceCollectorVersion,
             evidenceKey: bundle.evidenceKey,
@@ -553,7 +659,7 @@ export class QuotaProtectedJudgingAnalyzer {
             ...(userId ? { judgeId: userId } : {}),
             repoUrl: bundle.sanitizedSubmission.githubUrl,
             commitSha: bundle.coverage.commitSha,
-            criteriaVersion: CRITERIA_VERSION,
+            criteriaVersion,
             analysisVersion: ANALYSIS_VERSION,
             evidenceCollectorVersion: bundle.evidenceCollectorVersion,
             evidenceKey: bundle.evidenceKey,
@@ -604,7 +710,7 @@ export class QuotaProtectedJudgingAnalyzer {
         };
       }
 
-      const normalized = validateAndNormalizeFourCriteriaAIOutput({
+      const normalized = validateAndNormalizeCriteriaAIOutput({
         raw: result.data,
         cacheKey,
         bundle,
@@ -617,7 +723,8 @@ export class QuotaProtectedJudgingAnalyzer {
               : result.statusIndicator,
         fromCache: false,
         geminiRequestsUsed: requestsSentThisRun,
-        judgeId: userId
+        judgeId: userId,
+        activeCriteria: effectiveCriteria
       });
 
       if (!normalized) {
@@ -627,7 +734,7 @@ export class QuotaProtectedJudgingAnalyzer {
           fromCache: false,
           geminiRequestsUsed: requestsSentThisRun,
           blockedCode: 'INFERENCE_FAILED',
-          blockedReason: 'AI response did not match the strict four-criteria JSON schema.'
+          blockedReason: `AI response did not match the strict ${effectiveCriteria.length}-criteria rubric JSON schema.`
         };
       }
 

@@ -836,7 +836,7 @@ export function getJudgingV2Checkpoint(
       const raw = storage.getItem(`${CHECKPOINT_PREFIX}${candidateId}`);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as AnalysisCheckpoint;
-      if (!parsed || parsed.submissionId !== submissionId || parsed.criteriaVersion !== CRITERIA_VERSION) {
+      if (!parsed || parsed.submissionId !== submissionId || !parsed.criteriaVersion) {
         continue;
       }
       if (!matchesJudgeScope(parsed.judgeId, cleanJudge)) {
@@ -860,7 +860,7 @@ export function saveJudgingV2Checkpoint(
   const normalizedIncoming = normalizeCheckpoint({
     ...checkpoint,
     ...(cleanJudge ? { judgeId: cleanJudge } : {}),
-    criteriaVersion: CRITERIA_VERSION,
+    criteriaVersion: checkpoint.criteriaVersion || CRITERIA_VERSION,
     analysisVersion: ANALYSIS_VERSION,
     evidenceCollectorVersion:
       checkpoint.evidenceCollectorVersion ||

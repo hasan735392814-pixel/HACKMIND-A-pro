@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
 import {
+  AlertTriangle,
   Calendar,
   Download,
   ExternalLink,
@@ -40,9 +41,11 @@ import type { HybridExecutionResult } from '../services/hybridAI/types';
 import {
   cloneCanonicalDefaultRubric,
   computeFairRankings,
+  computeSubmissionJudgeComparisons,
   MAX_RUBRIC_CRITERIA,
   validateRubricWeights
 } from '../services/judging/fairJudgingEngine';
+import { authorizeResourceAction } from '../services/auth/rbac';
 import type {
   Evaluation,
   Hackathon,
@@ -73,7 +76,9 @@ import { OrganizerHackathonSelector } from '../components/organizer/OrganizerHac
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  ConfirmDialog,
   EmptyStateCard,
+  HorizontalBarChart,
   INPUT_CLS,
   PageHeader,
   SELECT_CLS,
@@ -172,6 +177,7 @@ export function OrganizerStudioPage() {
   const [savedResultsDoc, setSavedResultsDoc] = useState<HackathonResults | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [pendingDeleteDraft, setPendingDeleteDraft] = useState<Hackathon | null>(null);
   const [studioLoading, setStudioLoading] = useState(false);
   const [studioLoadError, setStudioLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -471,13 +477,25 @@ export function OrganizerStudioPage() {
   };
 
   const handleDeleteDraft = async (h: Hackathon) => {
-    if (!user || !emailVerified || (h.status !== 'draft' && !isAdmin)) return;
+    if (!user || (h.status !== 'draft' && !isAdmin)) return;
+    const authz = authorizeResourceAction('hackathon:mutate', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: h.organizerId
+    });
+    if (!authz.allowed) {
+      setErrorMsg(locale === 'ar' ? authz.reasonAr || 'غير مصرح.' : authz.reason || 'Unauthorized.');
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
     setFeedback('');
     try {
       await deleteDraftHackathon(h.id);
       if (editingId === h.id) resetForm();
+      setPendingDeleteDraft(null);
       await loadAll();
       setFeedback(
         locale === 'ar'
@@ -509,6 +527,17 @@ export function OrganizerStudioPage() {
           ? 'تتطلب إدارة ونشر الهاكاثونات موافقة المسؤول على دور المنظّم.'
           : 'Organizer approval from an administrator is required before publishing hackathons.'
       );
+      return;
+    }
+    const authz = authorizeResourceAction('hackathon:mutate', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: h.organizerId
+    });
+    if (!authz.allowed) {
+      setErrorMsg(locale === 'ar' ? authz.reasonAr || 'غير مصرح.' : authz.reason || 'Unauthorized.');
       return;
     }
     if (h.title.trim().length < 3 || h.description.trim().length < 10) {
@@ -701,6 +730,20 @@ export function OrganizerStudioPage() {
       return;
     }
 
+    const mutateAuthz = authorizeResourceAction('hackathon:mutate', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: editingHackathon?.organizerId || user.uid
+    });
+    if (!mutateAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? mutateAuthz.reasonAr || 'غير مصرح.' : mutateAuthz.reason || 'Unauthorized.'
+      );
+      return;
+    }
+
     if (isEditingLockedCompleted) {
       setErrorMsg(
         locale === 'ar'
@@ -821,6 +864,21 @@ export function OrganizerStudioPage() {
       );
       return;
     }
+    const assignAuthz = authorizeResourceAction('judge:assign', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: targetHack?.organizerId || user.uid,
+      hackathonStatus: targetHack?.status,
+      resultsPublished: targetHack?.resultsPublished
+    });
+    if (!assignAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? assignAuthz.reasonAr || 'غير مصرح.' : assignAuthz.reason || 'Unauthorized.'
+      );
+      return;
+    }
 
     setBusy(true);
     setErrorMsg('');
@@ -852,6 +910,21 @@ export function OrganizerStudioPage() {
         locale === 'ar'
           ? 'لا يمكن إزالة تكليف محكم بعد إكمال الهاكاثون ونشر النتائج الرسمية.'
           : 'Cannot remove judge assignments after the hackathon is completed with published results.'
+      );
+      return;
+    }
+    const removeAuthz = authorizeResourceAction('judge:assign', {
+      actorUid: user?.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: assignHack?.organizerId || assignment.organizerId,
+      hackathonStatus: assignHack?.status,
+      resultsPublished: assignHack?.resultsPublished
+    });
+    if (!removeAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? removeAuthz.reasonAr || 'غير مصرح.' : removeAuthz.reason || 'Unauthorized.'
       );
       return;
     }
@@ -894,6 +967,19 @@ export function OrganizerStudioPage() {
   const handleSaveResults = async (publishFinal: boolean) => {
     if (!user || !selectedHackathonId || computedRankings.length === 0) return;
     const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    const resAuthz = authorizeResourceAction('results:publish', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: targetHack?.organizerId || user.uid
+    });
+    if (!resAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? resAuthz.reasonAr || 'غير مصرح.' : resAuthz.reason || 'Unauthorized.'
+      );
+      return;
+    }
     if (savedResultsDoc?.published || targetHack?.resultsPublished) {
       setErrorMsg(
         locale === 'ar'
@@ -965,6 +1051,20 @@ export function OrganizerStudioPage() {
     nextStatus: 'approved' | 'rejected'
   ) => {
     if (!user) return;
+    const regHack = hackathons.find((h) => h.id === reg.hackathonId);
+    const regAuthz = authorizeResourceAction('registration:review', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: regHack?.organizerId || reg.organizerId
+    });
+    if (!regAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? regAuthz.reasonAr || 'غير مصرح.' : regAuthz.reason || 'Unauthorized.'
+      );
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
     try {
@@ -999,6 +1099,19 @@ export function OrganizerStudioPage() {
     nextStatus: 'approved' | 'rejected'
   ) => {
     if (!user) return;
+    const spAuthz = authorizeResourceAction('registration:review', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: sp.organizerId
+    });
+    if (!spAuthz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? spAuthz.reasonAr || 'غير مصرح.' : spAuthz.reason || 'Unauthorized.'
+      );
+      return;
+    }
     const chosenTier = sponsorTiers[sp.id] || sp.tier || 'community';
     setBusy(true);
     setErrorMsg('');
@@ -1062,6 +1175,23 @@ export function OrganizerStudioPage() {
   const resultsAlreadyPublished = Boolean(
     savedResultsDoc?.published || selectedHackObj?.resultsPublished
   );
+  const judgeComparisons = useMemo(() => {
+    if (!selectedHackathonId) return [];
+    const hackSubs = submissions.filter((s) => s.hackathonId === selectedHackathonId);
+    const hackEvals = evaluations.filter((ev) => ev.hackathonId === selectedHackathonId);
+    return computeSubmissionJudgeComparisons({
+      submissions: hackSubs,
+      evaluations: hackEvals,
+      expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
+      rubric: selectedHackObj?.rubric
+    });
+  }, [
+    selectedHackathonId,
+    submissions,
+    evaluations,
+    expectedJudgesPerSub,
+    selectedHackObj?.rubric
+  ]);
 
   const tabItems: { key: StudioTab; label: string }[] = [
     { key: 'events', label: locale === 'ar' ? 'الفعاليات' : 'Events' },
@@ -1230,7 +1360,7 @@ export function OrganizerStudioPage() {
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => void handleDeleteDraft(h)}
+                              onClick={() => setPendingDeleteDraft(h)}
                               className="inline-flex min-h-[36px] items-center text-xs font-medium text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
                             >
                               {locale === 'ar' ? 'حذف المسودة' : 'Delete Draft'}
@@ -2390,8 +2520,157 @@ export function OrganizerStudioPage() {
               </table>
             </div>
           )}
+
+          {judgeComparisons.length > 0 && (
+            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                    {locale === 'ar'
+                      ? 'مقارنة المحكمين وكشف التباينات'
+                      : 'Inter-Judge Comparison & Disagreement Escalation'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {locale === 'ar'
+                      ? 'مقارنة تقييمات المحكمين المستقلة لكل مشروع مع تنبيهات التباين (≥ 20 نقطة) أو نقص التغطية.'
+                      : 'Compare independent judge scores per submission with automatic flagging for score spread ≥ 20 points or missing judge coverage.'}
+                  </p>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  {judgeComparisons.filter((c) => c.needsEscalationReview).length}/
+                  {judgeComparisons.length}{' '}
+                  {locale === 'ar' ? 'يتطلب مراجعة' : 'need review'}
+                </span>
+              </div>
+
+              {judgeComparisons.some((c) => c.needsEscalationReview) && (
+                <StatusAlert tone="warning">
+                  {locale === 'ar'
+                    ? 'يوجد مشروع واحد أو أكثر بتباين درجات مرتفع (≥ 20 نقطة) أو تغطية محكمين غير مكتملة. راجع المقارنة أدناه قبل اعتماد النتائج.'
+                    : 'One or more submissions show high inter-judge disagreement (≥ 20 pts spread) or incomplete judge coverage. Review breakdowns below before publishing final results.'}
+                </StatusAlert>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {judgeComparisons.map((comp) => (
+                  <div
+                    key={comp.submissionId}
+                    className={`rounded-2xl border p-4 space-y-3 ${
+                      comp.hasHighDisagreement
+                        ? 'border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {comp.projectTitle}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          {comp.teamName} · {comp.track}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusChip tone={comp.missingJudgeCoverage ? 'warning' : 'success'}>
+                          {comp.submittedCount}/{comp.expectedJudgesPerSubmission}{' '}
+                          {locale === 'ar' ? 'محكمين' : 'judges'}
+                        </StatusChip>
+                        {comp.hasHighDisagreement && (
+                          <StatusChip tone="danger">
+                            <span className="inline-flex items-center gap-1">
+                              <AlertTriangle className="h-3 w-3" />
+                              Δ {comp.disagreementSpread.toFixed(1)} pts
+                            </span>
+                          </StatusChip>
+                        )}
+                        {comp.coiCount > 0 && (
+                          <StatusChip tone="info">
+                            {comp.coiCount} COI
+                          </StatusChip>
+                        )}
+                      </div>
+                    </div>
+
+                    {comp.judgeBreakdowns.length === 0 ? (
+                      <div className="text-xs text-slate-500 dark:text-slate-400 italic">
+                        {locale === 'ar'
+                          ? 'لا توجد تقييمات معتمدة مسجلة لهذا التسليم بعد.'
+                          : 'No submitted non-COI judge evaluations recorded yet.'}
+                      </div>
+                    ) : (
+                      <HorizontalBarChart
+                        items={comp.judgeBreakdowns.map((j) => ({
+                          key: j.judgeId,
+                          label: j.judgeName,
+                          value: j.weightedTotal,
+                          max: 100,
+                          displayValue: `${j.weightedTotal.toFixed(1)}/100`,
+                          tone: comp.hasHighDisagreement ? 'amber' : 'indigo'
+                        }))}
+                      />
+                    )}
+
+                    {comp.criterionSpreads.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        {comp.criterionSpreads.map((cs) => (
+                          <div
+                            key={cs.criterionId}
+                            className={`rounded-xl border px-2.5 py-2 text-[11px] ${
+                              cs.spread >= 20
+                                ? 'border-amber-500/40 bg-amber-500/5'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
+                            }`}
+                          >
+                            <div className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                              {cs.criterionName}
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-between font-mono tabular-nums text-slate-900 dark:text-white">
+                              <span>{cs.meanScore.toFixed(1)}</span>
+                              <span
+                                className={
+                                  cs.spread >= 20
+                                    ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                    : 'text-slate-400'
+                                }
+                              >
+                                Δ {cs.spread.toFixed(0)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteDraft)}
+        tone="danger"
+        busy={busy}
+        title={
+          locale === 'ar' ? 'تأكيد حذف مسودة الهاكاثون' : 'Delete Draft Hackathon?'
+        }
+        description={
+          pendingDeleteDraft
+            ? locale === 'ar'
+              ? `سيتم حذف "${pendingDeleteDraft.title}" نهائياً من قاعدة البيانات ولا يمكن التراجع عن ذلك.`
+              : `"${pendingDeleteDraft.title}" will be permanently deleted from Firestore. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel={locale === 'ar' ? 'حذف المسودة' : 'Delete Draft'}
+        cancelLabel={locale === 'ar' ? 'إلغاء' : 'Cancel'}
+        onCancel={() => setPendingDeleteDraft(null)}
+        onConfirm={() => {
+          if (pendingDeleteDraft) {
+            void handleDeleteDraft(pendingDeleteDraft);
+          }
+        }}
+      />
     </div>
   );
 }

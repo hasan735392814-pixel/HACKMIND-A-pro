@@ -109,6 +109,9 @@ export async function upsertUserProfile(
   isNew: boolean,
   options?: { ensureParticipantRoleIfMissing?: boolean }
 ): Promise<void> {
+  if (auth?.currentUser?.uid && auth.currentUser.uid !== profile.uid) {
+    throw new Error('Forbidden: cannot create or modify another user profile.');
+  }
   const path = `users/${profile.uid}`;
   const requestedRole: AccountRole =
     profile.requestedRole === 'organizer' ||
@@ -202,6 +205,14 @@ export async function adminUpdateUserApprovedRole(
   targetUid: string,
   approvedRole: AccountRole
 ): Promise<void> {
+  if (
+    approvedRole !== 'participant' &&
+    approvedRole !== 'organizer' &&
+    approvedRole !== 'judge' &&
+    approvedRole !== 'sponsor'
+  ) {
+    throw new Error('Invalid target account role.');
+  }
   const path = `users/${targetUid}`;
   try {
     await updateDoc(doc(db, 'users', targetUid), {

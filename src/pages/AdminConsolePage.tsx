@@ -40,7 +40,9 @@ import {
 import {
   BTN_SECONDARY_CLS,
   EmptyStateCard,
+  HorizontalBarChart,
   INPUT_CLS,
+  KpiStatCard,
   PageHeader,
   SELECT_CLS,
   StatusAlert,
@@ -294,45 +296,26 @@ export function AdminConsolePage() {
 
       {/* Stats Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Users className="h-4 w-4 text-blue-500 shrink-0" />
-            <span className="truncate">{isRtl ? 'إجمالي المستخدمين' : 'Total Users'}</span>
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {usersList.length}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <UserCheck className="h-4 w-4 text-amber-500 shrink-0" />
-            <span className="truncate">{isRtl ? 'طلبات الترقية' : 'Pending Roles'}</span>
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {pendingRequests.length}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Calendar className="h-4 w-4 text-indigo-500 shrink-0" />
-            <span className="truncate">{isRtl ? 'الهاكاثونات' : 'Hackathons'}</span>
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {hackathonsList.length}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <FileText className="h-4 w-4 text-emerald-500 shrink-0" />
-            <span className="truncate">{isRtl ? 'سجلات التدقيق' : 'Audit Logs'}</span>
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {auditLogs.length}
-          </div>
-        </div>
+        <KpiStatCard
+          label={isRtl ? 'إجمالي المستخدمين' : 'Total Users'}
+          value={usersList.length}
+          icon={<Users className="h-4 w-4 text-blue-500" />}
+        />
+        <KpiStatCard
+          label={isRtl ? 'طلبات الترقية' : 'Pending Roles'}
+          value={pendingRequests.length}
+          icon={<UserCheck className="h-4 w-4 text-amber-500" />}
+        />
+        <KpiStatCard
+          label={isRtl ? 'الهاكاثونات' : 'Hackathons'}
+          value={hackathonsList.length}
+          icon={<Calendar className="h-4 w-4 text-indigo-500" />}
+        />
+        <KpiStatCard
+          label={isRtl ? 'سجلات التدقيق' : 'Audit Logs'}
+          value={auditLogs.length}
+          icon={<FileText className="h-4 w-4 text-emerald-500" />}
+        />
       </div>
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
@@ -783,7 +766,83 @@ export function AdminConsolePage() {
       {/* Tab 4: System Overview */}
       {activeTab === 'system' && (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120] space-y-4">
+            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+              {isRtl ? 'توزيع الأدوار المعتمدة' : 'Approved Role Distribution'}
+            </h3>
+            <HorizontalBarChart
+              items={[
+                {
+                  key: 'participant',
+                  label: formatAccountRole('participant', locale),
+                  value: usersList.filter((u) => !u.approvedRole || u.approvedRole === 'participant').length,
+                  max: Math.max(1, usersList.length),
+                  tone: 'blue'
+                },
+                {
+                  key: 'organizer',
+                  label: formatAccountRole('organizer', locale),
+                  value: usersList.filter((u) => u.approvedRole === 'organizer').length,
+                  max: Math.max(1, usersList.length),
+                  tone: 'indigo'
+                },
+                {
+                  key: 'judge',
+                  label: formatAccountRole('judge', locale),
+                  value: usersList.filter((u) => u.approvedRole === 'judge').length,
+                  max: Math.max(1, usersList.length),
+                  tone: 'amber'
+                },
+                {
+                  key: 'sponsor',
+                  label: formatAccountRole('sponsor', locale),
+                  value: usersList.filter((u) => u.approvedRole === 'sponsor').length,
+                  max: Math.max(1, usersList.length),
+                  tone: 'emerald'
+                }
+              ]}
+            />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120] space-y-4">
+            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+              {isRtl ? 'دورة حياة الهاكاثونات' : 'Hackathon Lifecycle Breakdown'}
+            </h3>
+            <HorizontalBarChart
+              items={[
+                {
+                  key: 'draft',
+                  label: formatHackathonStatus('draft', locale),
+                  value: hackathonsList.filter((h) => h.status === 'draft').length,
+                  max: Math.max(1, hackathonsList.length),
+                  tone: 'slate'
+                },
+                {
+                  key: 'published',
+                  label: formatHackathonStatus('published', locale),
+                  value: hackathonsList.filter((h) => h.status === 'published').length,
+                  max: Math.max(1, hackathonsList.length),
+                  tone: 'emerald'
+                },
+                {
+                  key: 'judging',
+                  label: formatHackathonStatus('judging', locale),
+                  value: hackathonsList.filter((h) => h.status === 'judging').length,
+                  max: Math.max(1, hackathonsList.length),
+                  tone: 'amber'
+                },
+                {
+                  key: 'completed',
+                  label: formatHackathonStatus('completed', locale),
+                  value: hackathonsList.filter((h) => h.status === 'completed').length,
+                  max: Math.max(1, hackathonsList.length),
+                  tone: 'indigo'
+                }
+              ]}
+            />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
             <h3 className="font-semibold text-slate-900 dark:text-white font-display">
               {isRtl ? 'تكوين بيئة المنصة' : 'Platform Environment Config'}
             </h3>
@@ -807,7 +866,7 @@ export function AdminConsolePage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
             <h3 className="font-semibold text-slate-900 dark:text-white font-display">
               {isRtl ? 'حالة الأمان والتحكم' : 'Security Governance'}
             </h3>

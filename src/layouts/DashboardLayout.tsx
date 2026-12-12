@@ -27,6 +27,7 @@ import { listDerivedUserActivity, subscribeUserNotifications } from '../services
 import type { AppNotification } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { formatAccountRole } from '../i18n/statusLabels';
+import { getWorkspaceNavCapabilities } from '../services/auth/rbac';
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, profile, isAdmin, emailVerified, resendVerification, reloadUserAndProfile, logout } = useAuth();
@@ -74,44 +75,36 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const unreadCount = user && unreadState.uid === user.uid ? unreadState.count : 0;
 
   const approvedRole = profile?.approvedRole || 'participant';
-  const effectiveRole = isAdmin ? 'admin' : approvedRole;
+  const navCaps = getWorkspaceNavCapabilities({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+  const effectiveRole = navCaps.effectiveRole;
 
-  // Role-filtered navigation to avoid overcrowded menus
   const navItems = [
     { to: '/app', label: t.sidebar.overview, icon: LayoutDashboard, end: true },
     { to: '/app/discover', label: t.sidebar.discover, icon: Compass },
-    ...(isAdmin
-      ? [
-          { to: '/app/admin', label: t.sidebar.admin || 'Admin Console', icon: ShieldCheck },
-          { to: '/app/organizer', label: t.sidebar.organizer, icon: FolderGit2 },
-          { to: '/app/judging-v2', label: t.sidebar.judgingV2, icon: Award },
-          { to: '/app/teams', label: t.sidebar.teams, icon: Users },
-          { to: '/app/submissions', label: t.sidebar.submissions, icon: Send },
-          { to: '/app/sponsors', label: t.sidebar.sponsors, icon: BarChart3 },
-          { to: '/app/diagnostics', label: t.sidebar.diagnostics, icon: Activity }
-        ]
-      : approvedRole === 'organizer'
-        ? [
-            { to: '/app/organizer', label: t.sidebar.organizer, icon: FolderGit2 },
-            { to: '/app/judging-v2', label: t.sidebar.judgingV2, icon: Award },
-            { to: '/app/teams', label: t.sidebar.teams, icon: Users },
-            { to: '/app/submissions', label: t.sidebar.submissions, icon: Send },
-            { to: '/app/sponsors', label: t.sidebar.sponsors, icon: BarChart3 }
-          ]
-        : approvedRole === 'judge'
-          ? [
-              { to: '/app/judging-v2', label: t.sidebar.judgingV2, icon: Award }
-            ]
-          : approvedRole === 'sponsor'
-            ? [
-                { to: '/app/sponsors', label: t.sidebar.sponsors, icon: BarChart3 }
-              ]
-            : [
-                { to: '/app/builder', label: t.sidebar.builder, icon: FolderGit2 },
-                { to: '/app/teams', label: t.sidebar.teams, icon: Users },
-                { to: '/app/submissions', label: t.sidebar.submissions, icon: Send },
-                { to: '/app/mentor', label: t.sidebar.mentor, icon: Sparkles }
-              ]),
+    ...(navCaps.showAdminConsole
+      ? [{ to: '/app/admin', label: t.sidebar.admin || 'Admin Console', icon: ShieldCheck }]
+      : []),
+    ...(navCaps.showOrganizerStudio
+      ? [{ to: '/app/organizer', label: t.sidebar.organizer, icon: FolderGit2 }]
+      : []),
+    ...(navCaps.showJudgingWorkspace
+      ? [{ to: '/app/judging-v2', label: t.sidebar.judgingV2, icon: Award }]
+      : []),
+    ...(navCaps.showBuilderWorkspace
+      ? [{ to: '/app/builder', label: t.sidebar.builder, icon: FolderGit2 }]
+      : []),
+    ...(navCaps.showTeams ? [{ to: '/app/teams', label: t.sidebar.teams, icon: Users }] : []),
+    ...(navCaps.showSubmissions
+      ? [{ to: '/app/submissions', label: t.sidebar.submissions, icon: Send }]
+      : []),
+    ...(navCaps.showAIMentor ? [{ to: '/app/mentor', label: t.sidebar.mentor, icon: Sparkles }] : []),
+    ...(navCaps.showSponsors ? [{ to: '/app/sponsors', label: t.sidebar.sponsors, icon: BarChart3 }] : []),
+    ...(navCaps.showDiagnostics
+      ? [{ to: '/app/diagnostics', label: t.sidebar.diagnostics, icon: Activity }]
+      : []),
     { to: '/app/notifications', label: t.sidebar.notifications, icon: Bell, badge: unreadCount },
     { to: '/app/profile', label: t.sidebar.profile, icon: UserCircle }
   ];

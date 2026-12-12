@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InferenceMode } from 'firebase/ai';
 import { Link } from 'react-router-dom';
-import { ExternalLink, FolderGit2, ShieldCheck } from 'lucide-react';
+import { Download, ExternalLink, FolderGit2, History, ShieldCheck } from 'lucide-react';
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
@@ -27,8 +27,8 @@ import type { InspectedRepoFile, SkippedRepoFile } from '../services/github/repo
 import { JudgeWorkspaceRunCoordinator } from '../services/judging/fairJudgingEngine';
 import {
   ANALYSIS_VERSION,
-  CRITERIA_VERSION,
   EVIDENCE_COLLECTOR_VERSION,
+  buildRubricCriteriaVersion,
   resolveActiveRubricCriteria,
   validateCriteriaScoresForRubric
 } from '../services/judgingV2/criteria';
@@ -336,6 +336,10 @@ function EvidenceJudgingPageInner() {
   const rubricError = rubricResolution.validation.valid
     ? null
     : rubricResolution.validation.error || 'Invalid hackathon rubric configuration.';
+  const activeCriteriaVersion = useMemo(
+    () => buildRubricCriteriaVersion(activeCriteria),
+    [activeCriteria]
+  );
 
   const eligibilityReport = useMemo(
     () =>
@@ -422,7 +426,7 @@ function EvidenceJudgingPageInner() {
               repoUrl: sanitizedSubmission?.githubUrl || '',
               defaultBranch: recResume?.defaultBranch ?? ckptResume?.defaultBranch ?? null,
               commitSha: prog.commitSha,
-              criteriaVersion: CRITERIA_VERSION,
+              criteriaVersion: activeCriteriaVersion,
               analysisVersion: ANALYSIS_VERSION,
               evidenceCollectorVersion: EVIDENCE_COLLECTOR_VERSION,
               status: 'COLLECTING_EVIDENCE',
@@ -461,7 +465,7 @@ function EvidenceJudgingPageInner() {
           repoUrl: result.bundle.repoUrl || result.bundle.sanitizedSubmission.githubUrl,
           defaultBranch: result.bundle.coverage.defaultBranch,
           commitSha: result.bundle.coverage.commitSha,
-          criteriaVersion: CRITERIA_VERSION,
+          criteriaVersion: activeCriteriaVersion,
           analysisVersion: ANALYSIS_VERSION,
           evidenceCollectorVersion: EVIDENCE_COLLECTOR_VERSION,
           evidenceKey: result.bundle.evidenceKey,
@@ -536,7 +540,7 @@ function EvidenceJudgingPageInner() {
         );
       }
     },
-    [isAr, sanitizedSubmission?.githubUrl, selectedSubmission, user]
+    [activeCriteriaVersion, isAr, sanitizedSubmission?.githubUrl, selectedSubmission, user]
   );
 
   // Restore evidence bundle & reconcile evaluation with authoritative Firestore state
@@ -694,10 +698,10 @@ function EvidenceJudgingPageInner() {
       projectId: sanitizedSubmission.projectId || sanitizedSubmission.id,
       repoUrl: sanitizedSubmission.githubUrl,
       commitSha: activeBundle?.coverage.commitSha || activeCheckpoint?.commitSha || null,
-      criteriaVersion: CRITERIA_VERSION,
+      criteriaVersion: activeCriteriaVersion,
       analysisVersion: ANALYSIS_VERSION
     });
-  }, [sanitizedSubmission, activeBundle, activeCheckpoint]);
+  }, [sanitizedSubmission, activeBundle, activeCheckpoint, activeCriteriaVersion]);
 
   const cachedRecommendation = useMemo(
     () => (cacheKey ? getCachedAIAnalysis(cacheKey, user?.uid) : null),
@@ -873,7 +877,8 @@ function EvidenceJudgingPageInner() {
         userId: user.uid,
         emailVerified,
         signal: controller.signal,
-        forceBypassCache: true
+        forceBypassCache: true,
+        activeCriteria
       });
 
       setGuardState(judgingV2Analyzer.getState());
@@ -926,7 +931,7 @@ function EvidenceJudgingPageInner() {
         repoUrl: activeBundle.repoUrl || activeBundle.sanitizedSubmission.githubUrl,
         defaultBranch: activeBundle.coverage.defaultBranch,
         commitSha: activeBundle.coverage.commitSha,
-        criteriaVersion: CRITERIA_VERSION,
+        criteriaVersion: activeCriteriaVersion,
         analysisVersion: ANALYSIS_VERSION,
         evidenceCollectorVersion: activeBundle.evidenceCollectorVersion || EVIDENCE_COLLECTOR_VERSION,
         evidenceKey: activeBundle.evidenceKey,
@@ -1639,6 +1644,8 @@ function EvidenceJudgingPageInner() {
               <AIRecommendationsPanel
                 locale={locale}
                 recommendation={displayedRecommendation}
+                activeCriteria={activeCriteria}
+                humanEvaluation={activeEvaluation}
                 quotaSafeMode={guardState.quotaSafeMode && !explicitAuthorized}
                 quotaStopped={guardState.quotaStopped}
                 quotaStopReason={guardState.quotaStopReason}
@@ -1663,6 +1670,126 @@ function EvidenceJudgingPageInner() {
                 onApproveOfficial={handleApproveOfficial}
                 onExportAuditJson={handleExportAuditJson}
               />
+
+              {/* Evaluation Audit Trail & Checkpoint Provenance */}
+              {(() => {
+                const remoteEval = firestoreEvaluationsBySub[sanitizedSubmission.id] || null;
+                const preservedCount = preservedVersionsBySub[sanitizedSubmission.id]?.length ?? 0;
+                const commitShaShort = activeBundle?.coverage.commitSha
+                  ? activeBundle.coverage.commitSha.slice(0, 12)
+                  : activeCheckpoint?.commitSha
+                    ? activeCheckpoint.commitSha.slice(0, 12)
+                    : isAr
+                      ? 'غير محدد'
+                      : 'N/A';
+                return (
+                  <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                      <div className="flex items-center gap-2">
+                        <History className="h-4 w-4 text-indigo-500" />
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {isAr
+                            ? 'سجل تدقيق التقييم ومصدر الأدلة'
+                            : 'Evaluation Audit Trail & Checkpoint Provenance'}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleExportAuditJson}
+                        className={BTN_SECONDARY_CLS}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{isAr ? 'تصدير سجل JSON' : 'Export Audit JSON'}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {isAr ? 'ملف المعايير النشط' : 'Active Rubric Profile'}
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {isCustomRubric
+                            ? isAr
+                              ? 'معايير مخصصة'
+                              : 'Custom Rubric'
+                            : isAr
+                              ? 'المعايير الأربعة الرسمية'
+                              : 'Official 4-Criteria'}{' '}
+                          ({activeCriteria.length}/8)
+                        </div>
+                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 truncate">
+                          {activeCriteriaVersion}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {isAr ? 'حالة الحفظ في Firestore' : 'Firestore Evaluation Lifecycle'}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusChip
+                            tone={
+                              remoteEval?.status === 'submitted'
+                                ? 'success'
+                                : remoteEval?.status === 'finalizing'
+                                  ? 'warning'
+                                  : 'neutral'
+                            }
+                          >
+                            {remoteEval?.status || (isAr ? 'غير محفوظ سحابياً' : 'unsaved')}
+                          </StatusChip>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            {activeEvaluation.syncState}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 truncate">
+                          {activeEvaluation.approvedAt || activeEvaluation.updatedAt || '—'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {isAr ? 'مصدر الأدلة ونقطة الاستئناف' : 'Evidence & Checkpoint Provenance'}
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-white font-mono text-[11px] tabular-nums">
+                          {commitShaShort} ·{' '}
+                          {activeBundle?.evidenceCollectorVersion ||
+                            activeCheckpoint?.evidenceCollectorVersion ||
+                            EVIDENCE_COLLECTOR_VERSION}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {isAr
+                            ? `نقطة الاستئناف: ${activeCheckpoint?.status || 'لا توجد'} · نسخ محفوظة: ${preservedCount}`
+                            : `Checkpoint: ${activeCheckpoint?.status || 'NONE'} · ${preservedCount} archived snapshot(s)`}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {isAr ? 'الامتثال وتعارض المصالح' : 'Integrity & COI Declaration'}
+                        </div>
+                        <div>
+                          <StatusChip tone={activeEvaluation.conflictOfInterest ? 'danger' : 'success'}>
+                            {activeEvaluation.conflictOfInterest
+                              ? isAr
+                                ? 'تعارض مصالح معلن'
+                                : 'COI Declared'
+                              : isAr
+                                ? 'لا يوجد تعارض مصالح'
+                                : 'No Conflict Declared'}
+                          </StatusChip>
+                        </div>
+                        {activeEvaluation.conflictOfInterest && activeEvaluation.conflictReason && (
+                          <div className="text-[11px] text-red-600 dark:text-red-400 truncate">
+                            {activeEvaluation.conflictReason}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
             </div>
           )}
         </div>

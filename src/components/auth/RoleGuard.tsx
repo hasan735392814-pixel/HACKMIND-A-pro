@@ -2,11 +2,16 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  canAccessRoute,
+  resolveEffectiveRole,
+  type EffectiveRole
+} from '../../services/auth/rbac';
 import { ShieldAlert, ArrowLeft, ArrowRight, UserCheck } from 'lucide-react';
 
 interface RoleGuardProps {
   children: ReactNode;
-  allowedRoles?: ('admin' | 'organizer' | 'judge' | 'participant' | 'sponsor')[];
+  allowedRoles?: EffectiveRole[];
   requireAdmin?: boolean;
   requireOrganizerOrAdmin?: boolean;
   requireJudgeOrAdmin?: boolean;
@@ -40,23 +45,19 @@ export function RoleGuard({
     return null;
   }
 
-  const effectiveRole = isAdmin ? 'admin' : (profile?.approvedRole || 'participant');
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
 
-  let isAuthorized = true;
-
-  if (requireAdmin && !isAdmin) {
-    isAuthorized = false;
-  } else if (requireOrganizerOrAdmin && !isAdmin && profile?.approvedRole !== 'organizer') {
-    isAuthorized = false;
-  } else if (requireJudgeOrAdmin && !isAdmin && profile?.approvedRole !== 'judge') {
-    isAuthorized = false;
-  } else if (allowedRoles && allowedRoles.length > 0) {
-    if (isAdmin) {
-      isAuthorized = true;
-    } else {
-      isAuthorized = allowedRoles.includes(effectiveRole);
-    }
-  }
+  const isAuthorized = canAccessRoute({
+    isAdmin,
+    approvedRole: profile?.approvedRole,
+    allowedRoles,
+    requireAdmin,
+    requireOrganizerOrAdmin,
+    requireJudgeOrAdmin
+  });
 
   if (isAuthorized) {
     return <>{children}</>;

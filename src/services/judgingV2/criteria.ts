@@ -109,6 +109,37 @@ export function getDefaultActiveCriteria(): ActiveCriterionDefinition[] {
   }));
 }
 
+export function buildRubricCriteriaVersion(
+  activeCriteria?: readonly ActiveCriterionDefinition[] | null
+): string {
+  if (!Array.isArray(activeCriteria) || activeCriteria.length === 0) {
+    return CRITERIA_VERSION;
+  }
+
+  const matchesExactOfficial =
+    activeCriteria.length === OFFICIAL_JUDGING_CRITERIA.length &&
+    activeCriteria.every(
+      (c, idx) =>
+        c.id === OFFICIAL_JUDGING_CRITERIA[idx].id &&
+        Math.abs(c.weightPercent - OFFICIAL_JUDGING_CRITERIA[idx].weightPercent) < 0.01
+    );
+
+  if (matchesExactOfficial) {
+    return CRITERIA_VERSION;
+  }
+
+  const signature = activeCriteria
+    .map((c) => `${c.id}:${roundScoreTwoDecimals(c.weightPercent)}`)
+    .join('|');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < signature.length; i += 1) {
+    hash ^= signature.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const hex = (hash >>> 0).toString(16).padStart(8, '0');
+  return `v2.rubric.${activeCriteria.length}c.${hex}`;
+}
+
 export function resolveActiveRubricCriteria(
   hackathonRubric?: RubricCriterion[] | null
 ): {
@@ -361,12 +392,34 @@ export function calculateDraftWeightedPreview(
 }
 
 export function calculateAIWeightedPreview(
-  rec: AIJudgingRecommendation['criteriaRecommendations']
+  rec: AIJudgingRecommendation['criteriaRecommendations'],
+  activeCriteria?: readonly ActiveCriterionDefinition[] | null
 ): number {
-  const total =
-    rec.innovation_originality.recommendedScore * 0.25 +
-    rec.technical_implementation.recommendedScore * 0.3 +
-    rec.real_world_impact.recommendedScore * 0.25 +
-    rec.ux_completeness.recommendedScore * 0.2;
-  return roundScoreTwoDecimals(total);
+  const criteriaList =
+    activeCriteria && activeCriteria.length > 0
+      ? activeCriteria.map((def) => ({
+          id: def.id,
+          weightPercent: def.weightPercent
+        }))
+      : Object.values(rec || {}).map((item) => ({
+          id: item.criterionId,
+          weightPercent: item.weightPercent
+        }));
+
+  if (criteriaList.length === 0) {
+    return 0;
+  }
+
+  const totalWeight = criteriaList.reduce((acc, c) => acc + Number(c.weightPercent || 0), 0);
+  if (totalWeight <= 0) {
+    return 0;
+  }
+
+  const weighted = criteriaList.reduce((acc, c) => {
+    const score = Number(rec?.[c.id]?.recommendedScore ?? 0);
+    const clampedScore = Number.isFinite(score) ? Math.min(100, Math.max(0, score)) : 0;
+    return acc + (clampedScore * c.weightPercent) / 100;
+  }, 0);
+
+  return roundScoreTwoDecimals((weighted / totalWeight) * 100);
 }

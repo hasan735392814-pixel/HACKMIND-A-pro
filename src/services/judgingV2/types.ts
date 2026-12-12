@@ -253,7 +253,7 @@ export interface EvidenceBundle {
 }
 
 export interface CriterionAIRecommendation {
-  criterionId: OfficialCriterionId;
+  criterionId: string;
   criterionName: string;
   weightPercent: number;
   recommendedScore: number;
@@ -281,7 +281,13 @@ export interface AIJudgingRecommendation {
   fromCache: boolean;
   geminiRequestsUsed: number;
   advisoryOnly: true;
-  criteriaRecommendations: Record<OfficialCriterionId, CriterionAIRecommendation>;
+  criteriaDefinitions?: Array<{
+    id: string;
+    name: string;
+    nameAr?: string;
+    weightPercent: number;
+  }>;
+  criteriaRecommendations: Record<string, CriterionAIRecommendation>;
   advisoryWeightedScore: number;
   overallSummary: string;
   disclaimers: string[];

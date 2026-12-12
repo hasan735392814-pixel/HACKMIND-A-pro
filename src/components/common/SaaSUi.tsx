@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
+import { AlertCircle, CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
 
 export function PageHeader({
   title,
@@ -120,6 +120,250 @@ export function StatusChip({
     >
       {children}
     </span>
+  );
+}
+
+export function KpiStatCard({
+  label,
+  value,
+  hint,
+  icon,
+  hasError = false
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon?: ReactNode;
+  hasError?: boolean;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm flex flex-col justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+          {label}
+        </span>
+        {icon && (
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300">
+            {icon}
+          </span>
+        )}
+      </div>
+      <div
+        className={`font-mono font-bold tabular-nums ${
+          hasError
+            ? 'text-sm text-red-600 dark:text-red-400'
+            : 'text-2xl text-slate-900 dark:text-white'
+        }`}
+      >
+        {value}
+      </div>
+      {hint && (
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{hint}</div>
+      )}
+    </div>
+  );
+}
+
+export interface BarChartDatum {
+  key: string;
+  label: string;
+  value: number;
+  max?: number;
+  tone?: 'indigo' | 'emerald' | 'amber' | 'blue' | 'slate';
+  displayValue?: string;
+}
+
+export function HorizontalBarChart({
+  items,
+  emptyLabel
+}: {
+  items: BarChartDatum[];
+  emptyLabel?: string;
+}) {
+  if (items.length === 0) {
+    return emptyLabel ? (
+      <p className="text-xs text-slate-500 dark:text-slate-400">{emptyLabel}</p>
+    ) : null;
+  }
+
+  const globalMax = Math.max(1, ...items.map((item) => item.max ?? item.value));
+  const fillTones: Record<NonNullable<BarChartDatum['tone']>, string> = {
+    indigo: 'bg-indigo-600 dark:bg-indigo-500',
+    emerald: 'bg-emerald-600 dark:bg-emerald-500',
+    amber: 'bg-amber-500 dark:bg-amber-400',
+    blue: 'bg-blue-600 dark:bg-blue-500',
+    slate: 'bg-slate-500 dark:bg-slate-400'
+  };
+
+  return (
+    <div className="space-y-3">
+      {items.map((item) => {
+        const denom = Math.max(1, item.max ?? globalMax);
+        const pct = Math.max(0, Math.min(100, Math.round((item.value / denom) * 100)));
+        const tone = item.tone ?? 'indigo';
+        return (
+          <div key={item.key} className="space-y-1 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                {item.label}
+              </span>
+              <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                {item.displayValue ?? item.value}
+              </span>
+            </div>
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+              role="progressbar"
+              aria-label={item.label}
+              aria-valuenow={item.value}
+              aria-valuemin={0}
+              aria-valuemax={denom}
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${fillTones[tone]}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SkeletonBlock({ className = '' }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/70 ${className}`}
+    />
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3"
+          >
+            <SkeletonBlock className="h-3 w-24" />
+            <SkeletonBlock className="h-7 w-16" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+          <SkeletonBlock className="h-5 w-44" />
+          <SkeletonBlock className="h-12 w-full" />
+          <SkeletonBlock className="h-12 w-full" />
+        </div>
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+          <SkeletonBlock className="h-5 w-36" />
+          <SkeletonBlock className="h-24 w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel,
+  tone = 'primary',
+  busy = false,
+  onConfirm,
+  onCancel
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  tone?: 'primary' | 'danger';
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, busy, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="saas-confirm-dialog-title"
+    >
+      <div
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+        onClick={() => {
+          if (!busy) onCancel();
+        }}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 shadow-xl space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2
+            id="saas-confirm-dialog-title"
+            className="font-display text-base font-bold text-slate-900 dark:text-white"
+          >
+            {title}
+          </h2>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            aria-label={cancelLabel}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          {description}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className={BTN_SECONDARY_CLS}
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 transition-colors min-h-[44px] sm:min-h-[38px] whitespace-nowrap ${
+              tone === 'danger'
+                ? 'bg-red-600 hover:bg-red-500'
+                : 'bg-indigo-600 hover:bg-indigo-500'
+            }`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
