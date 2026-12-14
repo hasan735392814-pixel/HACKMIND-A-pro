@@ -2852,7 +2852,6 @@ export async function saveSubmission(
         teamId: submission.teamId,
         teamName: sanitizeString(submission.teamName || '', 80),
         projectId: submission.projectId,
-        coiRosterVersion: 2,
         ownerId: submission.ownerId,
         memberIds: sanitizeStringArray(submission.memberIds, 10, 128),
         memberNames: sanitizeStringArray(submission.memberNames || [], 10, 100),

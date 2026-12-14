@@ -347,21 +347,13 @@ async function seedSubmission(params: {
   status?: 'draft' | 'submitted' | 'under_review' | 'evaluated';
 }) {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore();
-    const projectSnap = await getDoc(doc(db, 'projects', params.projectId));
-    const projectMembers = projectSnap.exists() ? projectSnap.data().memberIds : [];
-    const hasValidatedProjectRoster =
-      Array.isArray(projectMembers) &&
-      projectMembers.length === params.memberIds.length &&
-      projectMembers.every((memberId: string) => params.memberIds.includes(memberId));
-    await setDoc(doc(db, 'submissions', params.submissionId), {
+    await setDoc(doc(ctx.firestore(), 'submissions', params.submissionId), {
       id: params.submissionId,
       hackathonId: params.hackathonId,
       organizerId: params.organizerId,
       teamId: params.teamId,
       teamName: 'Team Nova',
       projectId: params.projectId,
-      coiRosterVersion: hasValidatedProjectRoster ? 2 : 1,
       ownerId: params.ownerId,
       memberIds: params.memberIds,
       memberNames: params.memberIds.map((m) => `User ${m}`),

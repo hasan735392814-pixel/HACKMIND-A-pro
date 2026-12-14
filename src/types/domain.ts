@@ -184,7 +184,6 @@ export interface ProjectSubmission {
   teamId: string;
   teamName: string;
   projectId: string;
-  coiRosterVersion?: 1 | 2;
   ownerId: string;
   memberIds: string[];
   memberNames: string[];

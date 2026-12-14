@@ -53,6 +53,22 @@ service cloud.firestore {
       );
     }
 
+    function canManageAssignmentForOrganizer(organizerId) {
+      let uid = request.auth != null ? request.auth.uid : '';
+      let adminPath = /databases/$(database)/documents/admins/$(uid);
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return uid != ''
+        && request.auth.token.email_verified == true
+        && (
+          exists(adminPath) ||
+          (
+            organizerId == uid
+            && exists(userPath)
+            && get(userPath).data.approvedRole == 'organizer'
+          )
+        );
+    }
+
     function isEligibleJudgeAccount(uid) {
       return isValidId(uid) && (
         exists(/databases/$(database)/documents/admins/$(uid)) ||
@@ -108,19 +124,13 @@ service cloud.firestore {
     }
 
     function isSubmissionDataFreeOfCoi(subData, judgeId, checkLinked) {
-      let usesValidatedRoster = subData.get('coiRosterVersion', 1) == 2;
       return subData.get('ownerId', '') != judgeId
         && (!(judgeId in subData.get('memberIds', [])))
         && (
           !checkLinked ||
           (
             (!('teamId' in subData) || !exists(/databases/$(database)/documents/teams/$(subData.teamId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/teams/$(subData.teamId)).data, judgeId)) &&
-            (
-              usesValidatedRoster ||
-              !('projectId' in subData) ||
-              !exists(/databases/$(database)/documents/projects/$(subData.projectId)) ||
-              isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId)
-            )
+            (!('projectId' in subData) || !exists(/databases/$(database)/documents/projects/$(subData.projectId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId))
           )
         );
     }
@@ -709,7 +719,7 @@ service cloud.firestore {
           'ownerId', 'memberIds', 'memberNames', 'title', 'shortDescription',
           'fullDescription', 'problemStatement', 'proposedSolution', 'technologies',
           'githubUrl', 'demoUrl', 'videoUrl', 'screenshotUrls', 'track',
-          'assignedJudgeIds', 'coiRosterVersion', 'status', 'submittedAt', 'createdAt', 'updatedAt'
+          'assignedJudgeIds', 'status', 'submittedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.hackathonId)
@@ -732,7 +742,6 @@ service cloud.firestore {
         && (!('screenshotUrls' in data) || isValidHttpUrlListValue(data.screenshotUrls))
         && isStrMaxLen(data.get('track', ''), 100)
         && (!('assignedJudgeIds' in data) || isValidIdList20(data.assignedJudgeIds))
-        && (!('coiRosterVersion' in data) || data.coiRosterVersion in [1, 2])
         && data.status in ['draft', 'submitted', 'under_review', 'evaluated']
         && (!('submittedAt' in data) || data.submittedAt is timestamp)
         && data.createdAt is timestamp
@@ -2181,10 +2190,7 @@ service cloud.firestore {
           && request.auth.uid in teamData.memberIds
           && matchesExactSubmissionTeamRoster(data, teamData)
           && projData.teamId == data.teamId
-          && projData.hackathonId == data.hackathonId
-          && data.get('coiRosterVersion', 0) == 2
-          && projData.ownerId in data.memberIds
-          && matchesExactSubmissionTeamRoster(data, projData);
+          && projData.hackathonId == data.hackathonId;
       }
 
       function isValidSubmissionCreateRefs(data) {
@@ -2225,7 +2231,6 @@ service cloud.firestore {
           && newData.organizerId == oldData.organizerId
           && newData.teamId == oldData.teamId
           && newData.projectId == oldData.projectId
-          && newData.get('coiRosterVersion', 1) == oldData.get('coiRosterVersion', 1)
           && newData.createdAt == oldData.createdAt
           && newData.updatedAt == request.time
           && isValidSubmission(newData)
@@ -2311,11 +2316,10 @@ service cloud.firestore {
       }
 
       allow create: if isValidCompositeId(assignmentId)
-        && isApprovedOrganizerOrAdmin()
+        && canManageAssignmentForOrganizer(incoming().organizerId)
         && incoming().id == assignmentId
         && incoming().id == incoming().hackathonId + '_' + incoming().judgeId
         && incoming().organizerId != incoming().judgeId
-        && (isAdmin() || incoming().organizerId == request.auth.uid)
         && incoming().get('assignmentVersion', 'v1_legacy') == 'v2_targets'
         && incoming().status == 'invited'
         && incoming().conflictDeclared == false
@@ -2378,8 +2382,7 @@ service cloud.firestore {
         }
 
         function matchesParentAssignmentOnTargetCreate(assign) {
-          return (isAdmin() || assign.organizerId == request.auth.uid)
-            && assign.get('assignmentVersion', 'v1_legacy') == 'v2_targets'
+          return assign.get('assignmentVersion', 'v1_legacy') == 'v2_targets'
             && assign.hackathonId == incoming().hackathonId
             && assign.organizerId == incoming().organizerId
             && assign.judgeId == incoming().judgeId
@@ -2389,7 +2392,7 @@ service cloud.firestore {
         function matchesSubmissionForTarget(sub) {
           return sub.hackathonId == incoming().hackathonId
             && sub.organizerId == incoming().organizerId
-            && isSubmissionDataFreeOfCoi(sub, incoming().judgeId, true);
+            && isSubmissionDataFreeOfCoi(sub, incoming().judgeId, false);
         }
 
         function canJudgeUpdateTarget(assignId) {
@@ -2426,7 +2429,7 @@ service cloud.firestore {
         allow get: if isValidCompositeId(assignmentId) && isValidId(submissionId) && isSignedIn() && (
           isAdmin() ||
           (resource != null && existing().organizerId == request.auth.uid) ||
-          (resource != null && existing().judgeId == request.auth.uid && canJudgeReadParentAssignment(assignmentId)) ||
+          (resource != null && existing().judgeId == request.auth.uid && canJudgeReadParentAssignment(assignmentId) && isSubmissionJudgeFreeOfCoi(submissionId, request.auth.uid, true)) ||
           (resource == null && canGetMissingTarget())
         );
         allow list: if isValidCompositeId(assignmentId) && isSignedIn() && (
@@ -2440,7 +2443,7 @@ service cloud.firestore {
         );
         allow create: if isValidCompositeId(assignmentId)
           && isValidId(submissionId)
-          && isApprovedOrganizerOrAdmin()
+          && canManageAssignmentForOrganizer(incoming().organizerId)
           && incoming().organizerId != incoming().judgeId
           && incoming().status == 'assigned'
           && incoming().conflictDeclared == false
@@ -2450,8 +2453,6 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/judgeAssignments/$(assignmentId))
           && matchesParentAssignmentOnTargetCreate(getAfter(/databases/$(database)/documents/judgeAssignments/$(assignmentId)).data)
           && isHackathonOpenForJudgingAndNotOrganizer(incoming().hackathonId, incoming().judgeId)
-          && isEligibleJudgeAccount(incoming().judgeId)
-          && !hasApprovedRegistration(incoming().hackathonId, incoming().judgeId)
           && exists(/databases/$(database)/documents/submissions/$(submissionId))
           && matchesSubmissionForTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data);
         allow update: if isValidCompositeId(assignmentId)
@@ -2514,7 +2515,7 @@ service cloud.firestore {
         return sub.organizerId == data.organizerId
           && sub.hackathonId == data.hackathonId
           && sub.status in ['submitted', 'under_review', 'evaluated']
-          && isSubmissionDataFreeOfCoi(sub, request.auth.uid, true);
+          && isSubmissionDataFreeOfCoi(sub, request.auth.uid, false);
       }
 
       function hasValidActiveTarget(hackathonId, submissionId) {
@@ -2627,7 +2628,7 @@ service cloud.firestore {
               hasAcceptedV2ParentAssignment(existing().hackathonId) &&
               isEligibleJudgeAccount(request.auth.uid) &&
               !hasApprovedRegistration(existing().hackathonId, request.auth.uid) &&
-              (data.conflictOfInterest || isSubmissionJudgeFreeOfCoi(existing().submissionId, request.auth.uid, true))
+              (data.conflictOfInterest || isSubmissionJudgeFreeOfCoi(existing().submissionId, request.auth.uid, false))
             )
           : canFinalizeWithHackathon(evalId, hackData, data);
       }
