@@ -2718,7 +2718,10 @@ service cloud.firestore {
             && data.judgeId == parent.judgeId
             && isEligibleJudgeAccount(request.auth.uid)
             && hasAcceptedUnconflictedAssignment(parent.hackathonId, parent.submissionId)
-            && isSubmissionJudgeFreeOfCoi(parent.submissionId, request.auth.uid, true)
+            // COI is enforced at final submission by the atomic target-completion write.
+            // Repeating live submission/team/project reads for every criterion document
+            // multiplies rule-expression cost for multi-criterion batches and is redundant:
+            // drafts are not rankable, and the target cannot complete if live COI exists.
             && canMutateCriterionWithHackathon(
               parent,
               evalId,
