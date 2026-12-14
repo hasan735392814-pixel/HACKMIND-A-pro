@@ -34,6 +34,10 @@ vi.mock('firebase/firestore', () => ({
     delete: mockBatchDelete,
     commit: mockBatchCommit
   })),
+  Timestamp: {
+    fromDate: (d: Date) => ({ toDate: () => d, seconds: Math.floor(d.getTime() / 1000) }),
+    now: () => ({ toDate: () => new Date(), seconds: Math.floor(Date.now() / 1000) })
+  },
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP')
 }));
 
@@ -48,8 +52,11 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
 
 import {
   assignJudgeToHackathon,
+  deleteJudgeAssignment,
   getHackathonResults,
+  listPublishedHackathons,
   saveEvaluation,
+  saveHackathon,
   saveHackathonResults
 } from '../../src/services/firebase/firestoreService';
 
@@ -69,6 +76,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
     mockDeleteDoc.mockResolvedValue(undefined);
+    mockGetDoc.mockResolvedValue({ exists: () => false });
     mockGetDocs.mockResolvedValue({ docs: [] });
   });
 
@@ -288,6 +296,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
 
     // Update existing draft -> final submission (transitions finalizing -> read-back verify -> submitted)
     vi.clearAllMocks();
+    mockGetDoc.mockResolvedValue({ exists: () => false });
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
     mockGetDoc
@@ -324,6 +333,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       { ...baseEval, status: 'submitted' },
       { rubric: [{ id: 'crit_1', name: 'Innovation', description: '', weight: 100 }] }
     );
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
     expect(mockUpdateDoc).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ path: 'evaluations/sub_m3abc_9f8e7d_judge_1' }),
@@ -333,8 +343,15 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       expect.objectContaining({ path: 'evaluations/sub_m3abc_9f8e7d_judge_1/criteria/crit_1' }),
       expect.objectContaining({ criterionId: 'crit_1', score: 80, scoreScale: '0_to_100', weight: 100 })
     );
-    expect(mockUpdateDoc).toHaveBeenNthCalledWith(
-      2,
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_1_judge_1/targets/sub_m3abc_9f8e7d' }),
+      expect.objectContaining({
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: 'SERVER_TIMESTAMP'
+      })
+    );
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'evaluations/sub_m3abc_9f8e7d_judge_1' }),
       expect.objectContaining({
         status: 'submitted',
@@ -343,6 +360,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         submittedAt: 'SERVER_TIMESTAMP'
       })
     );
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 
   it('saveHackathonResults and getHackathonResults normalize entries into /entries/{submissionId}, cap topRankings at 10, delete stale entries, and handle missing/existing parent docs', async () => {
@@ -599,6 +617,234 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     expect(mockUpdateDoc).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ status: 'submitted' })
+    );
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+
+  it('blocks organizer self-judging in assignJudgeToHackathon and saveEvaluation', async () => {
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_self',
+        organizerId: 'org_self',
+        judgeId: 'org_self',
+        judgeName: 'Self Organizer',
+        submissionIds: ['sub_1']
+      })
+    ).rejects.toThrow(/organizers cannot be assigned as judges/i);
+
+    await expect(
+      saveEvaluation({
+        hackathonId: 'hack_self',
+        organizerId: 'org_self',
+        submissionId: 'sub_1',
+        judgeId: 'org_self',
+        judgeName: 'Self Organizer',
+        criteriaScores: [{ criterionId: 'c1', criterionName: 'Impact', weight: 100, score: 90, comment: '' }],
+        weightedTotal: 90,
+        conflictOfInterest: false,
+        conflictReason: '',
+        humanFeedback: '',
+        aiReportSummary: '',
+        aiInferenceSource: 'CLOUD',
+        status: 'draft'
+      })
+    ).rejects.toThrow(/organizers cannot evaluate submissions/i);
+  });
+
+  it('deleteJudgeAssignment aborts when a target conflict exists and cascades non-conflict target deletes', async () => {
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: 'hack_1_j1', hackathonId: 'hack_1', conflictDeclared: false })
+    });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        { id: 'sub_1', data: () => ({ id: 'sub_1', status: 'conflict', conflictDeclared: true }) }
+      ]
+    });
+
+    await expect(deleteJudgeAssignment('hack_1_j1')).rejects.toThrow(/conflict of interest/i);
+    expect(mockBatchDelete).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: 'hack_1_j2', hackathonId: 'hack_1', conflictDeclared: false })
+    });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        { id: 'sub_2', data: () => ({ id: 'sub_2', status: 'assigned', conflictDeclared: false }) }
+      ]
+    });
+
+    await deleteJudgeAssignment('hack_1_j2');
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_1_j2/targets/sub_2' })
+    );
+    expect(mockBatchDelete).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_1_j2' })
+    );
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('saveHackathon auto-increments rubricVersion on published rubric edit and locks rubric during judging/rubricLocked', async () => {
+    const existingRubric = [{ id: 'c1', name: 'Innovation', description: 'Novelty', weight: 100 }];
+    const modifiedRubric = [
+      { id: 'c1', name: 'Innovation', description: 'Novelty', weight: 60 },
+      { id: 'c2', name: 'Execution', description: 'Quality', weight: 40 }
+    ];
+
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        id: 'hack_rub_v',
+        organizerId: 'org_1',
+        status: 'published',
+        resultsPublished: false,
+        rubricVersion: 2,
+        rubricLocked: false,
+        rubric: existingRubric
+      })
+    });
+
+    await saveHackathon(
+      {
+        id: 'hack_rub_v',
+        organizerId: 'org_1',
+        organizerName: 'Org',
+        title: 'Hack',
+        tagline: 'Tag',
+        description: 'Detailed hackathon description for rubric test.',
+        coverImageUrl: '',
+        startDate: '2026-10-01',
+        endDate: '2026-10-02',
+        registrationDeadline: '2026-09-30',
+        submissionDeadline: '2026-10-02',
+        mode: 'online',
+        location: 'Remote',
+        tracks: ['AI'],
+        technologies: ['TS'],
+        eligibility: 'Open',
+        rules: 'Fair',
+        prizes: ['$1000'],
+        sponsors: [],
+        rubric: modifiedRubric,
+        maxTeamSize: 4,
+        status: 'published',
+        resultsPublished: false
+      },
+      false
+    );
+    expect(mockUpdateDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathons/hack_rub_v' }),
+      expect.objectContaining({ rubricVersion: 3 })
+    );
+
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        id: 'hack_rub_lock',
+        organizerId: 'org_1',
+        status: 'judging',
+        resultsPublished: false,
+        rubricVersion: 3,
+        rubricLocked: true,
+        rubric: existingRubric
+      })
+    });
+
+    await expect(
+      saveHackathon(
+        {
+          id: 'hack_rub_lock',
+          organizerId: 'org_1',
+          organizerName: 'Org',
+          title: 'Hack',
+          tagline: 'Tag',
+          description: 'Detailed hackathon description for rubric lock test.',
+          coverImageUrl: '',
+          startDate: '2026-10-01',
+          endDate: '2026-10-02',
+          registrationDeadline: '2026-09-30',
+          submissionDeadline: '2026-10-02',
+          mode: 'online',
+          location: 'Remote',
+          tracks: ['AI'],
+          technologies: ['TS'],
+          eligibility: 'Open',
+          rules: 'Fair',
+          prizes: ['$1000'],
+          sponsors: [],
+          rubric: modifiedRubric,
+          maxTeamSize: 4,
+          status: 'judging',
+          resultsPublished: false
+        },
+        false
+      )
+    ).rejects.toThrow(/rubric is locked/i);
+  });
+
+  it('listPublishedHackathons paginates via startAfter cursors and saveHackathonResults writes integrityHash + new chunks before stale deletes', async () => {
+    const page1Docs = Array.from({ length: 200 }, (_, i) => ({
+      id: `hack_p1_${i}`,
+      data: () => ({ id: `hack_p1_${i}`, title: `Hack ${i}`, status: 'published' })
+    }));
+    const page2Docs = [
+      { id: 'hack_p2_0', data: () => ({ id: 'hack_p2_0', title: 'Hack 200', status: 'judging' }) }
+    ];
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: page1Docs })
+      .mockResolvedValueOnce({ docs: page2Docs })
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({ docs: [] });
+
+    const allHacks = await listPublishedHackathons();
+    expect(allHacks).toHaveLength(201);
+    expect(mockGetDocs).toHaveBeenCalledTimes(4);
+
+    vi.clearAllMocks();
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    mockBatchCommit.mockResolvedValue(undefined);
+    const bigEntries = Array.from({ length: 452 }, (_, i) => ({
+      submissionId: `sub_s_${i + 1}`,
+      teamId: `team_${i + 1}`,
+      teamName: `Team ${i + 1}`,
+      projectTitle: `Project ${i + 1}`,
+      track: 'AI',
+      averageScore: 80,
+      normalizedScore: 80,
+      judgeCount: 2,
+      disagreementSpread: 2,
+      anomalyFlag: false,
+      rank: i + 1,
+      explanation: 'Valid'
+    }));
+    mockGetDoc.mockResolvedValueOnce({ exists: () => true });
+    mockGetDocs.mockResolvedValueOnce({ docs: [{ id: 'sub_stale_old' }] });
+
+    await saveHackathonResults({
+      hackathonId: 'hack_staged_safe',
+      organizerId: 'org_1',
+      rubricVersion: 4,
+      published: true,
+      rankings: bigEntries
+    });
+
+    // Write order in staged >450 flow: new entry chunks committed BEFORE stale entry deletion
+    const firstDeleteOrder = mockBatchDelete.mock.invocationCallOrder[0];
+    const lastEntrySetOrder = mockBatchSet.mock.invocationCallOrder[mockBatchSet.mock.invocationCallOrder.length - 1];
+    expect(lastEntrySetOrder).toBeLessThan(firstDeleteOrder);
+
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'hackathonResults/hack_staged_safe' }),
+      expect.objectContaining({
+        published: true,
+        rubricVersion: 4,
+        computationMethod: 'fair_judging_v2_z_panel',
+        integrityHash: expect.stringMatching(/^[a-f0-9]{64}$/)
+      })
     );
   });
 });

@@ -1,4 +1,5 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probePublicDemoFromServer } from './src/services/judging/serverDemoProbe.ts';
@@ -6,8 +7,20 @@ import {
   resolveClientIpForRateLimit,
   resolveTrustProxySetting,
   SlidingWindowRateLimiter,
-  verifyDemoProbeAuthorizationForServer
+  verifyDemoProbeAuthorizationForServer,
+  verifyFirebaseIdTokenForServer
 } from './src/services/judging/demoProbeServerAuth.ts';
+import {
+  buildCanonicalRankingsDigestInput,
+  computeFairRankings
+} from './src/services/judging/fairJudgingEngine.ts';
+import type {
+  Evaluation,
+  JudgeAssignment,
+  JudgeAssignmentTarget,
+  ProjectSubmission,
+  RubricCriterion
+} from './src/types/domain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,7 +69,15 @@ export async function createServerApp(options?: {
   app.set('trust proxy', resolveTrustProxySetting(process.env.TRUST_PROXY));
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16kb' }));
+  const defaultJsonParser = express.json({ limit: '16kb' });
+  const rankingsJsonParser = express.json({ limit: '1mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/rankings/compute') {
+      rankingsJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
       res.status(400).json({
@@ -163,6 +184,112 @@ export async function createServerApp(options?: {
         probeMethod: 'server_http_probe'
       });
     }
+  });
+
+  app.post('/api/rankings/compute', async (req, res) => {
+    const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
+    if (!ipLimit.allowed) {
+      res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: `Rate limit exceeded. Retry after ${ipLimit.retryAfterSec}s.`
+      });
+      return;
+    }
+
+    const authResult = await verifyFirebaseIdTokenForServer(req.headers.authorization, {
+      requireAuthorizedRole: true,
+      allowedRoles: ['organizer', 'admin']
+    });
+    if (!authResult.ok || !authResult.uid) {
+      res.status(authResult.httpStatus).json({
+        ok: false,
+        error: authResult.reason || 'Organizer or admin authentication required.'
+      });
+      return;
+    }
+
+    const uidLimit = probeUidRateLimiter.check(authResult.uid);
+    if (!uidLimit.allowed) {
+      res.setHeader('Retry-After', String(uidLimit.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: `Per-user rate limit exceeded. Retry after ${uidLimit.retryAfterSec}s.`
+      });
+      return;
+    }
+
+    const body = req.body as
+      | {
+          hackathonId?: unknown;
+          rubricVersion?: unknown;
+          expectedJudgesPerSubmission?: unknown;
+          rubric?: unknown;
+          submissions?: unknown;
+          evaluations?: unknown;
+          assignments?: unknown;
+          targets?: unknown;
+        }
+      | undefined;
+
+    const hackathonId = typeof body?.hackathonId === 'string' ? body.hackathonId.trim() : '';
+    if (!hackathonId || !/^[a-zA-Z0-9_-]{1,128}$/.test(hackathonId)) {
+      res.status(400).json({ ok: false, error: 'A valid hackathonId is required.' });
+      return;
+    }
+    if (!Array.isArray(body?.submissions) || !Array.isArray(body?.evaluations)) {
+      res.status(400).json({ ok: false, error: 'submissions and evaluations arrays are required.' });
+      return;
+    }
+
+    const submissions = (body.submissions as ProjectSubmission[]).filter(
+      (s) => s && s.hackathonId === hackathonId
+    );
+    const evaluations = (body.evaluations as Evaluation[]).filter(
+      (e) => e && e.hackathonId === hackathonId
+    );
+    const assignments = Array.isArray(body.assignments)
+      ? (body.assignments as JudgeAssignment[]).filter((a) => a && a.hackathonId === hackathonId)
+      : undefined;
+    const targets = Array.isArray(body.targets)
+      ? (body.targets as JudgeAssignmentTarget[]).filter((t) => t && t.hackathonId === hackathonId)
+      : undefined;
+    const rubric = Array.isArray(body.rubric) ? (body.rubric as RubricCriterion[]) : undefined;
+    const expectedJudgesPerSubmission =
+      typeof body.expectedJudgesPerSubmission === 'number' &&
+      Number.isFinite(body.expectedJudgesPerSubmission)
+        ? Math.max(1, Math.min(20, Math.floor(body.expectedJudgesPerSubmission)))
+        : 1;
+    const rubricVersion =
+      typeof body.rubricVersion === 'number' && Number.isFinite(body.rubricVersion)
+        ? Math.max(1, Math.min(1000, Math.floor(body.rubricVersion)))
+        : 1;
+
+    const computationMethod = 'fair_judging_v2_z_panel';
+    const rankings = computeFairRankings({
+      submissions,
+      evaluations,
+      expectedJudgesPerSubmission,
+      rubric,
+      assignments,
+      targets
+    });
+    const digestInput = buildCanonicalRankingsDigestInput({
+      hackathonId,
+      rubricVersion,
+      rankings,
+      computationMethod
+    });
+    const integrityHash = createHash('sha256').update(digestInput, 'utf8').digest('hex');
+
+    res.status(200).json({
+      ok: true,
+      hackathonId,
+      rubricVersion,
+      computationMethod,
+      integrityHash,
+      rankings
+    });
   });
 
   if (enableVite) {

@@ -3719,7 +3719,8 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           updatedAt: serverTimestamp()
         })
       );
-      await assertSucceeds(
+      // Single-doc submitted update without atomic target completion -> DENIED
+      await assertFails(
         updateDoc(doc(jDb, 'evaluations', 'sub_r1_j1'), {
           scoredCriterionCount: 2,
           weightedTotal: 54,
@@ -3728,6 +3729,22 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           updatedAt: serverTimestamp()
         })
       );
+
+      // Atomic 2-op batch (target -> completed + evaluation -> submitted) -> SUCCEEDS
+      const r1SubmitBatch = writeBatch(jDb);
+      r1SubmitBatch.update(doc(jDb, 'judgeAssignments', 'hack_rubric_j1', 'targets', 'sub_r1'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      r1SubmitBatch.update(doc(jDb, 'evaluations', 'sub_r1_j1'), {
+        scoredCriterionCount: 2,
+        weightedTotal: 54,
+        status: 'submitted',
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(r1SubmitBatch.commit());
 
       const parentSnap = await assertSucceeds(getDoc(doc(jDb, 'evaluations', 'sub_r1_j1')));
       const critSnap = await assertSucceeds(getDocs(collection(jDb, 'evaluations', 'sub_r1_j1', 'criteria')));
@@ -4055,17 +4072,22 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         });
         expect(rankingsWhileFinalizing[0].judgeCount).toBe(0);
 
-        // 6. Final submission ('finalizing' -> 'submitted')
-        await assertSucceeds(
-          updateDoc(parentRef, {
-            status: 'submitted',
-            scoredCriterionCount: size,
-            weightedTotal: recoveredTotal,
-            humanFeedback: `Final (${size} criteria)`,
-            submittedAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          })
-        );
+        // 6. Final submission ('finalizing' -> 'submitted') atomically with target -> 'completed'
+        const matrixSubmitBatch = writeBatch(jDb);
+        matrixSubmitBatch.update(doc(jDb, 'judgeAssignments', `${hackathonId}_j_m`, 'targets', submissionId), {
+          status: 'completed',
+          conflictDeclared: false,
+          updatedAt: serverTimestamp()
+        });
+        matrixSubmitBatch.update(parentRef, {
+          status: 'submitted',
+          scoredCriterionCount: size,
+          weightedTotal: recoveredTotal,
+          humanFeedback: `Final (${size} criteria)`,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        await assertSucceeds(matrixSubmitBatch.commit());
         const finalHydrated = hydrateEvaluationScoresAndTotal(
           (await assertSucceeds(getDoc(parentRef))).data() as Evaluation,
           (await assertSucceeds(getDocs(collection(jDb, 'evaluations', evaluationId, 'criteria')))).docs.map(
@@ -4551,25 +4573,36 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         )
       );
 
-      // Both clients race simultaneously to finalize -> EXACTLY ONE must win; loser is rejected by existing().status == 'submitted'
-      const raceResults = await Promise.allSettled([
-        updateDoc(doc(clientA, 'evaluations', evalId), {
-          status: 'submitted',
-          scoredCriterionCount: 4,
-          weightedTotal: 80,
-          humanFeedback: 'Submitted by Tab A',
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        }),
-        updateDoc(doc(clientB, 'evaluations', evalId), {
-          status: 'submitted',
-          scoredCriterionCount: 4,
-          weightedTotal: 90,
-          humanFeedback: 'Submitted by Tab B',
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      ]);
+      // Both clients race simultaneously to finalize atomically -> EXACTLY ONE must win; loser is rejected by existing().status == 'submitted'
+      const raceBatchA = writeBatch(clientA);
+      raceBatchA.update(doc(clientA, 'judgeAssignments', 'hack_conc_j_conc', 'targets', 'sub_conc'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      raceBatchA.update(doc(clientA, 'evaluations', evalId), {
+        status: 'submitted',
+        scoredCriterionCount: 4,
+        weightedTotal: 80,
+        humanFeedback: 'Submitted by Tab A',
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      const raceBatchB = writeBatch(clientB);
+      raceBatchB.update(doc(clientB, 'judgeAssignments', 'hack_conc_j_conc', 'targets', 'sub_conc'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      raceBatchB.update(doc(clientB, 'evaluations', evalId), {
+        status: 'submitted',
+        scoredCriterionCount: 4,
+        weightedTotal: 90,
+        humanFeedback: 'Submitted by Tab B',
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      const raceResults = await Promise.allSettled([raceBatchA.commit(), raceBatchB.commit()]);
 
       const fulfilled = raceResults.filter((r) => r.status === 'fulfilled');
       const rejected = raceResults.filter((r) => r.status === 'rejected');
@@ -5291,16 +5324,23 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         );
       }
 
-      // Finalize while middle criterion c8_4 is missing -> DENIED even if scoredCriterionCount=8
-      await assertFails(
-        updateDoc(evalRef, {
-          status: 'submitted',
-          scoredCriterionCount: 8,
-          weightedTotal: 80,
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const r8TargetRef = doc(jDb, 'judgeAssignments', 'hack_r8_j_r8', 'targets', 'sub_r8');
+
+      // Finalize while middle criterion c8_4 is missing -> DENIED even with atomic target batch and scoredCriterionCount=8
+      const r8MissingMidBatch = writeBatch(jDb);
+      r8MissingMidBatch.update(r8TargetRef, {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      r8MissingMidBatch.update(evalRef, {
+        status: 'submitted',
+        scoredCriterionCount: 8,
+        weightedTotal: 80,
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertFails(r8MissingMidBatch.commit());
 
       // Add missing criterion c8_4 with score=80 -> weightedTotal must be 80
       await assertSucceeds(
@@ -5320,26 +5360,36 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
 
       // Tampered weightedTotal on 8-criterion evaluation (95 != 80) -> DENIED
-      await assertFails(
-        updateDoc(evalRef, {
-          status: 'submitted',
-          scoredCriterionCount: 8,
-          weightedTotal: 95,
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const r8TamperBatch = writeBatch(jDb);
+      r8TamperBatch.update(r8TargetRef, {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      r8TamperBatch.update(evalRef, {
+        status: 'submitted',
+        scoredCriterionCount: 8,
+        weightedTotal: 95,
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertFails(r8TamperBatch.commit());
 
-      // Exact weightedTotal (80) with all 8 criterion docs present -> SUCCEEDS
-      await assertSucceeds(
-        updateDoc(evalRef, {
-          status: 'submitted',
-          scoredCriterionCount: 8,
-          weightedTotal: 80,
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      // Exact weightedTotal (80) with all 8 criterion docs + atomic target completion -> SUCCEEDS
+      const r8SuccessBatch = writeBatch(jDb);
+      r8SuccessBatch.update(r8TargetRef, {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      r8SuccessBatch.update(evalRef, {
+        status: 'submitted',
+        scoredCriterionCount: 8,
+        weightedTotal: 80,
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(r8SuccessBatch.commit());
     });
 
     it('Phase 3 Normalized Rankings: enforces empty parent rankings, <=10 validated topRankings, validates /entries/{subId} #12/#30, and locks after publish', async () => {
@@ -6153,15 +6203,20 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         );
       }
       // Weighted total = (80*25 + 90*30 + 100*25 + 40*20) / 100 = (2000 + 2700 + 2500 + 800)/100 = 80
-      await assertSucceeds(
-        updateDoc(doc(judgeDb, 'evaluations', govEvalId), {
-          weightedTotal: 80,
-          scoredCriterionCount: 4,
-          status: 'submitted',
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const govSubmitBatch = writeBatch(judgeDb);
+      govSubmitBatch.update(doc(judgeDb, 'judgeAssignments', 'hack_manual_gov_judge_gov', 'targets', 'sub_gov'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      govSubmitBatch.update(doc(judgeDb, 'evaluations', govEvalId), {
+        weightedTotal: 80,
+        scoredCriterionCount: 4,
+        status: 'submitted',
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(govSubmitBatch.commit());
 
       // 3. Manual registrationApprovalMode: participant MUST create as pending, CANNOT self-approve; organizer CAN approve
       const manualRegRef = doc(partDb, 'registrations', 'hack_manual_gov_part_gov');
@@ -6891,6 +6946,201 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           resultsPublished: false,
           updatedAt: serverTimestamp()
         })
+      );
+    });
+
+    it('Adversarial Repair Verification: enforces 5-8 criteria COI, atomic submit batch, organizer self-judging block, declined/conflict target read isolation, and rubric lock', async () => {
+      await seedUser({ uid: 'org_adv', approvedRole: 'organizer' });
+      await seedUser({ uid: 'p_adv', approvedRole: 'participant' });
+      await seedUser({ uid: 'j_adv_8', approvedRole: 'judge' });
+      await seedUser({ uid: 'j_adv_iso', approvedRole: 'judge' });
+
+      const eightRubric: RubricCriterion[] = Array.from({ length: 8 }, (_, idx) => ({
+        id: `c8_${idx + 1}`,
+        name: `Criterion ${idx + 1}`,
+        description: `Eight-way metric ${idx + 1}`,
+        weight: 12.5
+      }));
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        const now = Timestamp.now();
+        await setDoc(doc(sdb, 'hackathons', 'hack_adv_8'), {
+          id: 'hack_adv_8',
+          organizerId: 'org_adv',
+          organizerName: 'Adv Organizer',
+          title: 'Adversarial 8-Criterion Hack',
+          tagline: 'Zero COI bypass',
+          description: 'Full adversarial checks',
+          status: 'judging',
+          rubric: eightRubric,
+          rubricVersion: 1,
+          rubricLocked: true,
+          resultsPublished: false,
+          createdAt: now,
+          updatedAt: now
+        });
+      });
+
+      await seedTeam({ teamId: 'team_adv', hackathonId: 'hack_adv_8', organizerId: 'org_adv', leaderId: 'p_adv' });
+      await seedProject({ projectId: 'proj_adv', hackathonId: 'hack_adv_8', organizerId: 'org_adv', teamId: 'team_adv', ownerId: 'p_adv', memberIds: ['p_adv'] });
+      await seedSubmission({
+        submissionId: 'sub_adv_8',
+        hackathonId: 'hack_adv_8',
+        organizerId: 'org_adv',
+        teamId: 'team_adv',
+        projectId: 'proj_adv',
+        ownerId: 'p_adv',
+        memberIds: ['p_adv'],
+        status: 'under_review'
+      });
+      await seedV2Assignment({
+        hackathonId: 'hack_adv_8',
+        organizerId: 'org_adv',
+        judgeId: 'j_adv_8',
+        judgeName: 'Judge 8 COI',
+        submissionIds: ['sub_adv_8'],
+        status: 'accepted'
+      });
+      await seedV2Assignment({
+        hackathonId: 'hack_adv_8',
+        organizerId: 'org_adv',
+        judgeId: 'j_adv_iso',
+        judgeName: 'Judge Isolated',
+        submissionIds: ['sub_adv_8'],
+        status: 'accepted'
+      });
+
+      const orgDb = verifiedCtx('org_adv').firestore();
+      const j8Db = verifiedCtx('j_adv_8').firestore();
+      const jIsoDb = verifiedCtx('j_adv_iso').firestore();
+
+      // 1. Organizer self-judging BLOCKED on parent create, target create, and evaluation create
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_adv_8_org_adv'), {
+          id: 'hack_adv_8_org_adv',
+          hackathonId: 'hack_adv_8',
+          organizerId: 'org_adv',
+          judgeId: 'org_adv',
+          judgeName: 'Self Organizer',
+          assignedSubmissionIds: ['sub_adv_8'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(orgDb, 'evaluations', 'sub_adv_8_org_adv'), {
+          id: 'sub_adv_8_org_adv',
+          hackathonId: 'hack_adv_8',
+          organizerId: 'org_adv',
+          submissionId: 'sub_adv_8',
+          judgeId: 'org_adv',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2. Organizer CANNOT mutate rubric once judging / rubricLocked is active
+      await assertFails(
+        updateDoc(doc(orgDb, 'hackathons', 'hack_adv_8'), {
+          rubric: [{ id: 'c_tamper', name: 'Tampered', description: '', weight: 100 }],
+          rubricVersion: 2,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 3. Seed all 8 criteria while clean for j_adv_8 -> single-doc submit (without target batch) FAILS
+      const eval8Ref = doc(j8Db, 'evaluations', 'sub_adv_8_j_adv_8');
+      await assertSucceeds(
+        setDoc(eval8Ref, {
+          id: 'sub_adv_8_j_adv_8',
+          hackathonId: 'hack_adv_8',
+          organizerId: 'org_adv',
+          submissionId: 'sub_adv_8',
+          judgeId: 'j_adv_8',
+          judgeName: 'Judge 8 COI',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      for (const c of eightRubric) {
+        await assertSucceeds(
+          setDoc(doc(j8Db, 'evaluations', 'sub_adv_8_j_adv_8', 'criteria', c.id), {
+            criterionId: c.id,
+            evaluationId: 'sub_adv_8_j_adv_8',
+            hackathonId: 'hack_adv_8',
+            submissionId: 'sub_adv_8',
+            judgeId: 'j_adv_8',
+            criterionName: c.name,
+            weight: c.weight,
+            score: 80,
+            scoreScale: '0_to_100',
+            comment: 'Pre-COI criterion',
+            updatedAt: serverTimestamp()
+          })
+        );
+      }
+
+      // Single-doc submit without atomic target update MUST fail even with all 8 criteria & valid total
+      await assertFails(
+        updateDoc(eval8Ref, {
+          status: 'submitted',
+          scoredCriterionCount: 8,
+          weightedTotal: 80,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 4. Inject late COI (j_adv_8 added to team_adv.memberIds) -> atomic 8-criterion submit MUST FAIL live COI check
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), 'teams', 'team_adv'), {
+          memberIds: ['p_adv', 'j_adv_8']
+        });
+      });
+
+      const coi8Batch = writeBatch(j8Db);
+      coi8Batch.update(doc(j8Db, 'judgeAssignments', 'hack_adv_8_j_adv_8', 'targets', 'sub_adv_8'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      coi8Batch.update(eval8Ref, {
+        status: 'submitted',
+        scoredCriterionCount: 8,
+        weightedTotal: 80,
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertFails(coi8Batch.commit());
+
+      // 5. Declining parent assignment isolates /targets get & list reads from the judge
+      const targetIsoRef = doc(jIsoDb, 'judgeAssignments', 'hack_adv_8_j_adv_iso', 'targets', 'sub_adv_8');
+      await assertSucceeds(getDoc(targetIsoRef));
+      await assertSucceeds(
+        updateDoc(doc(jIsoDb, 'judgeAssignments', 'hack_adv_8_j_adv_iso'), {
+          status: 'declined',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(getDoc(targetIsoRef));
+      await assertFails(
+        getDocs(collection(jIsoDb, 'judgeAssignments', 'hack_adv_8_j_adv_iso', 'targets'))
       );
     });
   });

@@ -675,9 +675,20 @@ export function OverviewDashboard() {
                   key={res.hackathonId}
                   className="border-t border-slate-200 dark:border-slate-800 pt-4 first:border-t-0 first:pt-0 space-y-2.5"
                 >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
-                    <span className="truncate">{hackathonTitleById.get(res.hackathonId) || res.hackathonId}</span>
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Link
+                      to={`/app/hackathons/${res.hackathonId}`}
+                      className="flex items-center gap-2 min-w-0 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                    >
+                      <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
+                      <span className="truncate">{hackathonTitleById.get(res.hackathonId) || res.hackathonId}</span>
+                    </Link>
+                    <Link
+                      to={`/app/hackathons/${res.hackathonId}`}
+                      className="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      {isAr ? 'الترتيب الكامل' : 'Full Leaderboard'}
+                    </Link>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">

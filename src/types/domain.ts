@@ -72,6 +72,8 @@ export interface Hackathon {
   prizes: string[];
   sponsors: string[];
   rubric: RubricCriterion[];
+  rubricVersion?: number;
+  rubricLocked?: boolean;
   maxTeamSize: number;
   registrationApprovalMode?: RegistrationApprovalMode;
   status: HackathonStatus;
@@ -296,6 +298,8 @@ export interface Evaluation {
   convertedFromScale?: ScoreScale;
   scoredCriterionCount?: number;
   storageSchema?: EvaluationStorageSchema;
+  rubricVersion?: number;
+  criteriaVersion?: string;
   conflictOfInterest: boolean;
   conflictReason: string;
   humanFeedback: string;
@@ -336,6 +340,9 @@ export interface HackathonResults {
   rankings: RankedSubmissionResult[];
   topRankings?: RankedSubmissionResult[];
   totalEntries?: number;
+  rubricVersion?: number;
+  computationMethod?: string;
+  integrityHash?: string;
   publishedAt?: unknown;
   updatedAt?: unknown;
 }

@@ -13,6 +13,7 @@ import {
   calculateWeightedTotalStrict,
   clearHumanCriterionScore,
   computeFairRankings,
+  computeSubmissionJudgeComparisons,
   hydrateEvaluationScoresAndTotal,
   initializeHumanCriteriaScores,
   JudgeWorkspaceRunCoordinator,
@@ -21,8 +22,16 @@ import {
   validateEvaluationSubmission,
   validateRubricWeights
 } from '../../src/services/judging/fairJudgingEngine';
+import { formatActionableError } from '../../src/utils/registrationResolution';
 import { computeFairTeammateMatches } from '../../src/services/matching/teamMatching';
-import type { Evaluation, ProjectSubmission, RubricCriterion, UserProfile } from '../../src/types/domain';
+import type {
+  Evaluation,
+  JudgeAssignment,
+  JudgeAssignmentTarget,
+  ProjectSubmission,
+  RubricCriterion,
+  UserProfile
+} from '../../src/types/domain';
 
 describe('Validation & Deadline Utilities', () => {
   it('validates http/https URLs and rejects javascript: schemes', () => {
@@ -891,6 +900,121 @@ describe('JudgeWorkspaceRunCoordinator — Cancel, AbortController & Submission 
         comment: ''
       }
     ]);
+  });
+
+  it('calibrates harsh vs lenient judges onto a single [0, 100] Z-score scale, applies competition ranking ties, and excludes declined/conflicted targets', () => {
+    const rubric: RubricCriterion[] = [{ id: 'c1', name: 'Impact', description: '', weight: 100 }];
+    const mkSub = (id: string, title: string): ProjectSubmission => ({
+      id,
+      hackathonId: 'h_z',
+      organizerId: 'org1',
+      teamId: `t_${id}`,
+      teamName: `Team ${id}`,
+      projectId: `p_${id}`,
+      ownerId: 'u1',
+      memberIds: ['u1'],
+      memberNames: ['User 1'],
+      title,
+      shortDescription: 'Desc',
+      fullDescription: '',
+      problemStatement: '',
+      proposedSolution: '',
+      technologies: [],
+      githubUrl: 'https://github.com/a/b',
+      demoUrl: '',
+      videoUrl: '',
+      screenshotUrls: [],
+      track: 'AI',
+      status: 'evaluated'
+    });
+    const mkEval = (subId: string, judgeId: string, score: number): Evaluation => ({
+      id: `${subId}_${judgeId}`,
+      hackathonId: 'h_z',
+      organizerId: 'org1',
+      submissionId: subId,
+      judgeId,
+      judgeName: judgeId,
+      criteriaScores: [{ criterionId: 'c1', criterionName: 'Impact', weight: 100, score, scoreScale: '0_to_100', comment: '' }],
+      weightedTotal: score,
+      scoreScale: '0_to_100',
+      scoredCriterionCount: 1,
+      storageSchema: 'v2_subcollection',
+      conflictOfInterest: false,
+      conflictReason: '',
+      humanFeedback: '',
+      aiReportSummary: '',
+      aiInferenceSource: '',
+      status: 'submitted'
+    });
+
+    // Harsh judge gives 40 & 60 (mean 50, top candidate z=+1); lenient judge gives 80 & 90 (mean 85, bottom candidate z=-1)
+    // With Z-calibration, harsh-judge's top project (60 raw) outranks lenient-judge's bottom project (80 raw) on normalizedScore!
+    const subs = [mkSub('sub_harsh_top', 'Harsh Top'), mkSub('sub_harsh_low', 'Harsh Low'), mkSub('sub_lenient_top', 'Lenient Top'), mkSub('sub_lenient_low', 'Lenient Low')];
+    const evals = [
+      mkEval('sub_harsh_top', 'j_harsh', 60),
+      mkEval('sub_harsh_low', 'j_harsh', 40),
+      mkEval('sub_lenient_top', 'j_lenient', 90),
+      mkEval('sub_lenient_low', 'j_lenient', 80),
+      // Declined/conflict stale eval on sub_harsh_top from j_bad MUST be excluded when assignments/targets provided
+      mkEval('sub_harsh_top', 'j_bad', 10)
+    ];
+
+    const assignments: JudgeAssignment[] = [
+      { id: 'h_z_j_harsh', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_harsh', judgeName: 'Harsh', assignedSubmissionIds: ['sub_harsh_top', 'sub_harsh_low'], conflictDeclared: false, conflictNotes: '', status: 'accepted' },
+      { id: 'h_z_j_lenient', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_lenient', judgeName: 'Lenient', assignedSubmissionIds: ['sub_lenient_top', 'sub_lenient_low'], conflictDeclared: false, conflictNotes: '', status: 'accepted' },
+      { id: 'h_z_j_bad', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_bad', judgeName: 'Bad', assignedSubmissionIds: ['sub_harsh_top'], conflictDeclared: true, conflictNotes: 'Same team', status: 'declined' }
+    ];
+    const targets: JudgeAssignmentTarget[] = [
+      { id: 'sub_harsh_top', assignmentId: 'h_z_j_harsh', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_harsh', submissionId: 'sub_harsh_top', status: 'completed', conflictDeclared: false, conflictNotes: '' },
+      { id: 'sub_harsh_low', assignmentId: 'h_z_j_harsh', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_harsh', submissionId: 'sub_harsh_low', status: 'completed', conflictDeclared: false, conflictNotes: '' },
+      { id: 'sub_lenient_top', assignmentId: 'h_z_j_lenient', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_lenient', submissionId: 'sub_lenient_top', status: 'completed', conflictDeclared: false, conflictNotes: '' },
+      { id: 'sub_lenient_low', assignmentId: 'h_z_j_lenient', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_lenient', submissionId: 'sub_lenient_low', status: 'completed', conflictDeclared: false, conflictNotes: '' },
+      { id: 'sub_harsh_top', assignmentId: 'h_z_j_bad', hackathonId: 'h_z', organizerId: 'org1', judgeId: 'j_bad', submissionId: 'sub_harsh_top', status: 'conflict', conflictDeclared: true, conflictNotes: 'Same team' }
+    ];
+
+    const rankings = computeFairRankings({
+      submissions: subs,
+      evaluations: evals,
+      rubric,
+      assignments,
+      targets
+    });
+    const harshTop = rankings.find((r) => r.submissionId === 'sub_harsh_top')!;
+    const lenientLow = rankings.find((r) => r.submissionId === 'sub_lenient_low')!;
+    expect(harshTop.judgeCount).toBe(1);
+    expect(harshTop.averageScore).toBe(60);
+    expect(harshTop.normalizedScore).toBeGreaterThan(lenientLow.normalizedScore);
+    expect(harshTop.normalizedScore).toBeGreaterThanOrEqual(0);
+    expect(harshTop.normalizedScore).toBeLessThanOrEqual(100);
+
+    // Exact competition tie (1, 1, 3) when a pair has identical normalizedScore, averageScore, and judgeCount
+    const tiedSubs = [mkSub('sub_a', 'Alpha'), mkSub('sub_b', 'Beta'), mkSub('sub_c', 'Gamma')];
+    const tiedEvals = [mkEval('sub_a', 'j1', 85), mkEval('sub_b', 'j1', 85), mkEval('sub_c', 'j1', 70)];
+    const tiedRankings = computeFairRankings({ submissions: tiedSubs, evaluations: tiedEvals, rubric });
+    expect(tiedRankings.map((r) => `${r.submissionId}:${r.rank}`)).toEqual(['sub_a:1', 'sub_b:1', 'sub_c:3']);
+
+    // computeSubmissionJudgeComparisons also honors assignments/targets exclusion
+    const comparisons = computeSubmissionJudgeComparisons({
+      submissions: [subs[0]],
+      evaluations: evals,
+      rubric,
+      assignments,
+      targets
+    });
+    expect(comparisons[0].submittedCount).toBe(1);
+    expect(comparisons[0].judgeBreakdowns.map((b) => b.judgeId)).toEqual(['j_harsh']);
+  });
+
+  it('redacts sensitive tokens, emails, and long UIDs in formatActionableError while keeping safe collection doc context', () => {
+    const rawErr = new Error(
+      'Permission denied for judge@example.com uid=AbCdEfGhIjKlMnOpQrStUvWxYz12 with Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig (teams/team_1) [diag step=update readCount=4]'
+    );
+    const formatted = formatActionableError(rawErr, 'Fallback');
+    expect(formatted).not.toContain('judge@example.com');
+    expect(formatted).not.toContain('AbCdEfGhIjKlMnOpQrStUvWxYz12');
+    expect(formatted).not.toContain('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9');
+    expect(formatted).not.toContain('[diag');
+    expect(formatted).toContain('(teams/team_1)');
   });
 });
 

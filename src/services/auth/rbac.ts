@@ -279,6 +279,18 @@ export function authorizeResourceAction(
       };
     }
     if (
+      action === 'judge:assign' &&
+      scope.targetUid &&
+      scope.organizerId &&
+      scope.targetUid === scope.organizerId
+    ) {
+      return {
+        allowed: false,
+        reason: 'Self-judging forbidden: hackathon organizers cannot assign themselves as judges on their own hackathon.',
+        reasonAr: 'يُحظر التحكيم الذاتي: لا يمكن لمنظم الهاكاثون تعيين نفسه محكماً في الهاكاثون الذي ينظمه.'
+      };
+    }
+    if (
       (action === 'judge:assign' ||
         action === 'hackathon:mutate' ||
         action === 'results:publish') &&
@@ -303,6 +315,13 @@ export function authorizeResourceAction(
         allowed: false,
         reason: 'Judge role required for evaluation scoring.',
         reasonAr: 'يلزم دور محكم معتمد لإدخال الدرجات.'
+      };
+    }
+    if (scope.organizerId && scope.organizerId === actorUid) {
+      return {
+        allowed: false,
+        reason: 'Self-judging forbidden: hackathon organizers cannot evaluate submissions in their own hackathon.',
+        reasonAr: 'يُحظر التحكيم الذاتي: لا يمكن لمنظم الهاكاثون تقييم المشاريع في الهاكاثون الذي ينظمه.'
       };
     }
     if (isClosedLocked) {

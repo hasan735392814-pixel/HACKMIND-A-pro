@@ -408,9 +408,18 @@ export function toFirestoreEvaluationPayload(params: {
   organizerId: string;
   activeCriteria: ActiveCriterionDefinition[];
   submitFinal: boolean;
+  rubricVersion?: number;
+  criteriaVersion?: string;
 }): Omit<Evaluation, 'createdAt' | 'updatedAt' | 'submittedAt'> {
-  const { evaluation, organizerId, activeCriteria, submitFinal } = params;
+  const { evaluation, organizerId, activeCriteria, submitFinal, rubricVersion, criteriaVersion } =
+    params;
   const isCoi = Boolean(evaluation.conflictOfInterest);
+  const versionFields = {
+    ...(typeof rubricVersion === 'number' && Number.isFinite(rubricVersion)
+      ? { rubricVersion }
+      : {}),
+    ...(criteriaVersion ? { criteriaVersion } : {})
+  };
 
   if (isCoi) {
     if (!evaluation.conflictReason?.trim()) {
@@ -426,6 +435,7 @@ export function toFirestoreEvaluationPayload(params: {
       criteriaScores: [],
       weightedTotal: 0,
       scoreScale: '0_to_100',
+      ...versionFields,
       conflictOfInterest: true,
       conflictReason: evaluation.conflictReason.trim(),
       humanFeedback: evaluation.overallComments || '',
@@ -471,6 +481,7 @@ export function toFirestoreEvaluationPayload(params: {
     criteriaScores,
     weightedTotal,
     scoreScale: '0_to_100',
+    ...versionFields,
     conflictOfInterest: false,
     conflictReason: '',
     humanFeedback: evaluation.overallComments || '',

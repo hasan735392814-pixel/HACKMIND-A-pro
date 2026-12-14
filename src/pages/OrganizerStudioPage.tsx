@@ -22,6 +22,7 @@ import {
   deleteJudgeAssignment,
   getHackathonResults,
   listJudgeAssignmentsByOrganizer,
+  listJudgeAssignmentTargets,
   listJudgeDirectory,
   listOrganizerEvaluations,
   listOrganizerHackathons,
@@ -54,6 +55,7 @@ import type {
   HackathonResults,
   HackathonStatus,
   JudgeAssignment,
+  JudgeAssignmentTarget,
   ProjectSubmission,
   RankedSubmissionResult,
   RegistrationApprovalMode,
@@ -156,6 +158,7 @@ export function OrganizerStudioPage() {
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [judges, setJudges] = useState<UserProfile[]>([]);
   const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
+  const [assignmentTargets, setAssignmentTargets] = useState<JudgeAssignmentTarget[]>([]);
   const [sponsors, setSponsors] = useState<SponsorRecord[]>([]);
   const [sponsorTiers, setSponsorTiers] = useState<Record<string, SponsorRecord['tier']>>({});
 
@@ -207,6 +210,10 @@ export function OrganizerStudioPage() {
   const [expectedJudgesPerSub, setExpectedJudgesPerSub] = useState(1);
   const [computedRankings, setComputedRankings] = useState<RankedSubmissionResult[]>([]);
   const [savedResultsDoc, setSavedResultsDoc] = useState<HackathonResults | null>(null);
+  const [resultsIntegrityMeta, setResultsIntegrityMeta] = useState<{
+    computationMethod?: string;
+    integrityHash?: string;
+  }>({});
 
   const [busy, setBusy] = useState(false);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState<Hackathon | null>(null);
@@ -260,12 +267,28 @@ export function OrganizerStudioPage() {
         : (scopeErrors.push(formatActionableError(spListRes.reason, 'Failed to load sponsors.')),
           []);
 
+    const targetSettlements =
+      assigns.length > 0
+        ? await Promise.allSettled(assigns.map((a) => listJudgeAssignmentTargets(a.id)))
+        : [];
+    const assignTargets: JudgeAssignmentTarget[] = [];
+    for (const res of targetSettlements) {
+      if (res.status === 'fulfilled') {
+        assignTargets.push(...res.value);
+      } else {
+        scopeErrors.push(
+          formatActionableError(res.reason, 'Failed to load judge assignment targets.')
+        );
+      }
+    }
+
     return {
       regs,
       tms,
       subs,
       evals,
       assigns,
+      assignTargets,
       spList: spListRaw.filter((sp) => sp.organizerId === targetOrgId),
       scopeErrors
     };
@@ -336,6 +359,7 @@ export function OrganizerStudioPage() {
         subs: mergeById(ownScope.subs, extraScope.subs),
         evals: mergeById(ownScope.evals, extraScope.evals),
         assigns: mergeById(ownScope.assigns, extraScope.assigns),
+        assignTargets: mergeById(ownScope.assignTargets, extraScope.assignTargets),
         spList: mergeById(ownScope.spList, extraScope.spList),
         scopeErrors: []
       };
@@ -352,6 +376,7 @@ export function OrganizerStudioPage() {
       evals: mergedScope.evals,
       jList,
       assigns: mergedScope.assigns,
+      assignTargets: mergedScope.assignTargets,
       spList: mergedScope.spList
     };
   }, [fetchScopedCollectionsForOrganizer, isAdmin, user]);
@@ -369,6 +394,7 @@ export function OrganizerStudioPage() {
       setEvaluations(data.evals);
       setJudges(data.jList);
       setAssignments(data.assigns);
+      setAssignmentTargets(data.assignTargets);
       setSponsors(data.spList);
       setSelectedHackathonId((prev) => {
         if (prev && data.hacks.some((h) => h.id === prev)) return prev;
@@ -400,8 +426,10 @@ export function OrganizerStudioPage() {
         setSelectedHackathonId('');
         setSelectedJudgeId('');
         setSelectedSubIds([]);
+        setAssignmentTargets([]);
         setSavedResultsDoc(null);
         setComputedRankings([]);
+        setResultsIntegrityMeta({});
         setStudioLoading(false);
         setStudioLoadError('');
       });
@@ -441,6 +469,7 @@ export function OrganizerStudioPage() {
       setSubmissions((prev) => mergeById(prev, extraScope.subs));
       setEvaluations((prev) => mergeById(prev, extraScope.evals));
       setAssignments((prev) => mergeById(prev, extraScope.assigns));
+      setAssignmentTargets((prev) => mergeById(prev, extraScope.assignTargets));
       setSponsors((prev) => mergeById(prev, extraScope.spList));
     });
     return () => {
@@ -488,6 +517,11 @@ export function OrganizerStudioPage() {
   const isEditingStrictClosed = isHackathonJudgingLocked(editingHackathon);
   const isEditingLockedCompleted =
     isEditingStrictClosed || (!isAdmin && editingHackathon?.status === 'completed');
+  const isEditingRubricLocked = Boolean(
+    isEditingLockedCompleted ||
+      editingHackathon?.rubricLocked ||
+      editingHackathon?.status === 'judging'
+  );
 
   const allowedStatusOptions = getAllowedHackathonStatusOptions(
     isAdmin,
@@ -924,7 +958,9 @@ export function OrganizerStudioPage() {
           maxTeamSize,
           registrationApprovalMode,
           status: targetStatus,
-          resultsPublished: editingHackathon?.resultsPublished ?? false
+          resultsPublished: editingHackathon?.resultsPublished ?? false,
+          rubricVersion: editingHackathon?.rubricVersion,
+          rubricLocked: editingHackathon?.rubricLocked
         },
         !editingId
       );
@@ -984,12 +1020,22 @@ export function OrganizerStudioPage() {
       );
       return;
     }
+    const targetOrganizerId = targetHack?.organizerId || user.uid;
+    if (judgeProfile.uid === targetOrganizerId) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'لا يجوز تعيين منظم الهاكاثون محكماً في منافسته الخاصة.'
+          : 'Organizers cannot be assigned as judges for their own hackathon.'
+      );
+      return;
+    }
     const assignAuthz = authorizeResourceAction('judge:assign', {
       actorUid: user.uid,
+      targetUid: judgeProfile.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: targetHack?.organizerId || user.uid,
+      organizerId: targetOrganizerId,
       hackathonStatus: targetHack?.status,
       resultsPublished: targetHack?.resultsPublished
     });
@@ -1066,22 +1112,108 @@ export function OrganizerStudioPage() {
     }
   };
 
-  const handleComputeResults = () => {
+  const computeAuthoritativeRankings = useCallback(
+    async (input: {
+      hackathonId: string;
+      submissions: ProjectSubmission[];
+      evaluations: Evaluation[];
+      assignments: JudgeAssignment[];
+      targets: JudgeAssignmentTarget[];
+      expectedJudgesPerSubmission: number;
+      rubric?: RubricCriterion[];
+    }): Promise<{
+      rankings: RankedSubmissionResult[];
+      computationMethod: string;
+      integrityHash?: string;
+    }> => {
+      if (user && typeof user.getIdToken === 'function') {
+        try {
+          const token = await user.getIdToken();
+          const res = await fetch('/api/rankings/compute', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify(input)
+          });
+          if (res.ok) {
+            const payload = (await res.json()) as {
+              rankings: RankedSubmissionResult[];
+              computationMethod: string;
+              integrityHash: string;
+            };
+            return {
+              rankings: payload.rankings,
+              computationMethod: payload.computationMethod,
+              integrityHash: payload.integrityHash
+            };
+          }
+          if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+            const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+            if (errBody?.error) {
+              throw new Error(errBody.error);
+            }
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message && !err.message.includes('fetch')) {
+            // Re-throw explicit API validation errors; fall back on network errors in offline/static mode
+            if (!/network|failed to fetch|load failed/i.test(err.message)) {
+              throw err;
+            }
+          }
+        }
+      }
+      const rankings = computeFairRankings({
+        submissions: input.submissions,
+        evaluations: input.evaluations,
+        assignments: input.assignments,
+        targets: input.targets,
+        expectedJudgesPerSubmission: input.expectedJudgesPerSubmission,
+        rubric: input.rubric
+      });
+      return {
+        rankings,
+        computationMethod: 'fair_judging_v2_z_panel'
+      };
+    },
+    [user]
+  );
+
+  const handleComputeResults = async () => {
+    if (!selectedHackathonId) return;
+    setErrorMsg('');
     const hackSubs = submissions.filter((s) => s.hackathonId === selectedHackathonId);
     const hackEvals = evaluations.filter((ev) => ev.hackathonId === selectedHackathonId);
+    const hackAssigns = assignments.filter((a) => a.hackathonId === selectedHackathonId);
+    const hackTargets = assignmentTargets.filter((t) => t.hackathonId === selectedHackathonId);
     const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
-    const rankings = computeFairRankings({
-      submissions: hackSubs,
-      evaluations: hackEvals,
-      expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
-      rubric: targetHack?.rubric
-    });
-    setComputedRankings(rankings);
-    setFeedback(
-      locale === 'ar'
-        ? `تم حساب ترتيب ${rankings.length} تسليم.`
-        : `Computed rankings for ${rankings.length} submission(s).`
-    );
+    setBusy(true);
+    try {
+      const computed = await computeAuthoritativeRankings({
+        hackathonId: selectedHackathonId,
+        submissions: hackSubs,
+        evaluations: hackEvals,
+        assignments: hackAssigns,
+        targets: hackTargets,
+        expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
+        rubric: targetHack?.rubric
+      });
+      setComputedRankings(computed.rankings);
+      setResultsIntegrityMeta({
+        computationMethod: computed.computationMethod,
+        integrityHash: computed.integrityHash
+      });
+      setFeedback(
+        locale === 'ar'
+          ? `تم حساب ترتيب ${computed.rankings.length} تسليم.`
+          : `Computed rankings for ${computed.rankings.length} submission(s).`
+      );
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to compute rankings'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveResults = async (publishFinal: boolean) => {
@@ -1131,20 +1263,30 @@ export function OrganizerStudioPage() {
     setFeedback('');
     try {
       const targetOrganizerId = targetHack?.organizerId || user.uid;
-      const [freshSubs, freshEvals] = await Promise.all([
+      const [freshSubs, freshEvals, freshAssigns] = await Promise.all([
         listOrganizerSubmissions(targetOrganizerId),
-        listOrganizerEvaluations(targetOrganizerId)
+        listOrganizerEvaluations(targetOrganizerId),
+        listJudgeAssignmentsByOrganizer(targetOrganizerId)
       ]);
       const hackSubs = freshSubs.filter((s) => s.hackathonId === selectedHackathonId);
       const hackEvals = freshEvals.filter((ev) => ev.hackathonId === selectedHackathonId);
-      const authoritativeRankings = computeFairRankings({
+      const hackAssigns = freshAssigns.filter((a) => a.hackathonId === selectedHackathonId);
+      const freshTargetResults = await Promise.all(
+        hackAssigns.map((a) => listJudgeAssignmentTargets(a.id))
+      );
+      const hackTargets = freshTargetResults.flat();
+
+      const authoritative = await computeAuthoritativeRankings({
+        hackathonId: selectedHackathonId,
         submissions: hackSubs,
         evaluations: hackEvals,
+        assignments: hackAssigns,
+        targets: hackTargets,
         expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
         rubric: targetHack?.rubric
       });
 
-      if (publishFinal && authoritativeRankings.length === 0) {
+      if (publishFinal && authoritative.rankings.length === 0) {
         setErrorMsg(
           locale === 'ar'
             ? 'لا يمكن نشر النتائج الرسمية دون وجود تسليمات مؤهلة ومُرتّبة في قاعدة البيانات.'
@@ -1154,14 +1296,21 @@ export function OrganizerStudioPage() {
       }
 
       const rankingsToPersist =
-        authoritativeRankings.length > 0 ? authoritativeRankings : computedRankings;
+        authoritative.rankings.length > 0 ? authoritative.rankings : computedRankings;
       setComputedRankings(rankingsToPersist);
+      setResultsIntegrityMeta({
+        computationMethod: authoritative.computationMethod,
+        integrityHash: authoritative.integrityHash
+      });
 
       await saveHackathonResults({
         hackathonId: selectedHackathonId,
         organizerId: targetOrganizerId,
         published: publishFinal,
-        rankings: rankingsToPersist
+        rankings: rankingsToPersist,
+        rubricVersion: targetHack?.rubricVersion ?? 1,
+        computationMethod: authoritative.computationMethod,
+        integrityHash: authoritative.integrityHash
       });
       if (publishFinal) {
         await recordAuditLog({
@@ -1181,8 +1330,16 @@ export function OrganizerStudioPage() {
         });
       }
 
-      const freshRes = await getHackathonResults(selectedHackathonId).catch(() => null);
-      setSavedResultsDoc(freshRes);
+      try {
+        const freshRes = await getHackathonResults(selectedHackathonId);
+        setSavedResultsDoc(freshRes);
+      } catch (resErr) {
+        setAuditWarning((prev) =>
+          [prev, formatActionableError(resErr, 'Saved results could not be re-fetched.')]
+            .filter(Boolean)
+            .join(' · ')
+        );
+      }
       await loadAll();
       setFeedback(
         publishFinal
@@ -1365,9 +1522,13 @@ export function OrganizerStudioPage() {
     if (!selectedHackathonId) return [];
     const hackSubs = submissions.filter((s) => s.hackathonId === selectedHackathonId);
     const hackEvals = evaluations.filter((ev) => ev.hackathonId === selectedHackathonId);
+    const hackAssigns = assignments.filter((a) => a.hackathonId === selectedHackathonId);
+    const hackTargets = assignmentTargets.filter((t) => t.hackathonId === selectedHackathonId);
     return computeSubmissionJudgeComparisons({
       submissions: hackSubs,
       evaluations: hackEvals,
+      assignments: hackAssigns,
+      targets: hackTargets,
       expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
       rubric: selectedHackObj?.rubric
     });
@@ -1375,6 +1536,8 @@ export function OrganizerStudioPage() {
     selectedHackathonId,
     submissions,
     evaluations,
+    assignments,
+    assignmentTargets,
     expectedJudgesPerSub,
     selectedHackObj?.rubric
   ]);
@@ -1989,7 +2152,7 @@ export function OrganizerStudioPage() {
                     >
                       {validateRubricWeights(rubric).sum}%
                     </span>
-                    {!isEditingLockedCompleted && (
+                    {!isEditingRubricLocked && (
                       <>
                         <button
                           type="button"
@@ -2026,6 +2189,13 @@ export function OrganizerStudioPage() {
                     )}
                   </div>
                 </div>
+                {isEditingRubricLocked && !isEditingLockedCompleted && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    {locale === 'ar'
+                      ? 'تم قفل معايير التحكيم لأن الهاكاثون دخل مرحلة التحكيم للحفاظ على نزاهة الدرجات.'
+                      : 'Judging rubric is locked during the judging phase to preserve scoring integrity.'}
+                  </p>
+                )}
                 {!validateRubricWeights(rubric).valid && (
                   <p className="text-[11px] text-red-600 dark:text-red-400">
                     {validateRubricWeights(rubric).error}
@@ -2038,25 +2208,25 @@ export function OrganizerStudioPage() {
                   >
                     <input
                       type="text"
-                      disabled={isEditingLockedCompleted}
+                      disabled={isEditingRubricLocked}
                       value={crit.name}
                       onChange={(e) => {
                         const next = [...rubric];
                         next[idx] = { ...crit, name: e.target.value };
                         setRubric(next);
                       }}
-                      className="sm:col-span-4 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                      className="sm:col-span-4 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none disabled:opacity-60"
                     />
                     <input
                       type="text"
-                      disabled={isEditingLockedCompleted}
+                      disabled={isEditingRubricLocked}
                       value={crit.description}
                       onChange={(e) => {
                         const next = [...rubric];
                         next[idx] = { ...crit, description: e.target.value };
                         setRubric(next);
                       }}
-                      className="sm:col-span-5 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                      className="sm:col-span-5 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none disabled:opacity-60"
                     />
                     <div className="sm:col-span-3 flex items-center justify-between sm:justify-end gap-2">
                       <input
@@ -2064,16 +2234,16 @@ export function OrganizerStudioPage() {
                         min={0}
                         max={100}
                         step={1}
-                        disabled={isEditingLockedCompleted}
+                        disabled={isEditingRubricLocked}
                         value={crit.weight}
                         onChange={(e) => {
                           const next = [...rubric];
                           next[idx] = { ...crit, weight: Number(e.target.value) };
                           setRubric(next);
                         }}
-                        className="flex-1 sm:w-20 min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs font-mono tabular-nums focus:border-indigo-500 focus:outline-none"
+                        className="flex-1 sm:w-20 min-h-[40px] sm:min-h-[34px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-1.5 text-xs font-mono tabular-nums focus:border-indigo-500 focus:outline-none disabled:opacity-60"
                       />
-                      {!isEditingLockedCompleted && rubric.length > 1 && (
+                      {!isEditingRubricLocked && rubric.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setRubric((prev) => prev.filter((_, i) => i !== idx))}
@@ -2490,32 +2660,34 @@ export function OrganizerStudioPage() {
                 className={`${SELECT_CLS} w-full disabled:opacity-60`}
               >
                 <option value="">{locale === 'ar' ? 'اختر محكماً...' : 'Select judge...'}</option>
-                {judges.map((j) => {
-                  const roleLabel = formatAccountRole(j.approvedRole || 'judge', locale);
-                  const hasCoi =
-                    Boolean(selectedHackathonId) &&
-                    (registrations.some(
-                      (r) =>
-                        r.hackathonId === selectedHackathonId &&
-                        r.userId === j.uid &&
-                        (r.status === 'approved' || r.status === 'pending')
-                    ) ||
-                      filteredSubs.some(
-                        (s) => s.ownerId === j.uid || (s.memberIds || []).includes(j.uid)
+                {judges
+                  .filter((j) => j.uid !== (selectedHackObj?.organizerId || user?.uid))
+                  .map((j) => {
+                    const roleLabel = formatAccountRole(j.approvedRole || 'judge', locale);
+                    const hasCoi =
+                      Boolean(selectedHackathonId) &&
+                      (registrations.some(
+                        (r) =>
+                          r.hackathonId === selectedHackathonId &&
+                          r.userId === j.uid &&
+                          (r.status === 'approved' || r.status === 'pending')
                       ) ||
-                      teams.some(
-                        (tm) =>
-                          tm.hackathonId === selectedHackathonId &&
-                          (tm.leaderId === j.uid || (tm.memberIds || []).includes(j.uid))
-                      ));
-                  return (
-                    <option key={j.uid} value={j.uid}>
-                      {j.displayName} ({roleLabel}
-                      {j.title ? ` · ${j.title}` : ''}
-                      {hasCoi ? (locale === 'ar' ? ' — تعارض مصالح' : ' — COI') : ''})
-                    </option>
-                  );
-                })}
+                        filteredSubs.some(
+                          (s) => s.ownerId === j.uid || (s.memberIds || []).includes(j.uid)
+                        ) ||
+                        teams.some(
+                          (tm) =>
+                            tm.hackathonId === selectedHackathonId &&
+                            (tm.leaderId === j.uid || (tm.memberIds || []).includes(j.uid))
+                        ));
+                    return (
+                      <option key={j.uid} value={j.uid}>
+                        {j.displayName} ({roleLabel}
+                        {j.title ? ` · ${j.title}` : ''}
+                        {hasCoi ? (locale === 'ar' ? ' — تعارض مصالح' : ' — COI') : ''})
+                      </option>
+                    );
+                  })}
               </select>
               {judgeCoiConflict && (
                 <div className="mt-2">
@@ -2526,11 +2698,11 @@ export function OrganizerStudioPage() {
                   </StatusAlert>
                 </div>
               )}
-              {judges.length === 0 && (
+              {judges.filter((j) => j.uid !== (selectedHackObj?.organizerId || user?.uid)).length === 0 && (
                 <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400">
                   {locale === 'ar'
-                    ? 'لا يوجد مستخدمون بدور محكم أو منظم معتمد بعد. يمكن للمستخدم طلب الدور من ملفه الشخصي وموافقة المسؤول.'
-                    : 'No users with approved role Judge or Organizer found yet. Users can request the role in Profile and await admin approval.'}
+                    ? 'لا يوجد محكمون مستقلون مؤهلون (مستبعداً منظم الهاكاثون). يمكن للمستخدمين طلب دور محكم من ملفهم الشخصي وموافقة المسؤول.'
+                    : 'No independent eligible judge accounts found (hackathon organizer excluded). Users can request the Judge role in Profile and await admin approval.'}
                 </p>
               )}
             </div>
@@ -2599,57 +2771,63 @@ export function OrganizerStudioPage() {
                 : 'Assign Selected Judge'}
           </button>
 
-          {assignments.length > 0 && (
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                {locale === 'ar' ? 'التكليفات النشطة' : 'Active Assignments'}
-              </div>
-              {assignments.map((a) => {
-                const assignHack = hackathons.find((h) => h.id === a.hackathonId);
-                const assignClosed = isHackathonJudgingLocked(assignHack);
-                return (
-                <div
-                  key={a.id}
-                  className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3"
-                >
-                  <span>
-                    <span className="font-semibold text-slate-900 dark:text-white">{a.judgeName}</span> ·{' '}
-                    {hackathonTitleById.get(a.hackathonId) || a.hackathonId} ·{' '}
-                    {locale === 'ar'
-                      ? `${a.assignedSubmissionIds.length} تسليم`
-                      : `${a.assignedSubmissionIds.length} submission(s)`}
-                  </span>
-                  <div className="flex items-center gap-2.5">
-                    <StatusChip tone={a.status === 'accepted' ? 'success' : a.status === 'declined' ? 'danger' : 'warning'}>
-                      {formatAssignmentStatus(a.status, locale)}
-                    </StatusChip>
-                    {assignClosed && (
-                      <StatusChip tone="danger">
-                        {locale === 'ar' ? 'مغلق (النتائج منشورة)' : 'Locked (Results Published)'}
-                      </StatusChip>
-                    )}
-                    {a.conflictDeclared && (
-                      <StatusChip tone="danger">
-                        {locale === 'ar' ? 'تعارض معلن' : 'Conflict Declared'}
-                      </StatusChip>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy || assignClosed}
-                      onClick={() =>
-                        setPendingConfirmAction({ type: 'remove_assignment', assignment: a })
-                      }
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                      aria-label={locale === 'ar' ? 'إزالة التكليف' : 'Remove assignment'}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+          {(() => {
+            const visibleAssignments = selectedHackathonId
+              ? assignments.filter((a) => a.hackathonId === selectedHackathonId)
+              : assignments;
+            if (visibleAssignments.length === 0) return null;
+            return (
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                  {locale === 'ar' ? 'التكليفات النشطة' : 'Active Assignments'}
                 </div>
-                );
-              })}
-            </div>
-          )}
+                {visibleAssignments.map((a) => {
+                  const assignHack = hackathons.find((h) => h.id === a.hackathonId);
+                  const assignClosed = isHackathonJudgingLocked(assignHack);
+                  return (
+                    <div
+                      key={a.id}
+                      className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3"
+                    >
+                      <span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{a.judgeName}</span> ·{' '}
+                        {hackathonTitleById.get(a.hackathonId) || a.hackathonId} ·{' '}
+                        {locale === 'ar'
+                          ? `${a.assignedSubmissionIds.length} تسليم`
+                          : `${a.assignedSubmissionIds.length} submission(s)`}
+                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <StatusChip tone={a.status === 'accepted' ? 'success' : a.status === 'declined' ? 'danger' : 'warning'}>
+                          {formatAssignmentStatus(a.status, locale)}
+                        </StatusChip>
+                        {assignClosed && (
+                          <StatusChip tone="danger">
+                            {locale === 'ar' ? 'مغلق (النتائج منشورة)' : 'Locked (Results Published)'}
+                          </StatusChip>
+                        )}
+                        {a.conflictDeclared && (
+                          <StatusChip tone="danger">
+                            {locale === 'ar' ? 'تعارض معلن' : 'Conflict Declared'}
+                          </StatusChip>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy || assignClosed}
+                          onClick={() =>
+                            setPendingConfirmAction({ type: 'remove_assignment', assignment: a })
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                          aria-label={locale === 'ar' ? 'إزالة التكليف' : 'Remove assignment'}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2667,7 +2845,8 @@ export function OrganizerStudioPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={handleComputeResults}
+                disabled={busy}
+                onClick={() => void handleComputeResults()}
                 className={BTN_SECONDARY_CLS}
               >
                 {locale === 'ar' ? 'حساب الترتيب' : 'Compute Rankings'}
@@ -2742,6 +2921,29 @@ export function OrganizerStudioPage() {
                 ? 'تم نشر النتائج النهائية لهذا الهاكاثون وقفله ضد أي تعديلات لاحقة.'
                 : 'Official final rankings are published and immutably locked for this hackathon.'}
             </StatusAlert>
+          )}
+
+          {(resultsIntegrityMeta.integrityHash ||
+            savedResultsDoc?.integrityHash ||
+            resultsIntegrityMeta.computationMethod ||
+            savedResultsDoc?.computationMethod) && (
+            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                {resultsIntegrityMeta.computationMethod ||
+                  savedResultsDoc?.computationMethod ||
+                  'fair_judging_v2_z_panel'}
+              </span>
+              {(resultsIntegrityMeta.integrityHash || savedResultsDoc?.integrityHash) && (
+                <span>
+                  SHA-256:{' '}
+                  {(resultsIntegrityMeta.integrityHash || savedResultsDoc?.integrityHash || '').slice(
+                    0,
+                    16
+                  )}
+                  …
+                </span>
+              )}
+            </div>
           )}
 
           {computedRankings.length === 0 ? (

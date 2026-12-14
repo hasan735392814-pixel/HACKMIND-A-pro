@@ -35,6 +35,7 @@ const mockFirestore = vi.hoisted(() => ({
   deleteJudgeAssignment: vi.fn(),
   getHackathonResults: vi.fn(),
   listJudgeAssignmentsByOrganizer: vi.fn(),
+  listJudgeAssignmentTargets: vi.fn(),
   listJudgeDirectory: vi.fn(),
   listOrganizerEvaluations: vi.fn(),
   listOrganizerHackathons: vi.fn(),
@@ -236,6 +237,7 @@ describe('OrganizerStudioPage Hackathon Selector & Multi-Role Isolation', () => 
     mockFirestore.listOrganizerEvaluations.mockResolvedValue([]);
     mockFirestore.listJudgeDirectory.mockResolvedValue(judgesFixture);
     mockFirestore.listJudgeAssignmentsByOrganizer.mockResolvedValue([] as JudgeAssignment[]);
+    mockFirestore.listJudgeAssignmentTargets.mockResolvedValue([]);
     mockFirestore.listSponsorRecords.mockResolvedValue([]);
     mockFirestore.getHackathonResults.mockResolvedValue(null);
     mockFirestore.assignJudgeToHackathon.mockResolvedValue(undefined);
@@ -400,8 +402,8 @@ describe('OrganizerStudioPage Hackathon Selector & Multi-Role Isolation', () => 
     expect(assignBtn.disabled).toBe(true);
     expect(closedCheckbox.disabled).toBe(true);
     expect(screen.getByText('Locked (Results Published)')).toBeTruthy();
+    expect(removeButtons).toHaveLength(1);
     expect(removeButtons[0].disabled).toBe(true);
-    expect(removeButtons[1].disabled).toBe(false);
 
     // Clicking disabled assign/remove triggers 0 service calls
     fireEvent.click(assignBtn);
@@ -417,6 +419,9 @@ describe('OrganizerStudioPage Hackathon Selector & Multi-Role Isolation', () => 
     });
     expect((screen.getByDisplayValue('Select judge...') as HTMLSelectElement).disabled).toBe(false);
     expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(false);
+    const unpubRemoveButtons = screen.getAllByRole('button', { name: 'Remove assignment' }) as HTMLButtonElement[];
+    expect(unpubRemoveButtons).toHaveLength(1);
+    expect(unpubRemoveButtons[0].disabled).toBe(false);
 
     // 3. Switch to judging + resultsPublished === true -> MUST REMAIN UNLOCKED (strict AND)
     fireEvent.change(hackSelect, { target: { value: 'hack_judg_pub' } });

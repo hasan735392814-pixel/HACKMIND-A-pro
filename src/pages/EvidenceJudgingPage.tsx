@@ -14,7 +14,6 @@ import { formatAssignmentStatus } from '../i18n/statusLabels';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
-  declareJudgeTargetConflict,
   getHackathonById,
   listJudgeAssignedSubmissions,
   listJudgeAssignmentsByJudge,
@@ -97,9 +96,6 @@ function EvidenceJudgingPageInner() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
-  const [targetsByAssignment, setTargetsByAssignment] = useState<
-    Record<string, JudgeAssignmentTarget[]>
-  >({});
   const [submissions, setSubmissions] = useState<ProjectSubmission[]>([]);
   const [assignedSubmissionIds, setAssignedSubmissionIds] = useState<string[]>([]);
   const [hackathonsMap, setHackathonsMap] = useState<Record<string, Hackathon>>({});
@@ -301,7 +297,6 @@ function EvidenceJudgingPageInner() {
             nextTargetsMap[aId] = tList;
           }
         }
-        setTargetsByAssignment(nextTargetsMap);
 
         const acceptedIds = Array.from(
           new Set(
@@ -774,7 +769,7 @@ function EvidenceJudgingPageInner() {
           submissionId: selectedSubmission.id,
           hackathonId: selectedSubmission.hackathonId,
           judgeId: user.uid,
-          judgeName: profile?.displayName || user.displayName || user.email || 'Human Judge',
+          judgeName: profile?.displayName || user.displayName || 'Human Judge',
           workflowChecks: resolvedBundle?.workflowChecks
         },
         activeCriteria
@@ -811,7 +806,7 @@ function EvidenceJudgingPageInner() {
           submissionId: selectedSubmission.id,
           hackathonId: selectedSubmission.hackathonId,
           judgeId: user.uid,
-          judgeName: profile?.displayName || user.displayName || user.email || 'Human Judge',
+          judgeName: profile?.displayName || user.displayName || 'Human Judge',
           activeCriteria
         })
       : null;
@@ -1316,31 +1311,15 @@ function EvidenceJudgingPageInner() {
         evaluation: targetEvaluation,
         organizerId: targetSubmission.organizerId,
         activeCriteria: targetCriteria,
-        submitFinal
+        submitFinal,
+        rubricVersion: targetHackathon?.rubricVersion ?? 1,
+        criteriaVersion: activeCriteriaVersion
       });
 
       await saveEvaluation(
         payload,
         targetHackathon?.rubric?.length ? { rubric: targetHackathon.rubric } : undefined
       );
-
-      if (submitFinal && targetEvaluation.conflictOfInterest) {
-        const assignmentId = `${targetSubmission.hackathonId}_${user.uid}`;
-        const existingTarget = (targetsByAssignment[assignmentId] || []).find(
-          (t) => t.submissionId === targetSubmission.id
-        );
-        if (
-          existingTarget &&
-          !existingTarget.conflictDeclared &&
-          typeof declareJudgeTargetConflict === 'function'
-        ) {
-          await declareJudgeTargetConflict({
-            assignmentId,
-            submissionId: targetSubmission.id,
-            conflictNotes: targetEvaluation.conflictReason || 'Declared conflict of interest'
-          }).catch(() => undefined);
-        }
-      }
 
       const nowIso = new Date().toISOString();
       const persistedEval: HumanJudgingEvaluation = {
@@ -1600,27 +1579,24 @@ function EvidenceJudgingPageInner() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Submission Selector Sidebar */}
           <aside className="xl:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-              <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {isAr ? 'المشاريع المتاحة' : 'Submissions'}
-              </h2>
-              <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
-                {submissions.length}
-              </span>
-            </div>
+            {(() => {
+              const assignedSet = new Set(assignedSubmissionIds);
+              const assignedQueue = submissions.filter((s) => assignedSet.has(s.id));
+              const oversightQueue = submissions.filter((s) => !assignedSet.has(s.id));
 
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[260px] xl:max-h-[540px] overflow-y-auto">
-              {submissions.map((sub) => {
+              const renderSubButton = (sub: ProjectSubmission, readOnlyOversight: boolean) => {
                 const selected = sub.id === selectedSubmissionId;
                 const evalEntry = evaluations[sub.id];
                 const remoteEval = firestoreEvaluationsBySub[sub.id];
-                const displayStatus = evalEntry?.status === 'approved' || remoteEval?.status === 'submitted'
-                  ? 'approved'
-                  : remoteEval?.status === 'finalizing'
-                    ? 'finalizing'
-                    : evalEntry?.finalWeightedScore !== null && evalEntry?.finalWeightedScore !== undefined
-                      ? 'draft'
-                      : null;
+                const displayStatus =
+                  evalEntry?.status === 'approved' || remoteEval?.status === 'submitted'
+                    ? 'approved'
+                    : remoteEval?.status === 'finalizing'
+                      ? 'finalizing'
+                      : evalEntry?.finalWeightedScore !== null &&
+                          evalEntry?.finalWeightedScore !== undefined
+                        ? 'draft'
+                        : null;
                 const displayScore =
                   evalEntry?.finalWeightedScore ??
                   (remoteEval ? remoteEval.weightedTotal : null);
@@ -1636,7 +1612,14 @@ function EvidenceJudgingPageInner() {
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    <div className="text-xs font-semibold truncate">{sub.title}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold truncate">{sub.title}</span>
+                      {readOnlyOversight && (
+                        <span className="shrink-0 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                          {isAr ? 'مراقبة' : 'Oversight'}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                       <span className="truncate">{sub.teamName || sub.teamId}</span>
                       <span>·</span>
@@ -1658,8 +1641,41 @@ function EvidenceJudgingPageInner() {
                     </div>
                   </button>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                    <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {assignedQueue.length > 0
+                        ? isAr
+                          ? 'مشاريع التحكيم المسندة'
+                          : 'Assigned Judging Queue'
+                        : isAr
+                          ? 'المشاريع المتاحة'
+                          : 'Submissions'}
+                    </h2>
+                    <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                      {assignedQueue.length > 0 ? assignedQueue.length : submissions.length}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[260px] xl:max-h-[540px] overflow-y-auto space-y-2">
+                    {assignedQueue.map((sub) => renderSubButton(sub, false))}
+                    {oversightQueue.length > 0 && (
+                      <div className="pt-2 space-y-1">
+                        {assignedQueue.length > 0 && (
+                          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            {isAr ? 'مراقبة المنظّم (للقراءة فقط)' : 'Organizer Oversight (Read-Only)'}
+                          </div>
+                        )}
+                        {oversightQueue.map((sub) => renderSubButton(sub, true))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </aside>
 
           {/* Main Evidence & Judging Workbench */}

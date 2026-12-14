@@ -1,6 +1,8 @@
 import type {
   CriterionScore,
   Evaluation,
+  JudgeAssignment,
+  JudgeAssignmentTarget,
   NormalizedEvaluationCriterionDoc,
   ProjectSubmission,
   RankedSubmissionResult,
@@ -737,6 +739,82 @@ export function validateEvaluationSubmission(params: {
   };
 }
 
+function buildEvaluationEligibilityChecker(params: {
+  assignments?: JudgeAssignment[];
+  targets?: JudgeAssignmentTarget[];
+}): (ev: Evaluation) => boolean {
+  const { assignments, targets } = params;
+  const assignMap = new Map<string, JudgeAssignment>();
+  const targetMap = new Map<string, JudgeAssignmentTarget>();
+  const targetCountByAssignment = new Map<string, number>();
+
+  if (Array.isArray(assignments)) {
+    for (const a of assignments) {
+      if (!a) continue;
+      assignMap.set(`${a.hackathonId}::${a.judgeId}`, a);
+    }
+  }
+  if (Array.isArray(targets)) {
+    for (const t of targets) {
+      if (!t) continue;
+      targetMap.set(`${t.submissionId}::${t.judgeId}`, t);
+      const aId = t.assignmentId || `${t.hackathonId}_${t.judgeId}`;
+      targetCountByAssignment.set(aId, (targetCountByAssignment.get(aId) ?? 0) + 1);
+    }
+  }
+
+  return (ev: Evaluation) => {
+    const assign = assignMap.get(`${ev.hackathonId}::${ev.judgeId}`);
+    if (assign) {
+      if (assign.status === 'declined' || assign.conflictDeclared) {
+        return false;
+      }
+      if (assign.status !== 'accepted') {
+        return false;
+      }
+    }
+
+    const target = targetMap.get(`${ev.submissionId}::${ev.judgeId}`);
+    if (target) {
+      if (
+        target.conflictDeclared ||
+        target.status === 'conflict' ||
+        target.status === 'removed'
+      ) {
+        return false;
+      }
+    } else if (assign?.assignmentVersion === 'v2_targets') {
+      const assignId = assign.id || `${ev.hackathonId}_${ev.judgeId}`;
+      if ((targetCountByAssignment.get(assignId) ?? 0) > 0) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+}
+
+export function buildCanonicalRankingsDigestInput(params: {
+  hackathonId: string;
+  rubricVersion?: number;
+  rankings: RankedSubmissionResult[];
+  computationMethod?: string;
+}): string {
+  const canonicalRows = params.rankings.map((r) => ({
+    submissionId: r.submissionId,
+    rank: r.rank,
+    normalizedScore: r.normalizedScore,
+    averageScore: r.averageScore,
+    judgeCount: r.judgeCount
+  }));
+  return JSON.stringify({
+    hackathonId: params.hackathonId,
+    rubricVersion: params.rubricVersion ?? 1,
+    computationMethod: params.computationMethod || 'fair_judging_v2_z_panel',
+    rankings: canonicalRows
+  });
+}
+
 function getAuthoritativeEvaluationTotal(
   ev: Evaluation,
   rubric?: RubricCriterion[]
@@ -770,17 +848,47 @@ export function computeFairRankings(params: {
   evaluations: Evaluation[];
   expectedJudgesPerSubmission?: number;
   rubric?: RubricCriterion[];
+  assignments?: JudgeAssignment[];
+  targets?: JudgeAssignmentTarget[];
+  submissionEligibilityFilter?: (sub: ProjectSubmission) => boolean;
 }): RankedSubmissionResult[] {
-  const { submissions, evaluations, expectedJudgesPerSubmission = 1, rubric } = params;
+  const {
+    submissions,
+    evaluations,
+    expectedJudgesPerSubmission = 1,
+    rubric,
+    assignments,
+    targets,
+    submissionEligibilityFilter
+  } = params;
+  const isEvalEligibleForAssignment = buildEvaluationEligibilityChecker({
+    assignments,
+    targets
+  });
   const submittedWithTotals: Array<{ eval: Evaluation; total: number }> = [];
   for (const ev of evaluations) {
+    if (!isEvalEligibleForAssignment(ev)) continue;
     const check = getAuthoritativeEvaluationTotal(ev, rubric);
     if (check.eligible) {
       submittedWithTotals.push({ eval: ev, total: check.total });
     }
   }
 
-  // Per-judge baseline mean/std for optional z-score fairness normalization
+  // Single-scale panel mean/std and per-judge Z-score calibration on [0, 100]
+  const allPanelTotals = submittedWithTotals.map((item) => item.total);
+  const globalMean =
+    allPanelTotals.length > 0
+      ? allPanelTotals.reduce((a, b) => a + b, 0) / allPanelTotals.length
+      : 75;
+  const globalVariance =
+    allPanelTotals.length > 0
+      ? allPanelTotals.reduce((acc, v) => acc + Math.pow(v - globalMean, 2), 0) /
+        allPanelTotals.length
+      : 0;
+  const rawGlobalStd = Math.sqrt(globalVariance);
+  const panelScaleStd =
+    rawGlobalStd >= 1 ? Math.min(20, Math.max(8, rawGlobalStd)) : 12;
+
   const judgeScoresMap = new Map<string, number[]>();
   for (const item of submittedWithTotals) {
     const list = judgeScoresMap.get(item.eval.judgeId) ?? [];
@@ -800,6 +908,7 @@ export function computeFairRankings(params: {
 
   for (const sub of submissions) {
     if (sub.status === 'draft') continue;
+    if (submissionEligibilityFilter && !submissionEligibilityFilter(sub)) continue;
     const subItems = submittedWithTotals.filter((item) => item.eval.submissionId === sub.id);
     if (subItems.length === 0) {
       rawResults.push({
@@ -826,14 +935,15 @@ export function computeFairRankings(params: {
     const maxScore = Math.max(...rawTotals);
     const disagreementSpread = roundWeightedScore(maxScore - minScore);
 
-    // Calibrated normalization: adjust only when a judge evaluated >= 2 submissions with variance > 0
+    // Unified Z-score calibration anchored on panel globalMean & panelScaleStd so
+    // calibrated and single-evaluation judges remain on the exact same [0, 100] scale.
     const normalizedTotals = subItems.map((item) => {
       const stats = judgeStats.get(item.eval.judgeId);
       if (!stats || (judgeScoresMap.get(item.eval.judgeId)?.length ?? 0) < 2 || stats.std < 1) {
         return item.total;
       }
       const z = (item.total - stats.mean) / stats.std;
-      return Math.min(100, Math.max(0, 75 + z * 12));
+      return Math.min(100, Math.max(0, globalMean + z * panelScaleStd));
     });
 
     const normalizedScore = roundWeightedScore(
@@ -845,7 +955,7 @@ export function computeFairRankings(params: {
     const anomalyFlag = missingEvaluations || highDisagreement;
 
     const reasons: string[] = [
-      `Mean of ${subItems.length} independent human evaluation(s): ${averageScore}/100`
+      `Mean of ${subItems.length} independent human evaluation(s): ${averageScore}/100 (Z-calibrated: ${normalizedScore}/100)`
     ];
     if (subItems.length > 1) {
       reasons.push(`Judge spread: ${disagreementSpread} pts (min ${minScore}, max ${maxScore})`);
@@ -873,15 +983,30 @@ export function computeFairRankings(params: {
   }
 
   rawResults.sort((a, b) => {
-    if (b.averageScore !== a.averageScore) return b.averageScore - a.averageScore;
     if (b.normalizedScore !== a.normalizedScore) return b.normalizedScore - a.normalizedScore;
-    return b.judgeCount - a.judgeCount;
+    if (b.averageScore !== a.averageScore) return b.averageScore - a.averageScore;
+    if (b.judgeCount !== a.judgeCount) return b.judgeCount - a.judgeCount;
+    return a.submissionId.localeCompare(b.submissionId);
   });
 
-  return rawResults.map((item, idx) => ({
-    ...item,
-    rank: idx + 1
-  }));
+  // Standard competition ranking (1, 1, 3...) when primary, raw average, and judgeCount are all tied
+  let currentRank = 1;
+  return rawResults.map((item, idx) => {
+    if (idx > 0) {
+      const prev = rawResults[idx - 1];
+      const isTie =
+        item.normalizedScore === prev.normalizedScore &&
+        item.averageScore === prev.averageScore &&
+        item.judgeCount === prev.judgeCount;
+      if (!isTie) {
+        currentRank = idx + 1;
+      }
+    }
+    return {
+      ...item,
+      rank: currentRank
+    };
+  });
 }
 
 export interface JudgeScoreBreakdown {
@@ -927,13 +1052,21 @@ export function computeSubmissionJudgeComparisons(params: {
   evaluations: Evaluation[];
   expectedJudgesPerSubmission?: number;
   rubric?: RubricCriterion[];
+  assignments?: JudgeAssignment[];
+  targets?: JudgeAssignmentTarget[];
 }): SubmissionJudgeComparison[] {
   const {
     submissions,
     evaluations,
     expectedJudgesPerSubmission = 1,
-    rubric
+    rubric,
+    assignments,
+    targets
   } = params;
+  const isEvalEligibleForAssignment = buildEvaluationEligibilityChecker({
+    assignments,
+    targets
+  });
   const expectedCount = Math.max(1, Math.floor(expectedJudgesPerSubmission));
   const comparisons: SubmissionJudgeComparison[] = [];
 
@@ -949,6 +1082,7 @@ export function computeSubmissionJudgeComparisons(params: {
     const fallbackCriteriaMeta = new Map<string, { name: string; weight: number }>();
 
     for (const ev of subEvals) {
+      if (!isEvalEligibleForAssignment(ev)) continue;
       const check = getAuthoritativeEvaluationTotal(ev, rubric);
       if (!check.eligible) continue;
 

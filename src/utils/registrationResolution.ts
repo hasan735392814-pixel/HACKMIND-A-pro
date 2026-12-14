@@ -309,6 +309,17 @@ export function buildRegistrationWithdrawalAuditEntry(params: {
   };
 }
 
+function sanitizeUiErrorText(message: string): string {
+  return message
+    .replace(/\s*\[diag\s+[^\]]*\]/gi, '')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/\buid\s*[:=]\s*[A-Za-z0-9_-]{8,}\b/gi, 'uid=[redacted]')
+    .replace(/\b[A-Za-z0-9]{20,36}\b/g, '[redacted-id]')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export function formatActionableError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
   if (!raw) return fallback;
@@ -318,14 +329,18 @@ export function formatActionableError(err: unknown, fallback: string): string {
     try {
       const parsed = JSON.parse(trimmed) as { error?: unknown; path?: unknown };
       if (typeof parsed.error === 'string' && parsed.error.trim()) {
-        const pathSuffix =
-          typeof parsed.path === 'string' && parsed.path.trim() ? ` (${parsed.path})` : '';
-        return `${parsed.error}${pathSuffix}`;
+        const cleanError = sanitizeUiErrorText(parsed.error);
+        const cleanPath =
+          typeof parsed.path === 'string' && parsed.path.trim()
+            ? sanitizeUiErrorText(parsed.path)
+            : '';
+        const pathSuffix = cleanPath ? ` (${cleanPath})` : '';
+        return `${cleanError || fallback}${pathSuffix}`;
       }
     } catch {
       // Fall through to raw message
     }
   }
-  return raw;
+  return sanitizeUiErrorText(raw) || fallback;
 }
 

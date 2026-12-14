@@ -45,6 +45,7 @@ const mockFirestore = vi.hoisted(() => ({
   adminUpdateHackathonStatus: vi.fn(),
   recordAuditLog: vi.fn(),
   getHackathonById: vi.fn(),
+  getHackathonResults: vi.fn(),
   listUserRegistrations: vi.fn(),
   registerForHackathon: vi.fn(),
   approveOwnPendingRegistration: vi.fn(),

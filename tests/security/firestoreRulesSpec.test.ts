@@ -259,7 +259,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/judgeAssignments\/\{assignmentId\}[\s\S]*canCreateAssignmentForOpenHackathon[\s\S]*isHackathonOpenForJudging\(existing\(\)\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
     );
     expect(rulesText).toMatch(
-      /match \/evaluations\/\{evaluationId\}[\s\S]*isHackathonOpenForJudging\(incoming\(\)\.hackathonId\)[\s\S]*canJudgeUpdateOpenHackathonEvaluation[\s\S]*canAdminUpdateEvaluation[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
+      /match \/evaluations\/\{evaluationId\}[\s\S]*isHackathonOpenForJudgingAndNotOrganizer\(incoming\(\)\.hackathonId, request\.auth\.uid\)[\s\S]*canJudgeUpdateOpenHackathonEvaluation[\s\S]*canAdminUpdateEvaluation[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
     );
     expect(rulesText).toMatch(
       /match \/evaluations\/\{evaluationId\}[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*matchesAnyHackathonRubricItem[\s\S]*isHackathonOpenForJudging\(parent\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(/
@@ -316,8 +316,18 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).toMatch(
       /match \/judgeAssignments\/\{assignmentId\}[\s\S]*assignmentVersion', 'v1_legacy'\) == 'v2_targets'[\s\S]*\(!existing\(\)\.conflictDeclared \|\| incoming\(\)\.conflictDeclared == true\)[\s\S]*existing\(\)\.conflictDeclared == false[\s\S]*match \/targets\/\{submissionId\}[\s\S]*matchesSubmissionForTarget\(get\(/
     );
+    expect(rulesText).not.toContain('canPassBudgetBoundedLiveCoiOnSubmit');
     expect(rulesText).toMatch(
-      /function isSubmissionJudgeFreeOfCoi\(subId, judgeId, checkLinked\)[\s\S]*canPassBudgetBoundedLiveCoiOnSubmit\(hackathonId, submissionId, criteriaCount\)/
+      /function canJudgeUpdateEvaluationCore\(\)[\s\S]*hasAfterCompletedTarget\(old\.hackathonId, old\.submissionId\)/
+    );
+    expect(rulesText).toMatch(
+      /function canJudgeReadParentAssignment\(assignId\)[\s\S]*status != 'declined'[\s\S]*conflictDeclared == false/
+    );
+    expect(rulesText).toMatch(
+      /function canCreateAssignmentForHackathonData\(hackData, organizerId, judgeId\)[\s\S]*hackData\.organizerId != judgeId/
+    );
+    expect(rulesText).toMatch(
+      /function canUpdateHackathonCore\(\)[\s\S]*rubricLocked[\s\S]*old\.status in \['judging', 'completed'\]/
     );
     expect(rulesText).toMatch(
       /function isValidHackathonResults\(data\)[\s\S]*\(!data\.published \|\| \(total >= 1 && topLen >= 1\)\)/
