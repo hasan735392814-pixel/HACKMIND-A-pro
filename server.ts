@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probePublicDemoFromServer } from './src/services/judging/serverDemoProbe.ts';
@@ -14,19 +14,85 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
-const probeUidRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 20, windowMs: 60_000 });
-const probeIpRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 40, windowMs: 60_000 });
+const PRODUCTION_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://www.google.com https://www.gstatic.com https://apis.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseappcheck.googleapis.com https://api.github.com https://raw.githubusercontent.com wss://*.firebaseio.com",
+  "frame-src 'self' https://*.firebaseapp.com https://www.google.com",
+  "object-src 'none'",
+  "base-uri 'self'"
+].join('; ');
 
-async function startServer(): Promise<void> {
+function logServerEvent(level: 'info' | 'warn' | 'error', event: string, meta?: Record<string, unknown>): void {
+  const payload = {
+    timestamp: new Date().toISOString(),
+    level,
+    event,
+    ...(meta || {})
+  };
+  const line = JSON.stringify(payload);
+  if (level === 'error') {
+    console.error(line);
+  } else if (level === 'warn') {
+    console.warn(line);
+  } else {
+    console.log(line);
+  }
+}
+
+export async function createServerApp(options?: {
+  enableViteDevMiddleware?: boolean;
+  isProduction?: boolean;
+}): Promise<Express> {
+  const isProd = options?.isProduction ?? IS_PRODUCTION;
+  const enableVite = options?.enableViteDevMiddleware ?? !isProd;
+  const probeUidRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 20, windowMs: 60_000 });
+  const probeIpRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 40, windowMs: 60_000 });
+
   const app = express();
   app.set('trust proxy', resolveTrustProxySetting(process.env.TRUST_PROXY));
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
-  app.use((_req, res, next) => {
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      res.status(400).json({
+        ok: false,
+        status: 'BLOCKED',
+        blockedReason: 'Malformed JSON request body.',
+        manualVerificationRequired: true,
+        probeMethod: 'server_http_probe'
+      });
+      return;
+    }
+    next(err);
+  });
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (isProd) {
+      res.setHeader('Content-Security-Policy', PRODUCTION_CSP);
+      if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
+    }
     next();
+  });
+
+  app.get('/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      status: 'healthy',
+      service: 'hackmind-ai-pro',
+      uptimeSec: Math.round(process.uptime())
+    });
   });
 
   app.post('/api/demo-probe', async (req, res) => {
@@ -84,7 +150,11 @@ async function startServer(): Promise<void> {
     try {
       const result = await probePublicDemoFromServer(rawUrl);
       res.status(result.ssrfBlocked ? 403 : 200).json(result);
-    } catch {
+    } catch (err) {
+      logServerEvent('error', 'demo_probe_unexpected_error', {
+        uid: authResult.uid,
+        message: err instanceof Error ? err.message : 'Unknown error'
+      });
       res.status(500).json({
         ok: false,
         status: 'BLOCKED',
@@ -95,14 +165,14 @@ async function startServer(): Promise<void> {
     }
   });
 
-  if (!IS_PRODUCTION) {
+  if (enableVite) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (isProd) {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
@@ -110,9 +180,19 @@ async function startServer(): Promise<void> {
     });
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createServerApp();
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[HackMind Server] Listening on http://0.0.0.0:${PORT} (${IS_PRODUCTION ? 'production' : 'development'})`);
+    logServerEvent('info', 'server_listening', {
+      port: PORT,
+      environment: IS_PRODUCTION ? 'production' : 'development'
+    });
   });
 }
 
-void startServer();
+if (!process.env.VITEST) {
+  void startServer();
+}

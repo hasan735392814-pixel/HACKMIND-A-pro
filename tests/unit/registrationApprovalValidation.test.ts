@@ -33,6 +33,9 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
   query: vi.fn((colRef, ...constraints) => ({ colRef, constraints })),
   where: vi.fn((field, op, value) => ({ field, op, value })),
+  limit: vi.fn((n: number) => ({ __limit: n })),
+  orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
+  startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
   doc: vi.fn((_, ...segments) => segments.join('/')),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
@@ -69,6 +72,7 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
 
 import {
   approveOwnPendingRegistration,
+  assignJudgeToHackathon,
   createTeamWithLeader,
   joinTeamByCode,
   leaveTeam,
@@ -1805,7 +1809,288 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
       })
     );
   });
+
+  it('supports manual registrationApprovalMode (pending creation, blocks self-confirm, keeps reapply pending)', async () => {
+    mockAuthState.currentUser = {
+      uid: 'u_manual',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
+
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'hackathons/hack_manual') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'hack_manual',
+            organizerId: 'org_1',
+            status: 'published',
+            registrationDeadline: '2099-12-31',
+            registrationApprovalMode: 'manual'
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+    mockGetDocs.mockResolvedValue({ docs: [] });
+
+    let capturedCreateData: Record<string, unknown> | undefined;
+    mockTxGet.mockImplementation(async () => ({ exists: () => false, data: () => null }));
+    mockRunTransaction.mockImplementationOnce(async (_db, fn) => {
+      const tx = {
+        get: mockTxGet,
+        set: (_ref: unknown, data: Record<string, unknown>) => {
+          capturedCreateData = data;
+        },
+        update: mockTxUpdate
+      };
+      return fn(tx as never);
+    });
+
+    await registerForHackathon({
+      hackathonId: 'hack_manual',
+      organizerId: 'org_1',
+      userId: 'u_manual',
+      userName: 'Manual Builder',
+      userTitle: 'Engineer',
+      preferredTrack: 'AI',
+      motivation: 'Excited'
+    });
+    expect(capturedCreateData?.status).toBe('pending');
+
+    // approveOwnPendingRegistration must reject self-activation when mode is manual
+    mockTxGet.mockImplementation(async (path: unknown) => {
+      if (path === 'registrations/hack_manual_u_manual') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'hack_manual_u_manual',
+            hackathonId: 'hack_manual',
+            organizerId: 'org_1',
+            userId: 'u_manual',
+            status: 'pending'
+          })
+        };
+      }
+      if (path === 'hackathons/hack_manual') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'hack_manual',
+            organizerId: 'org_1',
+            status: 'published',
+            registrationDeadline: '2099-12-31',
+            registrationApprovalMode: 'manual'
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await expect(approveOwnPendingRegistration('hack_manual_u_manual')).rejects.toThrow(
+      /organizer approval/i
+    );
+
+    // reapplyForHackathon keeps status='pending' when registrationApprovalMode is manual
+    mockTxGet.mockImplementation(async (path: unknown) => {
+      if (path === 'registrations/hack_manual_u_manual') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'hack_manual_u_manual',
+            hackathonId: 'hack_manual',
+            organizerId: 'org_1',
+            userId: 'u_manual',
+            status: 'withdrawn'
+          })
+        };
+      }
+      if (path === 'hackathons/hack_manual') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'hack_manual',
+            organizerId: 'org_1',
+            status: 'published',
+            registrationDeadline: '2099-12-31',
+            registrationApprovalMode: 'manual'
+          })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await reapplyForHackathon('hack_manual_u_manual', {
+      preferredTrack: 'AI',
+      motivation: 'Reapplying'
+    });
+    expect(mockTxUpdate).toHaveBeenCalledWith(
+      'registrations/hack_manual_u_manual',
+      expect.objectContaining({ status: 'pending' })
+    );
+  });
+
+  it('enforces judge account eligibility (judge/organizer/admin only) and submission member COI in assignJudgeToHackathon', async () => {
+    mockAuthState.currentUser = {
+      uid: 'org_1',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
+    mockWriteBatchCommit.mockResolvedValue(undefined);
+    mockGetDocs.mockResolvedValue({ docs: [] });
+
+    // 1. Reject participant account (not in admins)
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'hackathons/hack_j1') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'hack_j1', organizerId: 'org_1', status: 'judging', resultsPublished: false })
+        };
+      }
+      if (path === 'submissions/sub_1') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'sub_1', memberIds: ['team_u1'], status: 'submitted' })
+        };
+      }
+      if (path === 'users/participant_1') {
+        return {
+          exists: () => true,
+          data: () => ({ uid: 'participant_1', approvedRole: 'participant' })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_j1',
+        organizerId: 'org_1',
+        judgeId: 'participant_1',
+        judgeName: 'Participant One',
+        submissionIds: ['sub_1']
+      })
+    ).rejects.toThrow(/judge, organizer, or administrator/i);
+
+    // 2. Reject approved organizer/judge when listed in submission memberIds (COI)
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'hackathons/hack_j1') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'hack_j1', organizerId: 'org_1', status: 'judging', resultsPublished: false })
+        };
+      }
+      if (path === 'submissions/sub_coi') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'sub_coi', memberIds: ['judge_org_1'], status: 'submitted' })
+        };
+      }
+      if (path === 'users/judge_org_1') {
+        return {
+          exists: () => true,
+          data: () => ({ uid: 'judge_org_1', approvedRole: 'organizer' })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_j1',
+        organizerId: 'org_1',
+        judgeId: 'judge_org_1',
+        judgeName: 'Org Judge',
+        submissionIds: ['sub_coi']
+      })
+    ).rejects.toThrow(/conflict of interest/i);
+
+    // 3. Allow approved organizer without COI
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'hackathons/hack_j1') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'hack_j1', organizerId: 'org_1', status: 'judging', resultsPublished: false })
+        };
+      }
+      if (path === 'submissions/sub_clean') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'sub_clean', memberIds: ['builder_9'], status: 'submitted' })
+        };
+      }
+      if (path === 'users/judge_org_1') {
+        return {
+          exists: () => true,
+          data: () => ({ uid: 'judge_org_1', approvedRole: 'organizer' })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await assignJudgeToHackathon({
+      hackathonId: 'hack_j1',
+      organizerId: 'org_1',
+      judgeId: 'judge_org_1',
+      judgeName: 'Org Judge',
+      submissionIds: ['sub_clean']
+    });
+    expect(mockWriteBatchSet).toHaveBeenCalledWith(
+      'judgeAssignments/hack_j1_judge_org_1',
+      expect.objectContaining({
+        hackathonId: 'hack_j1',
+        judgeId: 'judge_org_1',
+        assignedSubmissionIds: ['sub_clean']
+      })
+    );
+
+    // 4. Reject if judge is listed on linked team/project even if submission.memberIds omitted them
+    mockGetDoc.mockImplementation(async (path: unknown) => {
+      if (path === 'hackathons/hack_j1') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'hack_j1', organizerId: 'org_1', status: 'judging', resultsPublished: false })
+        };
+      }
+      if (path === 'submissions/sub_linked_coi') {
+        return {
+          exists: () => true,
+          data: () => ({
+            id: 'sub_linked_coi',
+            teamId: 'team_linked_coi',
+            projectId: 'proj_linked_coi',
+            memberIds: ['builder_9'],
+            status: 'submitted'
+          })
+        };
+      }
+      if (path === 'teams/team_linked_coi') {
+        return {
+          exists: () => true,
+          data: () => ({ id: 'team_linked_coi', leaderId: 'builder_9', memberIds: ['builder_9', 'judge_org_1'] })
+        };
+      }
+      if (path === 'users/judge_org_1') {
+        return {
+          exists: () => true,
+          data: () => ({ uid: 'judge_org_1', approvedRole: 'judge' })
+        };
+      }
+      return { exists: () => false, data: () => null };
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_j1',
+        organizerId: 'org_1',
+        judgeId: 'judge_org_1',
+        judgeName: 'Org Judge',
+        submissionIds: ['sub_linked_coi']
+      })
+    ).rejects.toThrow(/conflict of interest/i);
+  });
 });
+
 
 
 

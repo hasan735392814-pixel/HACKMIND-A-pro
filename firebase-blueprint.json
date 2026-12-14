@@ -80,6 +80,7 @@
         "sponsors": { "type": "array" },
         "rubric": { "type": "array" },
         "maxTeamSize": { "type": "integer" },
+        "registrationApprovalMode": { "type": "string", "enum": ["auto", "manual"] },
         "status": { "type": "string", "enum": ["draft", "published", "judging", "completed"] },
         "resultsPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -138,6 +139,7 @@
         "verifierHash": { "type": "string", "minLength": 64, "maxLength": 64 },
         "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["verifierHash", "leaderId", "active", "updatedAt"]
@@ -154,9 +156,23 @@
         "organizerId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "verifierHash", "teamId", "hackathonId", "organizerId", "leaderId", "active", "createdAt"]
+    },
+    "TeamResourceRef": {
+      "title": "TeamResourceRef",
+      "description": "Relational reference entry tracking projects and submissions linked to a team.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "^(project|sub)_[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resourceType": { "type": "string", "enum": ["project", "submission"] },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "resourceType", "resourceId", "updatedAt"]
     },
     "TeamJoinClaim": {
       "title": "TeamJoinClaim",
@@ -267,7 +283,7 @@
     },
     "JudgeAssignment": {
       "title": "JudgeAssignment",
-      "description": "Organizer assignment of a judge to a hackathon and submissions.",
+      "description": "Organizer assignment of a judge to a hackathon. Per-submission target authorization lives in /targets/{submissionId}.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -276,6 +292,7 @@
         "judgeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "judgeName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "assignedSubmissionIds": { "type": "array" },
+        "assignmentVersion": { "type": "string", "enum": ["v1_legacy", "v2_targets"] },
         "conflictDeclared": { "type": "boolean" },
         "conflictNotes": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "enum": ["invited", "accepted", "declined"] },
@@ -283,6 +300,25 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "hackathonId", "organizerId", "judgeId", "judgeName", "assignedSubmissionIds", "conflictDeclared", "status", "createdAt", "updatedAt"]
+    },
+    "JudgeAssignmentTarget": {
+      "title": "JudgeAssignmentTarget",
+      "description": "Per-submission authoritative judge target document at /judgeAssignments/{assignmentId}/targets/{submissionId}, individually COI-verified against submission, team, and project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 257, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "judgeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["assigned", "under_review", "completed", "conflict", "removed"] },
+        "conflictDeclared": { "type": "boolean" },
+        "conflictNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "assignmentId", "hackathonId", "organizerId", "judgeId", "submissionId", "status", "conflictDeclared", "createdAt", "updatedAt"]
     },
     "Evaluation": {
       "title": "Evaluation",
@@ -298,7 +334,7 @@
         "criteriaScores": { "type": "array", "description": "Empty array in v2_subcollection writes; legacy v1_inline evaluations may contain historical inline criteria on read." },
         "weightedTotal": { "type": "number", "description": "Client-computed weighted total display cache; readers always recompute from /criteria subcollection docs." },
         "scoreScale": { "type": "string", "enum": ["0_to_10", "0_to_100"] },
-        "scoredCriterionCount": { "type": "integer", "minimum": 0, "maximum": 50 },
+        "scoredCriterionCount": { "type": "integer", "minimum": 0, "maximum": 8 },
         "storageSchema": { "type": "string", "enum": ["v1_inline", "v2_subcollection"] },
         "conflictOfInterest": { "type": "boolean" },
         "conflictReason": { "type": "string", "maxLength": 500 },
@@ -333,17 +369,43 @@
     },
     "HackathonResults": {
       "title": "HackathonResults",
-      "description": "Aggregated fair-judging rankings for a hackathon.",
+      "description": "Aggregated fair-judging rankings parent with empty legacy rankings array, bounded <=10 topRankings, and normalized /entries subcollection.",
       "type": "object",
       "properties": {
         "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "published": { "type": "boolean" },
-        "rankings": { "type": "array" },
+        "rankings": { "type": "array", "description": "Always empty array [] on new writes; normalized entries live in /entries/{submissionId}." },
+        "topRankings": { "type": "array", "description": "Bounded top <=10 summary ranking entries." },
+        "totalEntries": { "type": "integer", "minimum": 0, "maximum": 5000 },
         "publishedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["hackathonId", "organizerId", "published", "rankings", "updatedAt"]
+    },
+    "NormalizedHackathonResultEntry": {
+      "title": "NormalizedHackathonResultEntry",
+      "description": "Normalized individual submission ranking entry at /hackathonResults/{hackathonId}/entries/{submissionId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "maxLength": 100 },
+        "projectTitle": { "type": "string", "maxLength": 140 },
+        "track": { "type": "string", "maxLength": 100 },
+        "averageScore": { "type": "number", "minimum": 0, "maximum": 100 },
+        "normalizedScore": { "type": "number", "minimum": 0, "maximum": 100 },
+        "judgeCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "disagreementSpread": { "type": "number", "minimum": 0, "maximum": 100 },
+        "anomalyFlag": { "type": "boolean" },
+        "rank": { "type": "integer", "minimum": 1, "maximum": 5000 },
+        "explanation": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hackathonId", "organizerId", "submissionId", "rank", "normalizedScore", "updatedAt"]
     },
     "Notification": {
       "title": "Notification",
@@ -453,6 +515,10 @@
       "schema": { "$ref": "#/entities/TeamJoinClaim" },
       "description": "Write-only atomic claim presenting SHA256(token) proof or invitation, purged post-commit."
     },
+    "/teams/{teamId}/resourceRefs/{refId}": {
+      "schema": { "$ref": "#/entities/TeamResourceRef" },
+      "description": "Relational reference documents tracking team-owned projects and submissions."
+    },
     "/teamJoinCodes/{verifierHash}": {
       "schema": { "$ref": "#/entities/TeamJoinCodeIndex" },
       "description": "Double-hash (SHA256(SHA256(token))) lookup index for team join codes."
@@ -471,7 +537,11 @@
     },
     "/judgeAssignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/JudgeAssignment" },
-      "description": "Judge invitations and assigned submission lists."
+      "description": "Judge invitations and v2_targets assignment metadata."
+    },
+    "/judgeAssignments/{assignmentId}/targets/{submissionId}": {
+      "schema": { "$ref": "#/entities/JudgeAssignmentTarget" },
+      "description": "Authoritative per-submission judge target documents enforcing full COI validation."
     },
     "/evaluations/{evaluationId}": {
       "schema": { "$ref": "#/entities/Evaluation" },
@@ -483,7 +553,11 @@
     },
     "/hackathonResults/{hackathonId}": {
       "schema": { "$ref": "#/entities/HackathonResults" },
-      "description": "Fair-judging aggregated final rankings."
+      "description": "Fair-judging aggregated final rankings parent summary."
+    },
+    "/hackathonResults/{hackathonId}/entries/{submissionId}": {
+      "schema": { "$ref": "#/entities/NormalizedHackathonResultEntry" },
+      "description": "Normalized per-submission final ranking entries."
     },
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/Notification" },

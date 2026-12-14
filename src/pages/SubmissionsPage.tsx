@@ -130,18 +130,36 @@ function SubmissionsPageInner() {
 
   const fetchSubmissionWorkspace = useCallback(async () => {
     if (!user) return null;
-    const [hacks, tms, projs, subs] = await Promise.all([
-      listPublishedHackathons().catch(() => []),
-      listUserTeams(user.uid).catch(() => []),
-      listUserProjects(user.uid).catch(() => []),
-      listUserSubmissions(user.uid).catch(() => [])
+    const [hacksRes, tmsRes, projsRes, subsRes] = await Promise.allSettled([
+      listPublishedHackathons(),
+      listUserTeams(user.uid),
+      listUserProjects(user.uid),
+      listUserSubmissions(user.uid)
     ]);
-    return { hacks, tms, projs, subs };
+    const loadErrors: string[] = [];
+    const hacks =
+      hacksRes.status === 'fulfilled'
+        ? hacksRes.value
+        : (loadErrors.push(formatActionableError(hacksRes.reason, 'Failed to load hackathons')), []);
+    const tms =
+      tmsRes.status === 'fulfilled'
+        ? tmsRes.value
+        : (loadErrors.push(formatActionableError(tmsRes.reason, 'Failed to load teams')), []);
+    const projs =
+      projsRes.status === 'fulfilled'
+        ? projsRes.value
+        : (loadErrors.push(formatActionableError(projsRes.reason, 'Failed to load projects')), []);
+    const subs =
+      subsRes.status === 'fulfilled'
+        ? subsRes.value
+        : (loadErrors.push(formatActionableError(subsRes.reason, 'Failed to load submissions')), []);
+    return { hacks, tms, projs, subs, loadErrors };
   }, [user]);
 
   const loadAll = useCallback(async () => {
     const data = await fetchSubmissionWorkspace();
     if (!data) return;
+    setErrorMsg(data.loadErrors.length > 0 ? data.loadErrors.join(' · ') : '');
     setHackathons(data.hacks);
     setTeams(data.tms);
     setProjects(data.projs);
@@ -161,6 +179,9 @@ function SubmissionsPageInner() {
     void (async () => {
       const data = await fetchSubmissionWorkspace();
       if (!active || !data) return;
+      if (data.loadErrors.length > 0) {
+        setErrorMsg(data.loadErrors.join(' · '));
+      }
       setHackathons(data.hacks);
       setTeams(data.tms);
       setProjects(data.projs);

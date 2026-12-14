@@ -17,6 +17,11 @@ import type {
   UserProfile
 } from '../types/domain';
 import { formatActionableError } from '../utils/registrationResolution';
+import { firebaseConfig } from '../services/firebase/config';
+import {
+  getAllowedHackathonStatusOptions,
+  isHackathonJudgingLocked
+} from '../utils/hackathonStatus';
 import { buildAuditLogsCsv } from '../utils/csvExport';
 import {
   formatTimestampDate,
@@ -39,6 +44,7 @@ import {
 } from 'lucide-react';
 import {
   BTN_SECONDARY_CLS,
+  ConfirmDialog,
   EmptyStateCard,
   HorizontalBarChart,
   INPUT_CLS,
@@ -70,6 +76,11 @@ export function AdminConsolePage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [auditWarning, setAuditWarning] = useState('');
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    user: UserProfile;
+    nextRole: AccountRole;
+  } | null>(null);
 
   // Filters
   const [userSearch, setUserSearch] = useState('');
@@ -153,6 +164,7 @@ export function AdminConsolePage() {
     if (!user || !isAdmin) return;
     setBusy(true);
     setErrorMsg('');
+    setAuditWarning('');
     try {
       await adminUpdateUserApprovedRole(target.uid, nextRole);
       await recordAuditLog({
@@ -163,7 +175,13 @@ export function AdminConsolePage() {
         targetId: target.uid,
         hackathonId: '',
         details: `Admin changed approvedRole=${nextRole} (requested=${target.requestedRole}) for ${target.displayName || target.uid}`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          isRtl
+            ? `تم تحديث الدور، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Role updated, but the audit log could not be recorded: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
       setFeedback(
         isRtl
           ? `تم تحديث دور المستخدم ${target.displayName || target.uid} إلى ${formatAccountRole(nextRole, 'ar')}.`
@@ -179,8 +197,17 @@ export function AdminConsolePage() {
 
   const handleUpdateHackathonStatus = async (h: Hackathon, nextStatus: HackathonStatus) => {
     if (!user || !isAdmin) return;
+    if (isHackathonJudgingLocked(h)) {
+      setErrorMsg(
+        isRtl
+          ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ولا يمكن تغيير حالته.'
+          : 'This hackathon is completed with published results and is permanently locked against status changes.'
+      );
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
+    setAuditWarning('');
     try {
       await adminUpdateHackathonStatus(h.id, nextStatus);
       await recordAuditLog({
@@ -191,7 +218,13 @@ export function AdminConsolePage() {
         targetId: h.id,
         hackathonId: h.id,
         details: `Admin set status of hackathon "${h.title}" to ${nextStatus}`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          isRtl
+            ? `تم تحديث الحالة، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Status updated, but the audit log could not be recorded: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
       setFeedback(
         isRtl
           ? `تم تحديث حالة الهاكاثون "${h.title}" إلى ${formatHackathonStatus(nextStatus, 'ar')}.`
@@ -319,6 +352,7 @@ export function AdminConsolePage() {
       </div>
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {auditWarning && <StatusAlert tone="warning">{auditWarning}</StatusAlert>}
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Tabs */}
@@ -549,7 +583,12 @@ export function AdminConsolePage() {
                             aria-label={isRtl ? `تغيير دور ${u.displayName || u.uid}` : `Change role for ${u.displayName || u.uid}`}
                             value={currentRole}
                             disabled={busy}
-                            onChange={(e) => void handleUpdateRole(u, e.target.value as AccountRole)}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as AccountRole;
+                              if (nextRole !== currentRole) {
+                                setPendingRoleChange({ user: u, nextRole });
+                              }
+                            }}
                             className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <option value="participant">{formatAccountRole('participant', locale)}</option>
@@ -626,6 +665,12 @@ export function AdminConsolePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                   {filteredHackathons.map((h) => {
+                    const hClosedLocked = isHackathonJudgingLocked(h);
+                    const allowedStatuses = getAllowedHackathonStatusOptions(
+                      isAdmin,
+                      h.status,
+                      h.resultsPublished
+                    );
                     const statusTone =
                       h.status === 'published'
                         ? 'success'
@@ -644,6 +689,11 @@ export function AdminConsolePage() {
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
                             <StatusChip tone={statusTone}>{formatHackathonStatus(h.status, locale)}</StatusChip>
                             <StatusChip tone="neutral">{formatHackathonMode(h.mode, locale)}</StatusChip>
+                            {hClosedLocked && (
+                              <StatusChip tone="danger">
+                                {isRtl ? 'مقفل نهائياً' : 'Locked'}
+                              </StatusChip>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell text-slate-600 dark:text-slate-400">
@@ -654,22 +704,30 @@ export function AdminConsolePage() {
                           {formatHackathonMode(h.mode, locale)}
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell">
-                          <StatusChip tone={statusTone}>{formatHackathonStatus(h.status, locale)}</StatusChip>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusChip tone={statusTone}>{formatHackathonStatus(h.status, locale)}</StatusChip>
+                            {hClosedLocked && (
+                              <StatusChip tone="danger">
+                                {isRtl ? 'مقفل (النتائج منشورة)' : 'Locked (Results Published)'}
+                              </StatusChip>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-end">
                           <select
                             aria-label={isRtl ? `تغيير حالة ${h.title}` : `Moderate status for ${h.title}`}
                             value={h.status}
-                            disabled={busy}
+                            disabled={busy || hClosedLocked}
                             onChange={(e) =>
                               void handleUpdateHackathonStatus(h, e.target.value as HackathonStatus)
                             }
-                            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
-                            <option value="draft">{t.common.draft}</option>
-                            <option value="published">{t.common.published}</option>
-                            <option value="judging">{t.common.judging}</option>
-                            <option value="completed">{t.common.completed}</option>
+                            {allowedStatuses.map((st) => (
+                              <option key={st} value={st}>
+                                {formatHackathonStatus(st, locale)}
+                              </option>
+                            ))}
                           </select>
                         </td>
                       </tr>
@@ -849,15 +907,15 @@ export function AdminConsolePage() {
             <div className="mt-4 space-y-2.5 text-xs font-mono">
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-400 font-sans">Project ID:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">hackmind-ai-pro</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{firebaseConfig.projectId}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-400 font-sans">Database ID:</span>
-                <span className="text-slate-800 dark:text-slate-200">(default)</span>
+                <span className="text-slate-800 dark:text-slate-200">{firebaseConfig.firestoreDatabaseId}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-400 font-sans">Storage Bucket:</span>
-                <span className="text-slate-800 dark:text-slate-200">hackmind-ai-pro.firebasestorage.app</span>
+                <span className="text-slate-800 dark:text-slate-200">{firebaseConfig.storageBucket}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-400 font-sans">Auth Providers:</span>
@@ -899,6 +957,30 @@ export function AdminConsolePage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingRoleChange)}
+        tone="primary"
+        busy={busy}
+        title={isRtl ? 'تأكيد تغيير دور المستخدم' : 'Confirm User Role Change'}
+        description={
+          pendingRoleChange
+            ? isRtl
+              ? `هل تريد تغيير الدور المعتمد للمستخدم "${pendingRoleChange.user.displayName || pendingRoleChange.user.uid}" إلى "${formatAccountRole(pendingRoleChange.nextRole, 'ar')}"؟`
+              : `Change approved role for "${pendingRoleChange.user.displayName || pendingRoleChange.user.uid}" to "${formatAccountRole(pendingRoleChange.nextRole, 'en')}"?`
+            : ''
+        }
+        confirmLabel={isRtl ? 'تأكيد' : 'Confirm'}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setPendingRoleChange(null)}
+        onConfirm={() => {
+          const target = pendingRoleChange;
+          setPendingRoleChange(null);
+          if (target) {
+            void handleUpdateRole(target.user, target.nextRole);
+          }
+        }}
+      />
     </div>
   );
 }

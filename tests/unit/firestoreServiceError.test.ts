@@ -7,6 +7,9 @@ vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_, path) => path),
   query: vi.fn((col) => col),
   where: vi.fn(() => ({})),
+  limit: vi.fn((n: number) => ({ __limit: n })),
+  orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
+  startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
   getDocs: (...args: unknown[]) => mockGetDocs(...args)
 }));
 

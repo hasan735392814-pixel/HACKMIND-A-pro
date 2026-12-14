@@ -34,6 +34,8 @@ describe('Centralized RBAC Policy & Multi-Role Isolation', () => {
     expect(
       hasRolePermission({ isAdmin: true, approvedRole: 'participant', permission: 'ai:diagnostics' })
     ).toBe(true);
+    expect(getRolePermissions('admin')).not.toContain('team:participate');
+    expect(getRolePermissions('admin')).not.toContain('submission:author');
   });
 
   it('gates route access and navigation capabilities strictly by role', () => {
@@ -49,6 +51,23 @@ describe('Centralized RBAC Policy & Multi-Role Isolation', () => {
     expect(
       canAccessRoute({ isAdmin: true, approvedRole: 'participant', requireAdmin: true })
     ).toBe(true);
+    expect(
+      canAccessRoute({ isAdmin: true, approvedRole: 'participant', allowedRoles: ['participant'] })
+    ).toBe(false);
+    expect(
+      canAccessRoute({
+        isAdmin: true,
+        approvedRole: 'participant',
+        allowedRoles: ['participant', 'organizer', 'admin']
+      })
+    ).toBe(true);
+
+    const adminNav = getWorkspaceNavCapabilities({ isAdmin: true, approvedRole: 'participant' });
+    expect(adminNav.showBuilderWorkspace).toBe(false);
+    expect(adminNav.showAIMentor).toBe(false);
+    expect(adminNav.showAdminConsole).toBe(true);
+    expect(adminNav.showTeams).toBe(true);
+    expect(adminNav.showSubmissions).toBe(true);
 
     const judgeNav = getWorkspaceNavCapabilities({ isAdmin: false, approvedRole: 'judge' });
     expect(judgeNav.showJudgingWorkspace).toBe(true);
@@ -169,4 +188,24 @@ describe('Centralized RBAC Policy & Multi-Role Isolation', () => {
     });
     expect(memberMutation.allowed).toBe(true);
   });
+
+  it('denies even super admins once completed AND resultsPublished == true (strict closure lock)', () => {
+    const baseAdminContext = {
+      actorUid: 'admin_1',
+      isAdmin: true,
+      approvedRole: 'participant' as const,
+      emailVerified: true,
+      organizerId: 'org_2',
+      ownerId: 'user_1',
+      hackathonStatus: 'completed' as const,
+      resultsPublished: true
+    };
+
+    expect(authorizeResourceAction('hackathon:mutate', baseAdminContext).allowed).toBe(false);
+    expect(authorizeResourceAction('hackathon:moderate_status', baseAdminContext).allowed).toBe(false);
+    expect(authorizeResourceAction('results:publish', baseAdminContext).allowed).toBe(false);
+    expect(authorizeResourceAction('judge:assign', baseAdminContext).allowed).toBe(false);
+    expect(authorizeResourceAction('submission:mutate', baseAdminContext).allowed).toBe(false);
+  });
 });
+

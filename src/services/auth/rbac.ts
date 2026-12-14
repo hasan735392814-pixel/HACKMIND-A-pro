@@ -76,8 +76,6 @@ const ROLE_PERMISSION_MATRIX: Record<EffectiveRole, readonly Permission[]> = {
     'registration:review',
     'judge:assign',
     'judge:evaluate',
-    'team:participate',
-    'submission:author',
     'results:publish',
     'sponsor:request',
     'sponsor:view_analytics'
@@ -157,9 +155,6 @@ export function canAccessRoute(params: {
     return effectiveRole === 'admin' || effectiveRole === 'judge';
   }
   if (params.allowedRoles && params.allowedRoles.length > 0) {
-    if (effectiveRole === 'admin') {
-      return true;
-    }
     return params.allowedRoles.includes(effectiveRole);
   }
   return true;
@@ -240,12 +235,24 @@ export function authorizeResourceAction(
     };
   }
 
+  const isClosedLocked = isHackathonJudgingLocked({
+    status: scope.hackathonStatus,
+    resultsPublished: scope.resultsPublished
+  });
+
   if (action === 'hackathon:moderate_status') {
     if (!scope.isAdmin) {
       return {
         allowed: false,
         reason: 'Platform moderation requires administrator privileges.',
         reasonAr: 'تتطلب رقابة الفعاليات صلاحية مسؤول النظام.'
+      };
+    }
+    if (isClosedLocked) {
+      return {
+        allowed: false,
+        reason: 'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.',
+        reasonAr: 'قفل الإغلاق النهائي: لا يمكن إعادة فتح أو تعديل هاكاثون مكتمل نُشرت نتائجه الرسمية.'
       };
     }
     return { allowed: true };
@@ -272,16 +279,15 @@ export function authorizeResourceAction(
       };
     }
     if (
-      action === 'judge:assign' &&
-      isHackathonJudgingLocked({
-        status: scope.hackathonStatus,
-        resultsPublished: scope.resultsPublished
-      })
+      (action === 'judge:assign' ||
+        action === 'hackathon:mutate' ||
+        action === 'results:publish') &&
+      isClosedLocked
     ) {
       return {
         allowed: false,
-        reason: 'Judging assignments are locked because this hackathon is completed and results are published.',
-        reasonAr: 'تكليفات التحكيم مقفلة لأن الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
+        reason: 'Action locked because this hackathon is completed and official results are published.',
+        reasonAr: 'تم إقفال هذا الإجراء لأن الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
       };
     }
     return { allowed: true };
@@ -299,12 +305,7 @@ export function authorizeResourceAction(
         reasonAr: 'يلزم دور محكم معتمد لإدخال الدرجات.'
       };
     }
-    if (
-      isHackathonJudgingLocked({
-        status: scope.hackathonStatus,
-        resultsPublished: scope.resultsPublished
-      })
-    ) {
+    if (isClosedLocked) {
       return {
         allowed: false,
         reason: 'Judging is locked because this hackathon is completed and results are published.',
@@ -329,6 +330,13 @@ export function authorizeResourceAction(
   }
 
   if (action === 'team:mutate' || action === 'submission:mutate') {
+    if (isClosedLocked) {
+      return {
+        allowed: false,
+        reason: 'Resource is locked because the hackathon is completed and official results are published.',
+        reasonAr: 'هذا المورد مقفل لأن الهاكاثون مكتمل وتم نشر نتائجه الرسمية.'
+      };
+    }
     const isOwner = Boolean(scope.ownerId && scope.ownerId === actorUid);
     const isMember = Boolean(scope.memberIds && scope.memberIds.includes(actorUid));
     if (!scope.isAdmin && !isOwner && !isMember) {

@@ -6,6 +6,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import {
   deleteNotification,
   listDerivedUserActivity,
+  listDerivedUserActivityDetailed,
   markNotificationRead,
   subscribeUserNotifications,
   type DerivedActivityItem
@@ -40,9 +41,34 @@ export function NotificationsPage() {
 
   useEffect(() => {
     if (!user) return;
-    void listDerivedUserActivity(user.uid)
-      .then((activity) => setDerivedActivity(activity))
-      .catch(() => setDerivedActivity([]));
+    let active = true;
+    const loadActivity = async () => {
+      try {
+        if (typeof listDerivedUserActivityDetailed === 'function') {
+          const { items: activity, warnings } = await listDerivedUserActivityDetailed(user.uid);
+          if (!active) return;
+          setDerivedActivity(activity);
+          if (warnings.length > 0) {
+            setErrorMsg(warnings.join(' · '));
+          }
+        } else {
+          const activity = await listDerivedUserActivity(user.uid);
+          if (!active) return;
+          setDerivedActivity(activity);
+        }
+      } catch (err) {
+        if (!active) return;
+        setDerivedActivity([]);
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : locale === 'ar'
+              ? 'تعذر تحميل سجل النشاط.'
+              : 'Unable to load derived activity.'
+        );
+      }
+    };
+    void loadActivity();
 
     const unsub = subscribeUserNotifications(
       user.uid,
@@ -60,7 +86,10 @@ export function NotificationsPage() {
         );
       }
     );
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [user, locale]);
 
   const handleMarkRead = async (id: string) => {

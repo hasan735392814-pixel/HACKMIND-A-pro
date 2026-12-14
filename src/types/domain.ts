@@ -47,6 +47,7 @@ export interface RubricCriterion {
 
 export type HackathonMode = 'online' | 'in_person' | 'hybrid';
 export type HackathonStatus = 'draft' | 'published' | 'judging' | 'completed';
+export type RegistrationApprovalMode = 'auto' | 'manual';
 
 export interface Hackathon {
   id: string;
@@ -72,6 +73,7 @@ export interface Hackathon {
   sponsors: string[];
   rubric: RubricCriterion[];
   maxTeamSize: number;
+  registrationApprovalMode?: RegistrationApprovalMode;
   status: HackathonStatus;
   resultsPublished: boolean;
   createdAt?: unknown;
@@ -201,6 +203,29 @@ export interface ProjectSubmission {
   updatedAt?: unknown;
 }
 
+export type JudgeAssignmentVersion = 'v1_legacy' | 'v2_targets';
+
+export type JudgeAssignmentTargetStatus =
+  | 'assigned'
+  | 'under_review'
+  | 'completed'
+  | 'conflict'
+  | 'removed';
+
+export interface JudgeAssignmentTarget {
+  id: string;
+  assignmentId: string;
+  hackathonId: string;
+  organizerId: string;
+  judgeId: string;
+  submissionId: string;
+  status: JudgeAssignmentTargetStatus;
+  conflictDeclared: boolean;
+  conflictNotes: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface JudgeAssignment {
   id: string;
   hackathonId: string;
@@ -208,6 +233,7 @@ export interface JudgeAssignment {
   judgeId: string;
   judgeName: string;
   assignedSubmissionIds: string[];
+  assignmentVersion?: JudgeAssignmentVersion;
   conflictDeclared: boolean;
   conflictNotes: string;
   status: 'invited' | 'accepted' | 'declined';

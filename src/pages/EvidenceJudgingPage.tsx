@@ -14,9 +14,11 @@ import { formatAssignmentStatus } from '../i18n/statusLabels';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  declareJudgeTargetConflict,
   getHackathonById,
   listJudgeAssignedSubmissions,
   listJudgeAssignmentsByJudge,
+  listJudgeAssignmentTargets,
   listJudgeEvaluations,
   listOrganizerEvaluations,
   listOrganizerSubmissions,
@@ -66,7 +68,13 @@ import type {
   PersistedEvidenceRecord,
   QuotaGuardState
 } from '../services/judgingV2/types';
-import type { Evaluation, Hackathon, JudgeAssignment, ProjectSubmission } from '../types/domain';
+import type {
+  Evaluation,
+  Hackathon,
+  JudgeAssignment,
+  JudgeAssignmentTarget,
+  ProjectSubmission
+} from '../types/domain';
 import { AIRecommendationsPanel } from '../components/judgingV2/AIRecommendationsPanel';
 import { EligibilitySection } from '../components/judgingV2/EligibilitySection';
 import { EvidenceCoveragePanel } from '../components/judgingV2/EvidenceCoveragePanel';
@@ -89,6 +97,9 @@ function EvidenceJudgingPageInner() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
+  const [targetsByAssignment, setTargetsByAssignment] = useState<
+    Record<string, JudgeAssignmentTarget[]>
+  >({});
   const [submissions, setSubmissions] = useState<ProjectSubmission[]>([]);
   const [assignedSubmissionIds, setAssignedSubmissionIds] = useState<string[]>([]);
   const [hackathonsMap, setHackathonsMap] = useState<Record<string, Hackathon>>({});
@@ -163,11 +174,19 @@ function EvidenceJudgingPageInner() {
         return;
       }
       setActiveHackathon(null);
-      const fetched = await getHackathonById(sub.hackathonId).catch(() => null);
-      if (!coordinatorRef.current.isCurrentSelection(selectionSeq)) return;
-      setActiveHackathon(fetched);
-      if (fetched) {
-        setHackathonsMap((prev) => ({ ...prev, [fetched.id]: fetched }));
+      try {
+        const fetched = await getHackathonById(sub.hackathonId);
+        if (!coordinatorRef.current.isCurrentSelection(selectionSeq)) return;
+        setActiveHackathon(fetched);
+        if (fetched) {
+          setHackathonsMap((prev) => ({ ...prev, [fetched.id]: fetched }));
+        }
+      } catch (err) {
+        if (coordinatorRef.current.isCurrentSelection(selectionSeq)) {
+          setLoadError(
+            formatActionableError(err, 'Unable to load hackathon details for this submission.')
+          );
+        }
       }
     },
     []
@@ -184,31 +203,130 @@ function EvidenceJudgingPageInner() {
         setLoading(true);
       }
       setLoadError(null);
-      let evalReadError: string | null = null;
+      const loadWarnings: string[] = [];
 
       try {
-        const [judgeSubs, judgeAssignments, judgeEvals, orgSubs, orgEvals] = await Promise.all([
-          listJudgeAssignedSubmissions(user.uid).catch(() => []),
-          listJudgeAssignmentsByJudge(user.uid).catch(() => []),
-          listJudgeEvaluations(user.uid).catch((err) => {
-            evalReadError = formatActionableError(
-              err,
-              'Unable to load saved Firestore evaluations.'
-            );
-            return [] as Evaluation[];
-          }),
-          isOrganizerOrAdmin ? listOrganizerSubmissions(user.uid).catch(() => []) : Promise.resolve([]),
-          isOrganizerOrAdmin ? listOrganizerEvaluations(user.uid).catch(() => []) : Promise.resolve([])
-        ]);
+        const [judgeSubsRes, judgeAssignsRes, judgeEvalsRes, orgSubsRes, orgEvalsRes] =
+          await Promise.allSettled([
+            listJudgeAssignedSubmissions(user.uid),
+            listJudgeAssignmentsByJudge(user.uid),
+            listJudgeEvaluations(user.uid),
+            isOrganizerOrAdmin ? listOrganizerSubmissions(user.uid) : Promise.resolve([]),
+            isOrganizerOrAdmin ? listOrganizerEvaluations(user.uid) : Promise.resolve([])
+          ]);
 
         if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
 
+        const judgeSubs =
+          judgeSubsRes.status === 'fulfilled'
+            ? judgeSubsRes.value
+            : (loadWarnings.push(
+                formatActionableError(
+                  judgeSubsRes.reason,
+                  'Unable to load assigned submissions from Firestore.'
+                )
+              ),
+              []);
+        const judgeAssignments =
+          judgeAssignsRes.status === 'fulfilled'
+            ? judgeAssignsRes.value
+            : (loadWarnings.push(
+                formatActionableError(
+                  judgeAssignsRes.reason,
+                  'Unable to load judge assignments from Firestore.'
+                )
+              ),
+              []);
+        const judgeEvals =
+          judgeEvalsRes.status === 'fulfilled'
+            ? judgeEvalsRes.value
+            : (loadWarnings.push(
+                formatActionableError(
+                  judgeEvalsRes.reason,
+                  'Unable to load saved Firestore evaluations.'
+                )
+              ),
+              [] as Evaluation[]);
+        const orgSubs =
+          orgSubsRes.status === 'fulfilled'
+            ? orgSubsRes.value
+            : (loadWarnings.push(
+                formatActionableError(
+                  orgSubsRes.reason,
+                  'Unable to load organizer submissions from Firestore.'
+                )
+              ),
+              []);
+        const orgEvals =
+          orgEvalsRes.status === 'fulfilled'
+            ? orgEvalsRes.value
+            : (loadWarnings.push(
+                formatActionableError(
+                  orgEvalsRes.reason,
+                  'Unable to load organizer evaluations from Firestore.'
+                )
+              ),
+              [] as Evaluation[]);
+
         setAssignments(judgeAssignments);
+        const v2AcceptedAssignments = judgeAssignments.filter(
+          (a) =>
+            a.status === 'accepted' &&
+            !a.conflictDeclared &&
+            a.assignmentVersion === 'v2_targets'
+        );
+        const nextTargetsMap: Record<string, JudgeAssignmentTarget[]> = {};
+        if (
+          v2AcceptedAssignments.length > 0 &&
+          typeof listJudgeAssignmentTargets === 'function'
+        ) {
+          const targetsEntries = await Promise.all(
+            v2AcceptedAssignments.map(async (a) => {
+              try {
+                const list = await listJudgeAssignmentTargets(a.id);
+                return [a.id, list] as const;
+              } catch (err) {
+                loadWarnings.push(
+                  formatActionableError(
+                    err,
+                    `Unable to load assignment targets (${a.id}).`
+                  )
+                );
+                return [a.id, [] as JudgeAssignmentTarget[]] as const;
+              }
+            })
+          );
+          if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
+          for (const [aId, tList] of targetsEntries) {
+            nextTargetsMap[aId] = tList;
+          }
+        }
+        setTargetsByAssignment(nextTargetsMap);
+
         const acceptedIds = Array.from(
           new Set(
             judgeAssignments
               .filter((a) => a.status === 'accepted' && !a.conflictDeclared)
-              .flatMap((a) => a.assignedSubmissionIds || [])
+              .flatMap((a) => {
+                if (a.assignmentVersion === 'v2_targets') {
+                  const tList = nextTargetsMap[a.id] || [];
+                  if (tList.length > 0) {
+                    return tList
+                      .filter(
+                        (t) =>
+                          !t.conflictDeclared &&
+                          (t.status === 'assigned' ||
+                            t.status === 'under_review' ||
+                            t.status === 'completed')
+                      )
+                      .map((t) => t.submissionId);
+                  }
+                  if (typeof listJudgeAssignmentTargets === 'function') {
+                    return [];
+                  }
+                }
+                return a.assignedSubmissionIds || [];
+              })
           )
         );
         setAssignedSubmissionIds(acceptedIds);
@@ -228,10 +346,6 @@ function EvidenceJudgingPageInner() {
         }
         setFirestoreEvaluationsBySub(ownEvalMap);
 
-        if (evalReadError) {
-          setLoadError(evalReadError);
-        }
-
         const uniqueHackathonIds = Array.from(
           new Set(
             [...combined.map((s) => s.hackathonId), ...judgeAssignments.map((a) => a.hackathonId)].filter(
@@ -239,16 +353,26 @@ function EvidenceJudgingPageInner() {
             )
           )
         );
-        const hackathons = await Promise.all(
-          uniqueHackathonIds.map((hid) => getHackathonById(hid).catch(() => null))
+        const hackathonResults = await Promise.allSettled(
+          uniqueHackathonIds.map((hid) => getHackathonById(hid))
         );
         if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
 
         const hMap: Record<string, Hackathon> = {};
-        for (const h of hackathons) {
-          if (h) hMap[h.id] = h;
+        for (const hr of hackathonResults) {
+          if (hr.status === 'fulfilled') {
+            if (hr.value) hMap[hr.value.id] = hr.value;
+          } else {
+            loadWarnings.push(
+              formatActionableError(hr.reason, 'Unable to load competition metadata.')
+            );
+          }
         }
         setHackathonsMap(hMap);
+
+        if (loadWarnings.length > 0) {
+          setLoadError(Array.from(new Set(loadWarnings)).join(' · '));
+        }
 
         if (combined.length > 0) {
           const requestedId = preferredSubmissionId ?? coordinatorRef.current.currentSubmissionId;
@@ -1199,6 +1323,24 @@ function EvidenceJudgingPageInner() {
         payload,
         targetHackathon?.rubric?.length ? { rubric: targetHackathon.rubric } : undefined
       );
+
+      if (submitFinal && targetEvaluation.conflictOfInterest) {
+        const assignmentId = `${targetSubmission.hackathonId}_${user.uid}`;
+        const existingTarget = (targetsByAssignment[assignmentId] || []).find(
+          (t) => t.submissionId === targetSubmission.id
+        );
+        if (
+          existingTarget &&
+          !existingTarget.conflictDeclared &&
+          typeof declareJudgeTargetConflict === 'function'
+        ) {
+          await declareJudgeTargetConflict({
+            assignmentId,
+            submissionId: targetSubmission.id,
+            conflictNotes: targetEvaluation.conflictReason || 'Declared conflict of interest'
+          }).catch(() => undefined);
+        }
+      }
 
       const nowIso = new Date().toISOString();
       const persistedEval: HumanJudgingEvaluation = {

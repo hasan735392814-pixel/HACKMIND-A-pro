@@ -6,15 +6,21 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
+  type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
   type Unsubscribe
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './config';
@@ -39,6 +45,29 @@ import {
 import { isHackathonJudgingLocked } from '../../utils/hackathonStatus';
 
 export { isHackathonJudgingLocked };
+
+export const DEFAULT_QUERY_LIMIT = 200;
+export const ADMIN_QUERY_LIMIT = 250;
+
+export interface FirestorePageResult<T> {
+  items: T[];
+  nextCursor: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+function normalizeQueryLimit(maxResults?: number, fallback = DEFAULT_QUERY_LIMIT): number {
+  if (typeof maxResults !== 'number' || !Number.isFinite(maxResults) || maxResults < 1) {
+    return fallback;
+  }
+  return Math.min(500, Math.floor(maxResults));
+}
+
+function normalizePageSize(pageSize?: number, maxLimit = ADMIN_QUERY_LIMIT): number {
+  if (typeof pageSize !== 'number' || !Number.isFinite(pageSize) || pageSize < 1) {
+    return 50;
+  }
+  return Math.min(maxLimit, Math.floor(pageSize));
+}
 import type {
   AccountRole,
   AIUsageRecord,
@@ -50,6 +79,7 @@ import type {
   HackathonRegistration,
   HackathonResults,
   JudgeAssignment,
+  JudgeAssignmentTarget,
   NormalizedEvaluationCriterionDoc,
   NormalizedHackathonResultEntry,
   Project,
@@ -224,13 +254,16 @@ export async function adminUpdateUserApprovedRole(
   }
 }
 
-export async function listPendingRoleRequestsForAdmin(): Promise<UserProfile[]> {
+export async function listPendingRoleRequestsForAdmin(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<UserProfile[]> {
   if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const q = query(
       collection(db, 'users'),
-      where('requestedRole', 'in', ['organizer', 'judge', 'sponsor'])
+      where('requestedRole', 'in', ['organizer', 'judge', 'sponsor']),
+      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as UserProfile);
@@ -239,12 +272,44 @@ export async function listPendingRoleRequestsForAdmin(): Promise<UserProfile[]> 
   }
 }
 
-export async function adminListAllUsers(): Promise<UserProfile[]> {
+export async function adminListAllUsers(maxResults = ADMIN_QUERY_LIMIT): Promise<UserProfile[]> {
   if (!auth?.currentUser) return [];
   const path = 'users';
   try {
-    const snap = await getDocs(collection(db, 'users'));
+    const q = query(
+      collection(db, 'users'),
+      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+    );
+    const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as UserProfile);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListUsersPage(params: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+} = {}): Promise<FirestorePageResult<UserProfile>> {
+  if (!auth?.currentUser) {
+    return { items: [], nextCursor: null, hasMore: false };
+  }
+  const path = 'users';
+  const size = normalizePageSize(params.pageSize);
+  try {
+    const constraints: QueryConstraint[] = [orderBy('__name__')];
+    if (params.cursor) {
+      constraints.push(startAfter(params.cursor));
+    }
+    constraints.push(limit(size + 1));
+    const snap = await getDocs(query(collection(db, 'users'), ...constraints));
+    const hasMore = snap.docs.length > size;
+    const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
+    return {
+      items: pageDocs.map((d) => d.data() as UserProfile),
+      nextCursor: hasMore && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -271,13 +336,16 @@ export async function upsertUserPrivateInfo(info: Omit<UserPrivateInfo, 'updated
   }
 }
 
-export async function listTeamMatchingCandidates(): Promise<UserProfile[]> {
+export async function listTeamMatchingCandidates(
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<UserProfile[]> {
   if (!auth?.currentUser) return [];
   const path = 'users';
   try {
     const q = query(
       collection(db, 'users'),
-      where('teamPreference', 'in', ['looking_for_team', 'open_to_join'])
+      where('teamPreference', 'in', ['looking_for_team', 'open_to_join']),
+      limit(normalizeQueryLimit(maxResults))
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as UserProfile);
@@ -286,11 +354,15 @@ export async function listTeamMatchingCandidates(): Promise<UserProfile[]> {
   }
 }
 
-export async function listJudgeDirectory(): Promise<UserProfile[]> {
+export async function listJudgeDirectory(maxResults = DEFAULT_QUERY_LIMIT): Promise<UserProfile[]> {
   if (!auth?.currentUser) return [];
   const path = 'users';
   try {
-    const q = query(collection(db, 'users'), where('approvedRole', '==', 'judge'));
+    const q = query(
+      collection(db, 'users'),
+      where('approvedRole', 'in', ['judge', 'organizer']),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as UserProfile);
   } catch (err) {
@@ -351,6 +423,7 @@ export function normalizeHackathonDoc(docId: string, raw: Partial<Hackathon>): H
       typeof raw.maxTeamSize === 'number' && Number.isFinite(raw.maxTeamSize) && raw.maxTeamSize >= 1
         ? raw.maxTeamSize
         : 4,
+    registrationApprovalMode: raw.registrationApprovalMode === 'manual' ? 'manual' : 'auto',
     status: validStatus,
     resultsPublished: Boolean(raw.resultsPublished),
     ...(raw.createdAt !== undefined ? { createdAt: raw.createdAt } : {}),
@@ -379,7 +452,9 @@ export async function runHackathonsDiagnostics(): Promise<HackathonsDiagnosticsR
   const queryErrors: string[] = [];
 
   const results = await Promise.allSettled(
-    statuses.map((st) => getDocs(query(collection(db, 'hackathons'), where('status', '==', st))))
+    statuses.map((st) =>
+      getDocs(query(collection(db, 'hackathons'), where('status', '==', st), limit(ADMIN_QUERY_LIMIT)))
+    )
   );
 
   results.forEach((res, idx) => {
@@ -400,13 +475,22 @@ export async function runHackathonsDiagnostics(): Promise<HackathonsDiagnosticsR
   };
 }
 
-export async function listPublishedHackathons(): Promise<Hackathon[]> {
+export async function listPublishedHackathons(
+  maxPerStatus = DEFAULT_QUERY_LIMIT
+): Promise<Hackathon[]> {
   const path = 'hackathons';
+  const perStatusLimit = normalizeQueryLimit(maxPerStatus);
   try {
     const [pubSnap, judgeSnap, compSnap] = await Promise.all([
-      getDocs(query(collection(db, 'hackathons'), where('status', '==', 'published'))),
-      getDocs(query(collection(db, 'hackathons'), where('status', '==', 'judging'))),
-      getDocs(query(collection(db, 'hackathons'), where('status', '==', 'completed')))
+      getDocs(
+        query(collection(db, 'hackathons'), where('status', '==', 'published'), limit(perStatusLimit))
+      ),
+      getDocs(
+        query(collection(db, 'hackathons'), where('status', '==', 'judging'), limit(perStatusLimit))
+      ),
+      getDocs(
+        query(collection(db, 'hackathons'), where('status', '==', 'completed'), limit(perStatusLimit))
+      )
     ]);
 
     const map = new Map<string, Hackathon>();
@@ -422,11 +506,48 @@ export async function listPublishedHackathons(): Promise<Hackathon[]> {
   }
 }
 
-export async function listOrganizerHackathons(organizerId: string): Promise<Hackathon[]> {
+export async function listPublishedHackathonsPage(params: {
+  status?: 'published' | 'judging' | 'completed';
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+} = {}): Promise<FirestorePageResult<Hackathon>> {
+  const path = 'hackathons';
+  const size = normalizePageSize(params.pageSize);
+  const statusFilter = params.status || 'published';
+  try {
+    const constraints: QueryConstraint[] = [
+      where('status', '==', statusFilter),
+      orderBy('__name__')
+    ];
+    if (params.cursor) {
+      constraints.push(startAfter(params.cursor));
+    }
+    constraints.push(limit(size + 1));
+    const snap = await getDocs(query(collection(db, 'hackathons'), ...constraints));
+    const hasMore = snap.docs.length > size;
+    const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
+    return {
+      items: pageDocs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>)),
+      nextCursor: hasMore && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function listOrganizerHackathons(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Hackathon[]> {
   if (!auth?.currentUser || !organizerId) return [];
   const path = 'hackathons';
   try {
-    const q = query(collection(db, 'hackathons'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'hackathons'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>));
   } catch (err) {
@@ -434,12 +555,46 @@ export async function listOrganizerHackathons(organizerId: string): Promise<Hack
   }
 }
 
-export async function adminListAllHackathons(): Promise<Hackathon[]> {
+export async function adminListAllHackathons(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<Hackathon[]> {
   if (!auth?.currentUser) return [];
   const path = 'hackathons';
   try {
-    const snap = await getDocs(collection(db, 'hackathons'));
+    const q = query(
+      collection(db, 'hackathons'),
+      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+    );
+    const snap = await getDocs(q);
     return snap.docs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListHackathonsPage(params: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+} = {}): Promise<FirestorePageResult<Hackathon>> {
+  if (!auth?.currentUser) {
+    return { items: [], nextCursor: null, hasMore: false };
+  }
+  const path = 'hackathons';
+  const size = normalizePageSize(params.pageSize);
+  try {
+    const constraints: QueryConstraint[] = [orderBy('__name__')];
+    if (params.cursor) {
+      constraints.push(startAfter(params.cursor));
+    }
+    constraints.push(limit(size + 1));
+    const snap = await getDocs(query(collection(db, 'hackathons'), ...constraints));
+    const hasMore = snap.docs.length > size;
+    const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
+    return {
+      items: pageDocs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>)),
+      nextCursor: hasMore && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -451,6 +606,12 @@ export async function adminUpdateHackathonStatus(
 ): Promise<void> {
   const path = `hackathons/${hackathonId}`;
   try {
+    const hackSnap = await getDoc(doc(db, 'hackathons', hackathonId));
+    if (hackSnap?.exists() && isHackathonJudgingLocked(hackSnap.data() as Hackathon)) {
+      throw new Error(
+        'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.'
+      );
+    }
     await updateDoc(doc(db, 'hackathons', hackathonId), {
       status,
       updatedAt: serverTimestamp()
@@ -538,6 +699,9 @@ export async function saveHackathon(
     sponsors: sanitizeStringArray(hackathon.sponsors || [], 10, 100),
     rubric: sanitizedRubric,
     maxTeamSize: Math.min(10, Math.max(1, Math.round(hackathon.maxTeamSize || 4))),
+    registrationApprovalMode: (hackathon.registrationApprovalMode === 'manual' ? 'manual' : 'auto') as
+      | 'auto'
+      | 'manual',
     status: hackathon.status,
     resultsPublished: Boolean(hackathon.resultsPublished)
   };
@@ -668,6 +832,9 @@ export async function registerForHackathon(
       userId: reg.userId
     });
 
+    const isManualApproval = hackData.registrationApprovalMode === 'manual';
+    const targetStatus: RegistrationStatus = isManualApproval ? 'pending' : 'approved';
+
     // Prevent duplicate registrations across composite and legacy non-composite records
     const existingRegs = await listUserRegistrations(reg.userId);
     const preferredExisting = selectPreferredRegistration(existingRegs, reg.hackathonId, reg.userId);
@@ -681,6 +848,9 @@ export async function registerForHackathon(
         throw new Error('You are already registered and approved for this hackathon.');
       }
       if (preferredExisting.status === 'pending') {
+        if (isManualApproval) {
+          throw new Error('Your registration is already submitted and awaiting organizer approval.');
+        }
         await approveOwnPendingRegistration(preferredExisting.id, {
           preferredTrack: reg.preferredTrack,
           motivation: reg.motivation
@@ -709,11 +879,14 @@ export async function registerForHackathon(
         if (currentData?.status === 'approved') {
           throw new Error('You are already registered and approved for this hackathon.');
         }
+        if (currentData?.status === 'pending' && isManualApproval) {
+          throw new Error('Your registration is already submitted and awaiting organizer approval.');
+        }
         if (currentData?.status === 'pending' || currentData?.status === 'withdrawn') {
           tx.update(regRef, {
             preferredTrack: sanitizeString(reg.preferredTrack || '', 100),
             motivation: sanitizeString(reg.motivation || '', 1500),
-            status: 'approved',
+            status: targetStatus,
             updatedAt: serverTimestamp()
           });
           return;
@@ -728,7 +901,7 @@ export async function registerForHackathon(
         userTitle: sanitizeString(reg.userTitle || '', 100),
         preferredTrack: sanitizeString(reg.preferredTrack || '', 100),
         motivation: sanitizeString(reg.motivation || '', 1500),
-        status: 'approved',
+        status: targetStatus,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -739,11 +912,18 @@ export async function registerForHackathon(
   }
 }
 
-export async function listUserRegistrations(userId: string): Promise<HackathonRegistration[]> {
+export async function listUserRegistrations(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<HackathonRegistration[]> {
   if (!auth?.currentUser || !userId) return [];
   const path = 'registrations';
   try {
-    const q = query(collection(db, 'registrations'), where('userId', '==', userId));
+    const q = query(
+      collection(db, 'registrations'),
+      where('userId', '==', userId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => mapRegistrationDocData(d.id, d.data() as Record<string, unknown>));
   } catch (err) {
@@ -945,7 +1125,11 @@ export async function inspectUserRegistrationsForDiagnostics(
     };
   }
   try {
-    const q = query(collection(db, 'registrations'), where('userId', '==', userId));
+    const q = query(
+      collection(db, 'registrations'),
+      where('userId', '==', userId),
+      limit(DEFAULT_QUERY_LIMIT)
+    );
     const snap = await getDocs(q);
     const records: DiagnosticRegistrationRecord[] = snap.docs.map((d) => {
       const data = d.data() as Partial<HackathonRegistration>;
@@ -1077,11 +1261,18 @@ export async function inspectCompositeRegistrationForDiagnostics(
   }
 }
 
-export async function listOrganizerRegistrations(organizerId: string): Promise<HackathonRegistration[]> {
+export async function listOrganizerRegistrations(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<HackathonRegistration[]> {
   if (!auth?.currentUser) return [];
   const path = 'registrations';
   try {
-    const q = query(collection(db, 'registrations'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'registrations'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => mapRegistrationDocData(d.id, d.data() as Record<string, unknown>));
   } catch (err) {
@@ -1209,6 +1400,11 @@ export async function approveOwnPendingRegistration(
         const hackData = hackSnap.data() as Partial<Hackathon> & {
           registrationDeadlineAt?: { toMillis?: () => number };
         };
+        if (hackData.registrationApprovalMode === 'manual') {
+          throw new Error(
+            'This hackathon requires organizer approval before your registration can be activated.'
+          );
+        }
         assertHackathonDocEligibleForRegistration(hackData);
         const actorUid = currentData.userId || currentUid || '';
         if (actorUid) {
@@ -1260,12 +1456,7 @@ export async function reapplyForHackathon(
       if (currentUid && currentData?.userId && currentData.userId !== currentUid) {
         throw new Error('You can only re-apply with your own registration.');
       }
-      validateRegistrationStatusTransition({
-        currentStatus: currentData?.status,
-        nextStatus: 'approved',
-        expectedCurrentStatus: 'withdrawn',
-        actorRole: 'participant'
-      });
+      let nextStatus: RegistrationStatus = 'approved';
       if (currentData?.hackathonId) {
         const hackSnap = await tx.get(doc(db, 'hackathons', currentData.hackathonId));
         if (!hackSnap.exists()) {
@@ -1274,6 +1465,15 @@ export async function reapplyForHackathon(
         const hackData = hackSnap.data() as Partial<Hackathon> & {
           registrationDeadlineAt?: { toMillis?: () => number };
         };
+        if (hackData.registrationApprovalMode === 'manual') {
+          nextStatus = 'pending';
+        }
+        validateRegistrationStatusTransition({
+          currentStatus: currentData?.status,
+          nextStatus,
+          expectedCurrentStatus: 'withdrawn',
+          actorRole: 'participant'
+        });
         assertHackathonDocEligibleForRegistration(hackData);
         const actorUid = currentData.userId || currentUid || '';
         if (actorUid) {
@@ -1283,11 +1483,18 @@ export async function reapplyForHackathon(
             userId: actorUid
           });
         }
+      } else {
+        validateRegistrationStatusTransition({
+          currentStatus: currentData?.status,
+          nextStatus,
+          expectedCurrentStatus: 'withdrawn',
+          actorRole: 'participant'
+        });
       }
       tx.update(regRef, {
         preferredTrack: sanitizeString(params.preferredTrack || 'General', 100),
         motivation: sanitizeString(params.motivation || '', 1500),
-        status: 'approved',
+        status: nextStatus,
         updatedAt: serverTimestamp()
       });
     });
@@ -1706,11 +1913,18 @@ export async function joinTeamByCode(
   }
 }
 
-export async function listUserTeams(userId: string): Promise<Team[]> {
+export async function listUserTeams(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Team[]> {
   if (!auth?.currentUser || !userId) return [];
   const path = 'teams';
   try {
-    const q = query(collection(db, 'teams'), where('memberIds', 'array-contains', userId));
+    const q = query(
+      collection(db, 'teams'),
+      where('memberIds', 'array-contains', userId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as Team);
   } catch (err) {
@@ -1718,11 +1932,18 @@ export async function listUserTeams(userId: string): Promise<Team[]> {
   }
 }
 
-export async function listOrganizerTeams(organizerId: string): Promise<Team[]> {
+export async function listOrganizerTeams(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Team[]> {
   if (!auth?.currentUser || !organizerId) return [];
   const path = 'teams';
   try {
-    const q = query(collection(db, 'teams'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'teams'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as Team);
   } catch (err) {
@@ -2148,13 +2369,17 @@ export async function sendTeamInvitation(
   }
 }
 
-export async function listMyInvitations(userId: string): Promise<TeamInvitation[]> {
+export async function listMyInvitations(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<TeamInvitation[]> {
   if (!auth?.currentUser || !userId) return [];
   const path = 'teamInvitations';
+  const rowLimit = normalizeQueryLimit(maxResults);
   try {
     const [incomingSnap, outgoingSnap] = await Promise.all([
-      getDocs(query(collection(db, 'teamInvitations'), where('toUserId', '==', userId))),
-      getDocs(query(collection(db, 'teamInvitations'), where('fromUserId', '==', userId)))
+      getDocs(query(collection(db, 'teamInvitations'), where('toUserId', '==', userId), limit(rowLimit))),
+      getDocs(query(collection(db, 'teamInvitations'), where('fromUserId', '==', userId), limit(rowLimit)))
     ]);
     const map = new Map<string, TeamInvitation>();
     incomingSnap.docs.forEach((d) => map.set(d.id, d.data() as TeamInvitation));
@@ -2265,11 +2490,18 @@ export async function cancelTeamInvitation(invitationId: string): Promise<void> 
 }
 
 // --- Projects ---
-export async function listUserProjects(userId: string): Promise<Project[]> {
+export async function listUserProjects(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Project[]> {
   if (!auth?.currentUser) return [];
   const path = 'projects';
   try {
-    const q = query(collection(db, 'projects'), where('memberIds', 'array-contains', userId));
+    const q = query(
+      collection(db, 'projects'),
+      where('memberIds', 'array-contains', userId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as Project);
   } catch (err) {
@@ -2352,11 +2584,11 @@ export async function saveProject(
 export async function deleteProject(projectId: string): Promise<void> {
   const path = `projects/${projectId}`;
   try {
-    const snap = await getDoc(doc(db, 'projects', projectId)).catch(() => null);
-    const teamId = snap?.exists() ? (snap.data() as Partial<Project>).teamId : undefined;
+    const snap = await getDoc(doc(db, 'projects', projectId));
+    const teamId = snap.exists() ? (snap.data() as Partial<Project>).teamId : undefined;
     if (teamId) {
-      const teamSnap = await getDoc(doc(db, 'teams', teamId)).catch(() => null);
-      const linkedProjects = teamSnap?.exists()
+      const teamSnap = await getDoc(doc(db, 'teams', teamId));
+      const linkedProjects = teamSnap.exists()
         ? ((teamSnap.data() as Partial<Team>).linkedProjectIds ?? [])
         : [];
       const batch = writeBatch(db);
@@ -2378,11 +2610,18 @@ export async function deleteProject(projectId: string): Promise<void> {
 }
 
 // --- Submissions ---
-export async function listUserSubmissions(userId: string): Promise<ProjectSubmission[]> {
+export async function listUserSubmissions(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<ProjectSubmission[]> {
   if (!auth?.currentUser || !userId) return [];
   const path = 'submissions';
   try {
-    const q = query(collection(db, 'submissions'), where('memberIds', 'array-contains', userId));
+    const q = query(
+      collection(db, 'submissions'),
+      where('memberIds', 'array-contains', userId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as ProjectSubmission);
   } catch (err) {
@@ -2390,13 +2629,33 @@ export async function listUserSubmissions(userId: string): Promise<ProjectSubmis
   }
 }
 
-export async function listOrganizerSubmissions(organizerId: string): Promise<ProjectSubmission[]> {
+export async function listOrganizerSubmissions(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<ProjectSubmission[]> {
   if (!auth?.currentUser || !organizerId) return [];
   const path = 'submissions';
   try {
-    const q = query(collection(db, 'submissions'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'submissions'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as ProjectSubmission);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function listJudgeAssignmentTargets(
+  assignmentId: string
+): Promise<JudgeAssignmentTarget[]> {
+  if (!auth?.currentUser || !assignmentId) return [];
+  const path = `judgeAssignments/${assignmentId}/targets`;
+  try {
+    const snap = await getDocs(collection(db, 'judgeAssignments', assignmentId, 'targets'));
+    return snap.docs.map((d) => d.data() as JudgeAssignmentTarget);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -2408,15 +2667,32 @@ export async function listJudgeAssignedSubmissions(judgeId: string): Promise<Pro
   try {
     const assignments = await listJudgeAssignmentsByJudge(judgeId);
     const eligibleAssignments = assignments.filter(
-      (a) => a.status === 'accepted' && !a.conflictDeclared
+      (a) =>
+        a.status === 'accepted' &&
+        !a.conflictDeclared &&
+        a.assignmentVersion === 'v2_targets'
+    );
+    if (eligibleAssignments.length === 0) return [];
+
+    const targetsPerAssignment = await Promise.all(
+      eligibleAssignments.map((a) => listJudgeAssignmentTargets(a.id))
     );
     const submissionIds = Array.from(
-      new Set(eligibleAssignments.flatMap((a) => a.assignedSubmissionIds || []))
+      new Set(
+        targetsPerAssignment
+          .flat()
+          .filter(
+            (t) =>
+              !t.conflictDeclared &&
+              (t.status === 'assigned' || t.status === 'under_review' || t.status === 'completed')
+          )
+          .map((t) => t.submissionId)
+      )
     );
     if (submissionIds.length === 0) return [];
 
     const snaps = await Promise.all(
-      submissionIds.map((subId) => getDoc(doc(db, 'submissions', subId)).catch(() => null))
+      submissionIds.map((subId) => getDoc(doc(db, 'submissions', subId)))
     );
     return snaps
       .filter((s): s is NonNullable<typeof s> => Boolean(s && s.exists()))
@@ -2517,7 +2793,7 @@ export async function assignJudgeToHackathon(params: {
   try {
     const existingSnap = await getDoc(doc(db, 'judgeAssignments', id));
     await assertHackathonOpenForJudging(params.hackathonId);
-    const orgRegs = await listOrganizerRegistrations(params.organizerId).catch(() => []);
+    const orgRegs = await listOrganizerRegistrations(params.organizerId);
     const approvedParticipantConflict = orgRegs.some(
       (r) =>
         r.hackathonId === params.hackathonId &&
@@ -2530,54 +2806,239 @@ export async function assignJudgeToHackathon(params: {
       );
     }
 
-    const batch = writeBatch(db);
     const nextIds = sanitizeStringArray(params.submissionIds, 50, 128);
-
-    if (existingSnap.exists()) {
-      batch.update(doc(db, 'judgeAssignments', id), {
-        assignedSubmissionIds: nextIds,
-        updatedAt: serverTimestamp()
-      });
-    } else {
-      batch.set(doc(db, 'judgeAssignments', id), {
-        id,
-        hackathonId: params.hackathonId,
-        organizerId: params.organizerId,
-        judgeId: params.judgeId,
-        judgeName: sanitizeString(params.judgeName, 100),
-        assignedSubmissionIds: nextIds,
-        conflictDeclared: false,
-        conflictNotes: '',
-        status: 'invited',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    }
-
     const subSnaps = await Promise.all(nextIds.map((subId) => getDoc(doc(db, 'submissions', subId))));
     for (const subSnap of subSnaps) {
-      if (subSnap.exists()) {
+      if (subSnap?.exists()) {
         const subData = subSnap.data() as ProjectSubmission;
-        if (subData.status === 'submitted') {
-          batch.update(doc(db, 'submissions', subSnap.id), {
-            status: 'under_review',
-            updatedAt: serverTimestamp()
-          });
+        if (
+          subData.ownerId === params.judgeId ||
+          (Array.isArray(subData.memberIds) && subData.memberIds.includes(params.judgeId))
+        ) {
+          throw new Error(
+            'Cannot assign a judge to a submission where they are listed as a team member (conflict of interest).'
+          );
+        }
+        if (subData.teamId) {
+          let teamSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+          try {
+            teamSnap = (await getDoc(doc(db, 'teams', subData.teamId))) || null;
+          } catch {
+            teamSnap = null;
+          }
+          if (teamSnap?.exists()) {
+            const tData = teamSnap.data() as
+              | { leaderId?: string; ownerId?: string; memberIds?: string[] }
+              | undefined;
+            if (
+              tData?.leaderId === params.judgeId ||
+              tData?.ownerId === params.judgeId ||
+              (Array.isArray(tData?.memberIds) && tData.memberIds.includes(params.judgeId))
+            ) {
+              throw new Error(
+                'Cannot assign a judge who is a member of the linked team (conflict of interest).'
+              );
+            }
+          }
+        }
+        if (subData.projectId) {
+          let projSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+          try {
+            projSnap = (await getDoc(doc(db, 'projects', subData.projectId))) || null;
+          } catch {
+            projSnap = null;
+          }
+          if (projSnap?.exists()) {
+            const pData = projSnap.data() as { ownerId?: string; memberIds?: string[] } | undefined;
+            if (
+              pData?.ownerId === params.judgeId ||
+              (Array.isArray(pData?.memberIds) && pData.memberIds.includes(params.judgeId))
+            ) {
+              throw new Error(
+                'Cannot assign a judge who is a member of the linked project (conflict of interest).'
+              );
+            }
+          }
         }
       }
     }
 
-    await batch.commit();
+    // Verify account eligibility when judge user profile is present (allows judge, organizer, or admin)
+    let judgeUserSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+    try {
+      judgeUserSnap = (await getDoc(doc(db, 'users', params.judgeId))) || null;
+    } catch {
+      judgeUserSnap = null;
+    }
+    if (judgeUserSnap?.exists()) {
+      const judgeRole = (judgeUserSnap.data() as Partial<UserProfile> | undefined)?.approvedRole;
+      if (judgeRole !== 'judge' && judgeRole !== 'organizer') {
+        let judgeAdminSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+        try {
+          judgeAdminSnap = (await getDoc(doc(db, 'admins', params.judgeId))) || null;
+        } catch {
+          judgeAdminSnap = null;
+        }
+        if (!judgeAdminSnap?.exists()) {
+          throw new Error(
+            'Only approved judge, organizer, or administrator accounts can be assigned as judges.'
+          );
+        }
+      }
+    }
+
+    const existingTargetsById = new Map<string, JudgeAssignmentTarget>();
+    if (existingSnap.exists()) {
+      const existingTargetsSnap = await getDocs(
+        collection(db, 'judgeAssignments', id, 'targets')
+      );
+      for (const tDoc of existingTargetsSnap.docs) {
+        const tData = tDoc.data() as JudgeAssignmentTarget;
+        existingTargetsById.set(tDoc.id, tData);
+      }
+      for (const subId of nextIds) {
+        const existingTarget = existingTargetsById.get(subId);
+        if (existingTarget && (existingTarget.conflictDeclared || existingTarget.status === 'conflict')) {
+          throw new Error(
+            `Cannot re-assign submission ${subId}: the judge already declared a conflict of interest on this target.`
+          );
+        }
+      }
+    }
+
+    type TargetWriteOp =
+      | { kind: 'set'; submissionId: string }
+      | { kind: 'update'; submissionId: string; status: 'assigned' | 'removed' };
+
+    const targetOps: TargetWriteOp[] = [];
+    for (const subId of nextIds) {
+      const existingTarget = existingTargetsById.get(subId);
+      if (!existingTarget) {
+        targetOps.push({ kind: 'set', submissionId: subId });
+      } else if (existingTarget.status === 'removed') {
+        targetOps.push({ kind: 'update', submissionId: subId, status: 'assigned' });
+      }
+    }
+    const nextIdSet = new Set(nextIds);
+    for (const [existingTargetId, existingTarget] of existingTargetsById.entries()) {
+      if (
+        !nextIdSet.has(existingTargetId) &&
+        !existingTarget.conflictDeclared &&
+        existingTarget.status !== 'conflict' &&
+        existingTarget.status !== 'removed'
+      ) {
+        targetOps.push({ kind: 'update', submissionId: existingTargetId, status: 'removed' });
+      }
+    }
+
+    const subStatusUpdates = subSnaps
+      .filter(
+        (subSnap): subSnap is NonNullable<typeof subSnap> =>
+          Boolean(subSnap && subSnap.exists() && (subSnap.data() as ProjectSubmission).status === 'submitted')
+      )
+      .map((subSnap) => subSnap.id);
+
+    const writeParentIntoBatch = (batch: ReturnType<typeof writeBatch>) => {
+      if (existingSnap.exists()) {
+        batch.update(doc(db, 'judgeAssignments', id), {
+          assignedSubmissionIds: nextIds,
+          assignmentVersion: 'v2_targets',
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        batch.set(doc(db, 'judgeAssignments', id), {
+          id,
+          hackathonId: params.hackathonId,
+          organizerId: params.organizerId,
+          judgeId: params.judgeId,
+          judgeName: sanitizeString(params.judgeName, 100),
+          assignedSubmissionIds: nextIds,
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          conflictNotes: '',
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+    };
+
+    const applyTargetOpIntoBatch = (batch: ReturnType<typeof writeBatch>, op: TargetWriteOp) => {
+      const targetRef = doc(db, 'judgeAssignments', id, 'targets', op.submissionId);
+      if (op.kind === 'set') {
+        batch.set(targetRef, {
+          id: op.submissionId,
+          assignmentId: id,
+          hackathonId: params.hackathonId,
+          organizerId: params.organizerId,
+          judgeId: params.judgeId,
+          submissionId: op.submissionId,
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        batch.update(targetRef, {
+          status: op.status,
+          updatedAt: serverTimestamp()
+        });
+      }
+    };
+
+    // Keep multi-doc cross-read batches under Firestore's 20-read rule limit:
+    // <= 4 targets fit in a single commit alongside parent + submission status updates;
+    // > 4 targets commit parent first, then chunk targets by 3 per commit.
+    if (targetOps.length <= 4) {
+      const batch = writeBatch(db);
+      writeParentIntoBatch(batch);
+      for (const op of targetOps) {
+        applyTargetOpIntoBatch(batch, op);
+      }
+      for (const subId of subStatusUpdates) {
+        batch.update(doc(db, 'submissions', subId), {
+          status: 'under_review',
+          updatedAt: serverTimestamp()
+        });
+      }
+      await batch.commit();
+    } else {
+      const parentBatch = writeBatch(db);
+      writeParentIntoBatch(parentBatch);
+      for (const subId of subStatusUpdates) {
+        parentBatch.update(doc(db, 'submissions', subId), {
+          status: 'under_review',
+          updatedAt: serverTimestamp()
+        });
+      }
+      await parentBatch.commit();
+
+      for (let i = 0; i < targetOps.length; i += 3) {
+        const chunkBatch = writeBatch(db);
+        for (const op of targetOps.slice(i, i + 3)) {
+          applyTargetOpIntoBatch(chunkBatch, op);
+        }
+        await chunkBatch.commit();
+      }
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
-export async function listJudgeAssignmentsByJudge(judgeId: string): Promise<JudgeAssignment[]> {
+export async function listJudgeAssignmentsByJudge(
+  judgeId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<JudgeAssignment[]> {
   if (!auth?.currentUser) return [];
   const path = 'judgeAssignments';
   try {
-    const q = query(collection(db, 'judgeAssignments'), where('judgeId', '==', judgeId));
+    const q = query(
+      collection(db, 'judgeAssignments'),
+      where('judgeId', '==', judgeId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as JudgeAssignment);
   } catch (err) {
@@ -2585,11 +3046,18 @@ export async function listJudgeAssignmentsByJudge(judgeId: string): Promise<Judg
   }
 }
 
-export async function listJudgeAssignmentsByOrganizer(organizerId: string): Promise<JudgeAssignment[]> {
+export async function listJudgeAssignmentsByOrganizer(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<JudgeAssignment[]> {
   if (!auth?.currentUser) return [];
   const path = 'judgeAssignments';
   try {
-    const q = query(collection(db, 'judgeAssignments'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'judgeAssignments'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as JudgeAssignment);
   } catch (err) {
@@ -2612,12 +3080,111 @@ export async function updateJudgeAssignmentResponse(params: {
         await assertHackathonOpenForJudging(assignData.hackathonId);
       }
     }
+
+    const sanitizedNotes = sanitizeString(params.conflictNotes, 1000);
+    if (params.conflictDeclared && !sanitizedNotes.trim()) {
+      throw new Error('Conflict of interest notes are required when declaring a conflict.');
+    }
+
+    if (params.conflictDeclared || params.status === 'declined') {
+      const targetsSnap = await getDocs(
+        collection(db, 'judgeAssignments', params.assignmentId, 'targets')
+      );
+      const mutableTargets = targetsSnap.docs.filter((tDoc) => {
+        const t = tDoc.data() as Partial<JudgeAssignmentTarget>;
+        return !t.conflictDeclared && t.status !== 'conflict';
+      });
+      if (mutableTargets.length > 0) {
+        const parentBatch = writeBatch(db);
+        parentBatch.update(doc(db, 'judgeAssignments', params.assignmentId), {
+          status: params.status,
+          conflictDeclared: params.conflictDeclared,
+          conflictNotes: sanitizedNotes,
+          updatedAt: serverTimestamp()
+        });
+        for (const tDoc of mutableTargets.slice(0, 15)) {
+          parentBatch.update(
+            doc(db, 'judgeAssignments', params.assignmentId, 'targets', tDoc.id),
+            params.conflictDeclared
+              ? {
+                  status: 'conflict',
+                  conflictDeclared: true,
+                  conflictNotes: sanitizedNotes,
+                  updatedAt: serverTimestamp()
+                }
+              : {
+                  status: 'removed',
+                  updatedAt: serverTimestamp()
+                }
+          );
+        }
+        await parentBatch.commit();
+
+        for (let i = 15; i < mutableTargets.length; i += 15) {
+          const chunkBatch = writeBatch(db);
+          for (const tDoc of mutableTargets.slice(i, i + 15)) {
+            chunkBatch.update(
+              doc(db, 'judgeAssignments', params.assignmentId, 'targets', tDoc.id),
+              params.conflictDeclared
+                ? {
+                    status: 'conflict',
+                    conflictDeclared: true,
+                    conflictNotes: sanitizedNotes,
+                    updatedAt: serverTimestamp()
+                  }
+                : {
+                    status: 'removed',
+                    updatedAt: serverTimestamp()
+                  }
+            );
+          }
+          await chunkBatch.commit();
+        }
+        return;
+      }
+    }
+
     await updateDoc(doc(db, 'judgeAssignments', params.assignmentId), {
       status: params.status,
       conflictDeclared: params.conflictDeclared,
-      conflictNotes: sanitizeString(params.conflictNotes, 1000),
+      conflictNotes: sanitizedNotes,
       updatedAt: serverTimestamp()
     });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function declareJudgeTargetConflict(params: {
+  assignmentId: string;
+  submissionId: string;
+  conflictNotes: string;
+}): Promise<void> {
+  const path = `judgeAssignments/${params.assignmentId}/targets/${params.submissionId}`;
+  try {
+    const cleanNotes = sanitizeString(params.conflictNotes, 1000);
+    if (!cleanNotes.trim()) {
+      throw new Error('Conflict of interest reason is required.');
+    }
+    const targetSnap = await getDoc(
+      doc(db, 'judgeAssignments', params.assignmentId, 'targets', params.submissionId)
+    );
+    if (!targetSnap.exists()) {
+      throw new Error('Assignment target does not exist.');
+    }
+    const targetData = targetSnap.data() as JudgeAssignmentTarget;
+    if (targetData.hackathonId) {
+      await assertHackathonOpenForJudging(targetData.hackathonId);
+    }
+    await updateDoc(
+      doc(db, 'judgeAssignments', params.assignmentId, 'targets', params.submissionId),
+      {
+        status: 'conflict',
+        conflictDeclared: true,
+        conflictNotes: cleanNotes,
+        updatedAt: serverTimestamp()
+      }
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -2938,11 +3505,18 @@ export async function saveEvaluation(
   }
 }
 
-export async function listJudgeEvaluations(judgeId: string): Promise<Evaluation[]> {
+export async function listJudgeEvaluations(
+  judgeId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Evaluation[]> {
   if (!auth?.currentUser || !judgeId) return [];
   const path = 'evaluations';
   try {
-    const q = query(collection(db, 'evaluations'), where('judgeId', '==', judgeId));
+    const q = query(
+      collection(db, 'evaluations'),
+      where('judgeId', '==', judgeId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return await Promise.all(
       snap.docs.map((d) => hydrateEvaluationDocFromSubcollection(d.data() as Evaluation, d.id))
@@ -2952,11 +3526,18 @@ export async function listJudgeEvaluations(judgeId: string): Promise<Evaluation[
   }
 }
 
-export async function listOrganizerEvaluations(organizerId: string): Promise<Evaluation[]> {
+export async function listOrganizerEvaluations(
+  organizerId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<Evaluation[]> {
   if (!auth?.currentUser || !organizerId) return [];
   const path = 'evaluations';
   try {
-    const q = query(collection(db, 'evaluations'), where('organizerId', '==', organizerId));
+    const q = query(
+      collection(db, 'evaluations'),
+      where('organizerId', '==', organizerId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return await Promise.all(
       snap.docs.map((d) => hydrateEvaluationDocFromSubcollection(d.data() as Evaluation, d.id))
@@ -3067,6 +3648,9 @@ export async function saveHackathonResults(
 
     const topRankings = normalizedList.slice(0, 10).map(buildTopRankingSummaryItem);
     const totalEntries = normalizedList.length;
+    if (results.published && totalEntries === 0) {
+      throw new Error('Cannot publish official results without at least one ranked submission.');
+    }
 
     const parentRef = doc(db, 'hackathonResults', results.hackathonId);
     const existing = await getDoc(parentRef);
@@ -3190,10 +3774,16 @@ export async function saveHackathonResults(
   }
 }
 
-export async function listPublishedResults(): Promise<HackathonResults[]> {
+export async function listPublishedResults(
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<HackathonResults[]> {
   const path = 'hackathonResults';
   try {
-    const q = query(collection(db, 'hackathonResults'), where('published', '==', true));
+    const q = query(
+      collection(db, 'hackathonResults'),
+      where('published', '==', true),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data() as HackathonResults;
@@ -3298,13 +3888,50 @@ function toTimestampMs(val: unknown): number {
   return 0;
 }
 
-export async function listDerivedUserActivity(userId: string): Promise<DerivedActivityItem[]> {
-  const [regs, invites, assigns, pubResults] = await Promise.all([
-    listUserRegistrations(userId).catch(() => []),
-    listMyInvitations(userId).catch(() => []),
-    listJudgeAssignmentsByJudge(userId).catch(() => []),
-    listPublishedResults().catch(() => [])
+export async function listDerivedUserActivityDetailed(userId: string): Promise<{
+  items: DerivedActivityItem[];
+  warnings: string[];
+}> {
+  const [regsRes, invitesRes, assignsRes, pubResultsRes] = await Promise.allSettled([
+    listUserRegistrations(userId),
+    listMyInvitations(userId),
+    listJudgeAssignmentsByJudge(userId),
+    listPublishedResults()
   ]);
+
+  const warnings: string[] = [];
+  const pushReason = (label: string, reason: unknown) => {
+    const msg = reason instanceof Error && reason.message ? reason.message : 'Query failed';
+    warnings.push(`${label}: ${msg}`);
+  };
+
+  const regs =
+    regsRes.status === 'fulfilled'
+      ? regsRes.value
+      : (pushReason('Registrations', regsRes.reason), [] as HackathonRegistration[]);
+  const invites =
+    invitesRes.status === 'fulfilled'
+      ? invitesRes.value
+      : (pushReason('Invitations', invitesRes.reason), [] as TeamInvitation[]);
+  const assigns =
+    assignsRes.status === 'fulfilled'
+      ? assignsRes.value
+      : (pushReason('Judge assignments', assignsRes.reason), [] as JudgeAssignment[]);
+  const pubResults =
+    pubResultsRes.status === 'fulfilled'
+      ? pubResultsRes.value
+      : (pushReason('Published results', pubResultsRes.reason), [] as HackathonResults[]);
+
+  if (
+    regsRes.status === 'rejected' &&
+    invitesRes.status === 'rejected' &&
+    assignsRes.status === 'rejected' &&
+    pubResultsRes.status === 'rejected'
+  ) {
+    throw regsRes.reason instanceof Error
+      ? regsRes.reason
+      : new Error(warnings.join(' · ') || 'Failed to load activity feed');
+  }
 
   const derived: DerivedActivityItem[] = [];
 
@@ -3370,16 +3997,29 @@ export async function listDerivedUserActivity(userId: string): Promise<DerivedAc
     });
   }
 
-  return derived.sort((a, b) => b.timestampMs - a.timestampMs);
+  return {
+    items: derived.sort((a, b) => b.timestampMs - a.timestampMs),
+    warnings
+  };
+}
+
+export async function listDerivedUserActivity(userId: string): Promise<DerivedActivityItem[]> {
+  const { items } = await listDerivedUserActivityDetailed(userId);
+  return items;
 }
 
 export function subscribeUserNotifications(
   userId: string,
   onData: (items: AppNotification[]) => void,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  maxResults = DEFAULT_QUERY_LIMIT
 ): Unsubscribe {
   const path = 'notifications';
-  const q = query(collection(db, 'notifications'), where('userId', '==', userId));
+  const q = query(
+    collection(db, 'notifications'),
+    where('userId', '==', userId),
+    limit(normalizeQueryLimit(maxResults))
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -3436,11 +4076,18 @@ export async function recordAuditLog(
   }
 }
 
-export async function listUserAuditLogs(actorId: string): Promise<AuditLogEntry[]> {
+export async function listUserAuditLogs(
+  actorId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<AuditLogEntry[]> {
   if (!auth?.currentUser || !actorId) return [];
   const path = 'auditLogs';
   try {
-    const q = query(collection(db, 'auditLogs'), where('actorId', '==', actorId));
+    const q = query(
+      collection(db, 'auditLogs'),
+      where('actorId', '==', actorId),
+      limit(normalizeQueryLimit(maxResults))
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AuditLogEntry);
   } catch (err) {
@@ -3448,12 +4095,46 @@ export async function listUserAuditLogs(actorId: string): Promise<AuditLogEntry[
   }
 }
 
-export async function adminListAllAuditLogs(): Promise<AuditLogEntry[]> {
+export async function adminListAllAuditLogs(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<AuditLogEntry[]> {
   if (!auth?.currentUser) return [];
   const path = 'auditLogs';
   try {
-    const snap = await getDocs(collection(db, 'auditLogs'));
+    const q = query(
+      collection(db, 'auditLogs'),
+      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+    );
+    const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AuditLogEntry);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAuditLogsPage(params: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+} = {}): Promise<FirestorePageResult<AuditLogEntry>> {
+  if (!auth?.currentUser) {
+    return { items: [], nextCursor: null, hasMore: false };
+  }
+  const path = 'auditLogs';
+  const size = normalizePageSize(params.pageSize);
+  try {
+    const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+    if (params.cursor) {
+      constraints.push(startAfter(params.cursor));
+    }
+    constraints.push(limit(size + 1));
+    const snap = await getDocs(query(collection(db, 'auditLogs'), ...constraints));
+    const hasMore = snap.docs.length > size;
+    const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
+    return {
+      items: pageDocs.map((d) => d.data() as AuditLogEntry),
+      nextCursor: hasMore && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -3485,13 +4166,17 @@ export async function recordAIUsageInFirestore(
 }
 
 // --- Sponsors ---
-export async function listSponsorRecords(userId: string): Promise<SponsorRecord[]> {
+export async function listSponsorRecords(
+  userId: string,
+  maxResults = DEFAULT_QUERY_LIMIT
+): Promise<SponsorRecord[]> {
   if (!auth?.currentUser || !userId) return [];
   const path = 'sponsors';
+  const rowLimit = normalizeQueryLimit(maxResults);
   try {
     const [bySponsor, byOrganizer] = await Promise.all([
-      getDocs(query(collection(db, 'sponsors'), where('sponsorUserId', '==', userId))),
-      getDocs(query(collection(db, 'sponsors'), where('organizerId', '==', userId)))
+      getDocs(query(collection(db, 'sponsors'), where('sponsorUserId', '==', userId), limit(rowLimit))),
+      getDocs(query(collection(db, 'sponsors'), where('organizerId', '==', userId), limit(rowLimit)))
     ]);
     const map = new Map<string, SponsorRecord>();
     bySponsor.docs.forEach((d) => map.set(d.id, d.data() as SponsorRecord));

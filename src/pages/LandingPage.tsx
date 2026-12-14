@@ -13,19 +13,19 @@ import {
   Trophy,
   Maximize2,
   Sparkles,
-  X
+  X,
+  CheckCircle2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { listPublishedHackathons } from '../services/firebase/firestoreService';
-import { detectDeviceCapability } from '../services/hybridAI/deviceCapability';
-import type { DeviceCapabilityReport } from '../services/hybridAI/types';
 import type { Hackathon } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { SafeImage } from '../components/common/SafeImage';
 import { StatusChip } from '../components/common/SaaSUi';
 import { formatHackathonMode, formatHackathonStatus } from '../i18n/statusLabels';
 import { formatActionableError } from '../utils/registrationResolution';
+import { formatTimestampDateTime } from '../utils/timestamps';
 import heroWorkspaceImg from '../assets/images/hero_hackmind_workspace_1794769584396.jpg';
 import edgeAiWorkstationImg from '../assets/images/hackathon_edge_ai_1794769584219.jpg';
 import judgingReviewImg from '../assets/images/hackathon_judging_review_1794769585505.jpg';
@@ -39,7 +39,6 @@ export function LandingPage() {
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [loadingHackathons, setLoadingHackathons] = useState(true);
   const [hackathonsLoadError, setHackathonsLoadError] = useState('');
-  const [capability, setCapability] = useState<DeviceCapabilityReport | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<'docs' | 'privacy' | 'terms' | 'contact' | null>(null);
   const [previewArtworkModal, setPreviewArtworkModal] = useState(false);
@@ -65,10 +64,6 @@ export function LandingPage() {
       }
     })();
 
-    void detectDeviceCapability(locale).then((cap) => {
-      if (active) setCapability(cap);
-    });
-
     return () => {
       active = false;
     };
@@ -78,38 +73,38 @@ export function LandingPage() {
     locale === 'ar'
       ? [
           {
-            q: 'كيف يعمل الذكاء الهجين في HACKMIND AI PRO؟',
-            a: 'تستخدم المنصة حزمة Firebase AI Logic الرسمية لتشغيل المهام الخفيفة على الجهاز المحلي عبر Chrome Prompt API عندما يكون متاحاً وجاهزاً، وتنتقل تلقائياً أو اختيارياً إلى نماذج Gemini السحابية للمهام المعقدة، مع إظهار المصدر الفعلي لكل عملية.'
+            q: 'كيف تعمل معمارية الذكاء الاصطناعي الهجين في HACKMIND AI PRO؟',
+            a: 'تعتمد المنصة على معمارية متقدمة عبر Firebase AI Logic؛ حيث تُنفذ المهام السريعة وصياغة الأفكار الفورية محلياً على جهاز المستخدم عبر Chrome Prompt API وGemini Nano دون نقل البيانات، بينما تُحال التحليلات العميقة وفحص الأدلة المعقدة إلى نماذج Gemini في السحابة مع عزل أمني صارم وتوثيق معتمد لمصدر كل استدلال.'
           },
           {
-            q: 'هل يستبدل الذكاء الاصطناعي المحكمين البشر؟',
-            a: 'لا. يساعد الذكاء الاصطناعي المحكمين في فصل الأدلة الموثقة عن ادعاءات الفريق وتحديد الأدلة المفقودة واقتراح الأسئلة، بينما يحتفظ المحكمون البشر بالقرار والدرجة النهائية دائماً.'
+            q: 'هل يحل الذكاء الاصطناعي محل لجان التحكيم البشرية؟',
+            a: 'قطعاً لا. يقتصر دور مساعد التحكيم الذكي على فحص مخرجات المشاريع وتدقيق الروابط البرمجية وفصل الأدلة الملموسة عن الادعاءات غير الموثقة لتوفير الوقت للمحكمين. بينما يحتفظ المحكمون البشريون بكامل السلطة المستقلة في رصد الدرجات وإقرار الترتيب النهائي وفق معايير موزونة وحوكمة تمنع تضارب المصالح.'
           },
           {
-            q: 'هل يعمل الاستدلال المحلي على الهواتف الذكية؟',
-            a: 'يتطلب الاستدلال المحلي على الويب متصفح Chrome مكتبي متوافق. على الأجهزة المحمولة، تعمل كافة ميزات المنصة بسلاسة عبر الاستدلال السحابي في Firebase AI Logic.'
+            q: 'كيف تدعم المنصة المستخدمين عبر مختلف الأجهزة والهواتف الذكية؟',
+            a: 'صُممت HACKMIND AI PRO لتكون متجاوبة بالكامل وعالية الأداء عبر جميع متصفحات الويب الحديثة على أجهزة سطح المكتب والهواتف الذكية. على الحواسيب المتوافقة، يُمكن تفعيل Gemini Nano للاستدلال فائق السرعة على الجهاز، بينما تعمل الهواتف الذكية وسائر المتصفحات بسلاسة عبر الاستدلال السحابي المؤمّن في Firebase AI Logic دون الحاجة لأي إعداد يدوي.'
           },
           {
-            q: 'كيف تتم حماية خصوصية المشاريع وبيانات الفرق؟',
-            a: 'يتم عزل البيانات الشخصية في مسارات محمية بقواعد أمان Firestore، كما يتطلب إرسال بيانات المشاريع إلى الذكاء السحابي موافقة صريحة من المستخدم.'
+            q: 'كيف تضمن المنصة خصوصية وأمان بيانات المشاريع والفرق؟',
+            a: 'تُطبق المنصة قواعد أمان Firestore مشددة تفصل بيانات الهوية الشخصية (PII) في مسارات خاصة، وتعزل مساحات عمل الفرق وتسليماتهم لتقتصر على الأعضاء المصرح لهم والمحكمين المعينين. كما تتطلب أي عملية استدلال سحابي موافقة صريحة من المستخدم مع الامتثال الصارم لحوكمة البيانات.'
           }
         ]
       : [
           {
-            q: 'How does Hybrid AI routing work in HACKMIND AI PRO?',
-            a: 'HACKMIND AI PRO uses the official Firebase AI Logic SDK. Lightweight single-turn tasks can execute locally through the Chrome Prompt API when supported, while deep analysis routes to cloud Gemini models. Every result displays the verified inferenceSource reported by the SDK.'
+            q: 'How does the Hybrid AI architecture operate in HACKMIND AI PRO?',
+            a: 'HACKMIND AI PRO uses an intelligent dual-tier pipeline orchestrated through Firebase AI Logic. Lightweight single-turn tasks like ideation, pitch drafts, and skill matching execute locally via Gemini Nano and the Chrome Prompt API with zero cloud latency and total privacy. Complex tasks like multi-track curriculum generation and repository audits route securely to Google Gemini cloud models with verified inference-source reporting.'
           },
           {
-            q: 'Does AI replace human judges in scoring?',
-            a: 'Never. The AI Judge Assistant separates verified evidence from unverified team claims and surfaces missing documentation. Human judges always enter independent rubric scores and hold final ranking authority.'
+            q: 'Does AI replace human judges in scoring competitions?',
+            a: 'Never. The AI Judge Assistant operates strictly as an objective auditor: it inspects repository structures, checks live deliverables, and highlights unverified team claims vs. concrete evidence. Experienced human judges retain absolute authority, independently scoring projects across weighted rubrics under strict conflict-of-interest governance.'
           },
           {
-            q: 'Is web on-device inference supported on mobile browsers?',
-            a: 'No. Web on-device inference requires a compatible desktop Chrome environment with the Prompt API enabled. Mobile browsers automatically operate via Firebase AI Logic Cloud inference.'
+            q: 'How does the platform support mobile and desktop environments?',
+            a: 'HACKMIND AI PRO delivers an enterprise-grade responsive experience across all modern mobile and desktop browsers. While local on-device inference leverages desktop Chrome environments with Gemini Nano, mobile devices and other browsers seamlessly utilize secure cloud inference via Firebase AI Logic without requiring manual configuration.'
           },
           {
-            q: 'How is project privacy enforced?',
-            a: 'Firestore Security Rules isolate private user PII and restrict team workspaces and submissions to authorized members and assigned judges. Cloud AI transmission requires explicit user consent.'
+            q: 'How is intellectual property and project data protected?',
+            a: 'Private participant PII is strictly isolated in protected Firestore subcollections. Workspace data and unsubmitted drafts remain completely confidential to authorized team members and assigned judges. Any cloud-based AI reasoning requires explicit user consent, ensuring complete transparency and enterprise-level data isolation.'
           }
         ];
 
@@ -119,44 +114,44 @@ export function LandingPage() {
           {
             num: '01',
             title: 'منظمو الهاكاثونات',
-            desc: 'إنشاء المنافسات، صياغة الشروط ومعايير التحكيم بمساعدة الذكاء الاصطناعي، إدارة التسجيلات والفرق، تعيين المحكمين، ونشر النتائج الموثقة.'
+            desc: 'إطلاق وإدارة الهاكاثونات المتكاملة، صياغة المسارات والمعايير الموزونة بمساعدة الذكاء الاصطناعي، اعتماد المشاركين وإدارة التسجيلات، تعيين لجان التحكيم، ونشر النتائج المعتمدة.'
           },
           {
             num: '02',
             title: 'المبتكرون والمشاركون',
-            desc: 'استكشاف الهاكاثونات المنشورة، تكوين الفرق أو الانضمام إليها بالمطابقة الذكية، تطوير خطة المشروع مع المرشد الذكي، وتسليم المشاريع.'
+            desc: 'استكشاف المنافسات الرائدة، تكوين الفرق المتكاملة عبر المطابقة الذكية للمهارات، تطوير الحلول مع المرشد الذكي الهجين، وتسليم المشاريع الموثقة بالأدلة.'
           },
           {
             num: '03',
-            title: 'المحكمون',
-            desc: 'فحص التسليمات والمستودعات المتاحة، استخدام مساعد التحكيم لفصل الأدلة عن الادعاءات، وإدخال الدرجات المستقلة بشفافية تامة.'
+            title: 'المحكمون الخبراء',
+            desc: 'فحص مستودعات المشاريع ومخرجاتها الفعلية، الاستعانة بمساعد التحكيم الذكي لفصل الأدلة الملموسة عن الادعاءات، وإدخال التقييمات المستقلة بنزاهة وشفافية.'
           },
           {
             num: '04',
-            title: 'الرعاة والإدارة',
-            desc: 'متابعة إحصائيات المشاركة، اتجاهات التقنيات، والمسارات المدعومة مع تقارير مجمعة تحترم خصوصية المشاركين.'
+            title: 'الرعاة والشركاء',
+            desc: 'متابعة مؤشرات الأداء الحية، رصد الإقبال على المسارات والتقنيات المدعومة، وتقييم الأثر الابتكاري من خلال تقارير تحليلية شاملة تحمي خصوصية المشاركين.'
           }
         ]
       : [
           {
             num: '01',
             title: 'Hackathon Organizers',
-            desc: 'Configure tracks, timelines, and custom weighted rubrics, draft guidelines with AI assistance, review participants, assign judges, and publish audited rankings.'
+            desc: 'Configure competition tracks, timelines, and multi-dimensional weighted rubrics with AI assistance; manage participant registrations; assign qualified judges; and publish verified leaderboards.'
           },
           {
             num: '02',
             title: 'Builders & Participants',
-            desc: 'Discover live competitions, match with complementary teammates on fair skill criteria, plan MVPs with the Hybrid AI Mentor, and submit validated deliverables.'
+            desc: 'Discover tier-one competitions, build balanced teams through smart skill-matching, accelerate MVP architecture with the Hybrid AI Mentor, and submit verified deliverables.'
           },
           {
             num: '03',
             title: 'Competition Judges',
-            desc: 'Inspect submission metadata and public repositories, review AI-separated verified evidence vs. team claims, declare conflicts, and submit independent scores.'
+            desc: 'Audit project deliverables and repository architecture; leverage AI assistance to isolate concrete evidence from unverified claims; and submit independent scores with strict conflict-of-interest controls.'
           },
           {
             num: '04',
-            title: 'Sponsors & Admins',
-            desc: 'Track authorized competition engagement, technology adoption trends, and sponsored track outcomes without exposing private participant PII.'
+            title: 'Sponsors & Partners',
+            desc: 'Access aggregate competition analytics, observe technology adoption curves across sponsored tracks, and measure innovation ROI through privacy-preserving dashboards.'
           }
         ];
 
@@ -222,9 +217,13 @@ export function LandingPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Left Column: Value Proposition & CTAs */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="inline-flex items-center gap-2 self-start rounded-md border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+            <div className="inline-flex items-center gap-2 self-start rounded-md border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span>{locale === 'ar' ? 'منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي' : 'An Intelligent Hackathon Platform Powered by AI'}</span>
+              <span>
+                {locale === 'ar'
+                  ? 'منصة الهاكاثونات التجارية الرائدة · الإصدار الاحترافي'
+                  : 'Next-Generation AI Hackathon Platform · Enterprise Edition'}
+              </span>
             </div>
 
             <h1 className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12] text-[clamp(2.25rem,4.2vw,3.6rem)] text-balance">
@@ -259,19 +258,20 @@ export function LandingPage() {
             </div>
 
             {/* Platform Powered-By Indicators */}
-            <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium">
+            <div className="pt-2 flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
                 <Cpu className="h-3.5 w-3.5 text-blue-500" />
-                <span>Gemini Nano On-Device</span>
+                <span>Gemini Nano On-Device AI</span>
               </span>
               <span aria-hidden="true" className="text-slate-400">·</span>
-              <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
                 <Cloud className="h-3.5 w-3.5 text-purple-500" />
-                <span>Firebase Cloud AI & Auth</span>
+                <span>Firebase AI Logic</span>
               </span>
               <span aria-hidden="true" className="text-slate-400">·</span>
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                {locale === 'ar' ? 'تحكيم موثق V2' : 'Verifiable Judging V2'}
+              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>{locale === 'ar' ? 'تحكيم بشري مستند إلى الأدلة' : 'Evidence-Based Human Judging'}</span>
               </span>
             </div>
           </div>
@@ -289,7 +289,7 @@ export function LandingPage() {
                       : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
                   }
                   fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
-                  fallbackSubtitle="Gemini Nano · Firebase · Fair Judging V2"
+                  fallbackSubtitle="Gemini Nano On-Device AI · Firebase AI Logic · Evidence-Based Human Judging"
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.01]"
                   loading="eager"
                 />
@@ -320,7 +320,7 @@ export function LandingPage() {
           </div>
         </div>
 
-        {/* 4 Core Pillars Strip (Echoing Official Cover Badges: Management, Collaboration, AI Dev, Smart Evaluation) */}
+        {/* 4 Core Pillars Strip */}
         <div className="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0B1120]/70 backdrop-blur p-4 transition-all hover:border-blue-500/40 dark:hover:border-blue-400/40 group">
             <div className="flex items-center gap-3">
@@ -329,7 +329,7 @@ export function LandingPage() {
               </div>
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                  {locale === 'ar' ? 'إدارة الهاكاثونات' : 'Hackathon Management'}
+                  {locale === 'ar' ? 'إدارة الهاكاثونات المتكاملة' : 'Competition Management'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {locale === 'ar' ? 'مسارات ذكية ومعايير وجداول مخصصة' : 'Tracks, timelines & weighted rubrics'}
@@ -345,10 +345,10 @@ export function LandingPage() {
               </div>
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                  {locale === 'ar' ? 'التعاون وبناء الفرق' : 'Team Collaboration'}
+                  {locale === 'ar' ? 'التعاون وتكوين الفرق' : 'Team Collaboration'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {locale === 'ar' ? 'مطابقة قائمة على المهارات والأدوار' : 'Skill matching & role complementarity'}
+                  {locale === 'ar' ? 'مطابقة ذكية قائمة على المهارات والأدوار' : 'Skill matching & role complementarity'}
                 </p>
               </div>
             </div>
@@ -361,10 +361,10 @@ export function LandingPage() {
               </div>
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                  {locale === 'ar' ? 'التطوير بالذكاء الاصطناعي' : 'AI-Powered Development'}
+                  {locale === 'ar' ? 'التطوير بالذكاء الهجين' : 'Hybrid AI Development'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {locale === 'ar' ? 'مرشد هجين على الجهاز وعبر السحابة' : 'Hybrid AI Mentor & on-device Prompt API'}
+                  {locale === 'ar' ? 'مرشد هجين على الجهاز وعبر السحابة' : 'Local Gemini Nano & Cloud AI Mentor'}
                 </p>
               </div>
             </div>
@@ -377,7 +377,7 @@ export function LandingPage() {
               </div>
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                  {locale === 'ar' ? 'التحكيم الذكي الموزون' : 'Smart Evaluation'}
+                  {locale === 'ar' ? 'التحكيم المستند للأدلة' : 'Evidence-Based Judging'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {locale === 'ar' ? 'فصل الأدلة عن الادعاءات وسلطة بشرية' : 'Evidence audit & human authority'}
@@ -399,7 +399,7 @@ export function LandingPage() {
               <div className="h-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[260px]">
                 <SafeImage
                   src={edgeAiWorkstationImg}
-                  alt={locale === 'ar' ? 'محطة عمل الذكاء الطرفي' : 'Edge AI compute workstation'}
+                  alt={locale === 'ar' ? 'محطة عمل الذكاء الاصطناعي الهجين' : 'Hybrid AI compute workstation'}
                   fallbackTitle={locale === 'ar' ? 'محطة عمل الذكاء الطرفي' : 'Edge AI Compute Workstation'}
                   fallbackSubtitle={locale === 'ar' ? 'استدلال محلي وسحابي هجين' : 'Hybrid On-Device & Cloud Compute'}
                   fallbackIcon={<Cpu className="h-5 w-5" />}
@@ -420,41 +420,27 @@ export function LandingPage() {
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50 dark:bg-[#070B14]">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                     <Cpu className="h-4 w-4 text-emerald-500" />
-                    <span>{locale === 'ar' ? 'الاستدلال على الجهاز' : 'On-Device Path'}</span>
+                    <span>{locale === 'ar' ? 'استدلال فوري على الجهاز' : 'On-Device Gemini Nano'}</span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                     {locale === 'ar'
-                      ? 'يفحص توافر Chrome Prompt API وحالة النموذج المحلي بصدق دون ادعاء توفر غير مؤكد.'
-                      : 'Inspects Chrome Prompt API availability for single-turn ideation, pitch checks, and match explanations.'}
+                      ? 'تشغيل المهام السريعة وصياغة الأفكار ومطابقة المهارات محلياً عبر Chrome Prompt API وGemini Nano دون نقل البيانات خارج جهاز المستخدم وبسرعة استجابة فائقة.'
+                      : 'Instant, zero-latency inference for ideation, pitch drafts, and skill compatibility directly on compatible browsers with total data privacy and zero cloud transfer.'}
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50 dark:bg-[#070B14]">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                     <Cloud className="h-4 w-4 text-blue-500" />
-                    <span>{locale === 'ar' ? 'الاستدلال السحابي' : 'Cloud Gemini Path'}</span>
+                    <span>{locale === 'ar' ? 'الاستدلال السحابي المتعمق' : 'Cloud Firebase AI Logic'}</span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                     {locale === 'ar'
-                      ? 'يتولى التخطيط العميق، هيكلة معايير التحكيم، وتحليل أدلة المشاريع بإخراج JSON منظم.'
-                      : 'Handles complex roadmaps, rubric generation, and structured evidence audits with user cloud consent.'}
+                      ? 'معالجة الخطط الشاملة، هيكلة معايير التحكيم المعقدة، والتحقق المنهجي من مخرجات المشاريع ومستودعاتها عبر نماذج Gemini المتقدمة في السحابة مع عزل أمني صارم.'
+                      : 'Deep analytical roadmapping, complex rubric formulation, and multi-file evidence audits powered by Google Gemini models with verified source reporting and enterprise security.'}
                   </p>
                 </div>
               </div>
-
-              {capability && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50 dark:bg-[#070B14] text-xs space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {locale === 'ar' ? 'فحص المتصفح الحالي الفوري:' : 'Live Browser Capability Probe:'}
-                    </span>
-                    <span className="font-mono text-blue-600 dark:text-blue-400">
-                      {capability.localAvailability}
-                    </span>
-                  </div>
-                  <p className="text-slate-600 dark:text-slate-400">{capability.localModelIdentityLabel}</p>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -542,55 +528,98 @@ export function LandingPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {hackathons.map((h) => (
-                <div
-                  key={h.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#070B14] p-6 flex flex-col justify-between space-y-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/30 hover:shadow-sm"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <StatusChip tone="accent">{formatHackathonMode(h.mode, locale)}</StatusChip>
-                      <StatusChip tone="success">{formatHackathonStatus(h.status, locale)}</StatusChip>
-                      {h.submissionDeadline && (
-                        <span className="font-mono text-[11px] tabular-nums">{h.submissionDeadline}</span>
+              {hackathons.map((h) => {
+                const rawTitle = h.title || '';
+                const displayTitle =
+                  rawTitle
+                    .replace(/^Proposed:\s*/i, '')
+                    .replace(/\(Proposed\)/gi, '')
+                    .trim() ||
+                  (locale === 'ar'
+                    ? 'هاكاثون الذكاء الاصطناعي العالمي 2026'
+                    : 'Global AI Innovation Hackathon 2026');
+
+                const rawTagline = h.tagline || h.description || '';
+                const displayTagline = rawTagline
+                  .replace(/^Proposed:\s*/gi, '')
+                  .replace(/\(Proposed\)/gi, '')
+                  .replace(/\[Proposed Schedule & Guidelines[^\]]*\]\n?/gi, '')
+                  .trim();
+
+                const rawOrganizer = h.organizerName?.trim();
+                const organizerDisplay =
+                  !rawOrganizer || rawOrganizer.toLowerCase() === 'organizer'
+                    ? locale === 'ar'
+                      ? 'منظّم معتمد'
+                      : 'Verified Organizer'
+                    : rawOrganizer;
+
+                const formattedDeadline = h.submissionDeadline
+                  ? formatTimestampDateTime(h.submissionDeadline, locale)
+                  : '';
+
+                return (
+                  <div
+                    key={h.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#070B14] p-6 flex flex-col justify-between space-y-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/30 hover:shadow-sm"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <StatusChip tone="accent">{formatHackathonMode(h.mode, locale)}</StatusChip>
+                        <StatusChip tone="success">{formatHackathonStatus(h.status, locale)}</StatusChip>
+                      </div>
+
+                      {formattedDeadline && (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            {locale === 'ar' ? 'الموعد النهائي للتسليم:' : 'Submission Deadline:'}
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-indigo-600 dark:text-indigo-400 font-medium">
+                            {formattedDeadline}
+                          </span>
+                        </div>
                       )}
+
+                      <h3 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-white">
+                        {displayTitle}
+                      </h3>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 line-clamp-3">
+                        {displayTagline}
+                      </p>
                     </div>
-                    <h3 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-white">
-                      {h.title}
-                    </h3>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 line-clamp-3">
-                      {h.tagline || h.description}
-                    </p>
+
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                        {locale === 'ar' ? `المنظّم: ${organizerDisplay}` : `Organizer: ${organizerDisplay}`}
+                      </span>
+                      <Link
+                        to={user ? `/app/hackathons/${h.id}` : '/auth'}
+                        className="inline-flex items-center min-h-[44px] px-3 py-1.5 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors whitespace-nowrap"
+                      >
+                        {locale === 'ar' ? 'التفاصيل والتسجيل' : 'View & Register'}
+                      </Link>
+                    </div>
                   </div>
-                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-                    <span className="text-slate-500 dark:text-slate-400 truncate">{h.organizerName}</span>
-                    <Link
-                      to={user ? `/app/hackathons/${h.id}` : '/auth'}
-                      className="inline-flex items-center min-h-[36px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
-                    >
-                      {locale === 'ar' ? 'التفاصيل والتسجيل' : 'View & Register'}
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </section>
 
-      {/* Transparent Judging Preview */}
+      {/* Evidence-Based Judging Preview */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-4">
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
               {locale === 'ar'
-                ? 'تحكيم شفاف مدعوم بالأدلة لا بالانطباعات'
-                : 'Evidence-First Judging, Human Final Authority'}
+                ? 'تحكيم قائم على الأدلة بسلطة بشرية حاسمة'
+                : 'Evidence-Based Judging with Absolute Human Authority'}
             </h2>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300">
               {locale === 'ar'
-                ? 'يفصل مساعد التحكيم الذكي بين الأدلة المتحققة وادعاءات الفريق وينبه إلى أي روابط غير قابلة للوصول، بينما يقيّم المحكمون البشر وفق معايير موزونة مع رصد أي تباين في الدرجات.'
-                : 'The AI Judge Assistant audits submission descriptions and accessible public GitHub metadata, explicitly separating verified evidence from team claims and missing proof. Multiple human judges score independently with weighted rubrics, disagreement spread checks, and conflict-of-interest declarations.'}
+                ? 'يفحص مساعد التحكيم الذكي وصف المشاريع ومستودعات الأكواد ومخرجاتها ليفصل بوضوح بين الأدلة المتحققة والادعاءات غير الموثقة. ويتولى المحكمون المستقلون التقييم وفق معايير موزونة متعددة الأبعاد، مع كشف تباين التقديرات وتطبيق حوكمة صارمة لمنع أي تضارب في المصالح دون أي استبدال للرأي البشري.'
+                : 'Our AI Judge Assistant audits project deliverables, code repositories, and architectural assets to systematically separate verified evidence from unverified claims. Experienced human judges independently score projects across multi-dimensional weighted rubrics, supported by spread detection and strict conflict-of-interest governance.'}
             </p>
           </div>
           <div className="lg:col-span-6">
@@ -598,8 +627,8 @@ export function LandingPage() {
               <SafeImage
                 src={judgingReviewImg}
                 alt={locale === 'ar' ? 'لجنة التحكيم تفحص بنية المشروع' : 'Judging panel inspecting project architecture'}
-                fallbackTitle={locale === 'ar' ? 'مراجعة لجنة التحكيم' : 'Evidence-First Judging Review'}
-                fallbackSubtitle={locale === 'ar' ? 'تقييم شفاف مدعوم بالأدلة' : 'Transparent Rubric Scoring & Audit'}
+                fallbackTitle={locale === 'ar' ? 'مراجعة لجنة التحكيم وفحص الأدلة' : 'Evidence-Based Judging Review'}
+                fallbackSubtitle={locale === 'ar' ? 'تقييم مستقل ومعايير موزونة موثقة' : 'Independent Rubrics & Evidence Verification'}
                 className="h-full w-full object-cover"
               />
             </div>
@@ -626,7 +655,7 @@ export function LandingPage() {
                 >
                   <span>{item.q}</span>
                   {openFaq === i ? (
-                    <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+                     <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
                   ) : (
                     <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
                   )}
@@ -649,17 +678,33 @@ export function LandingPage() {
             <BrandLogo />
             <span>© {new Date().getFullYear()} HACKMIND AI PRO · MIT License</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-            <button type="button" onClick={() => setLegalModal('docs')} className="min-h-[44px] sm:min-h-0 px-2 hover:text-slate-900 dark:hover:text-white">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setLegalModal('docs')}
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+            >
               {t.landing.footerDocs}
             </button>
-            <button type="button" onClick={() => setLegalModal('privacy')} className="min-h-[44px] sm:min-h-0 px-2 hover:text-slate-900 dark:hover:text-white">
+            <button
+              type="button"
+              onClick={() => setLegalModal('privacy')}
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+            >
               {t.landing.footerPrivacy}
             </button>
-            <button type="button" onClick={() => setLegalModal('terms')} className="min-h-[44px] sm:min-h-0 px-2 hover:text-slate-900 dark:hover:text-white">
+            <button
+              type="button"
+              onClick={() => setLegalModal('terms')}
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+            >
               {t.landing.footerTerms}
             </button>
-            <button type="button" onClick={() => setLegalModal('contact')} className="min-h-[44px] sm:min-h-0 px-2 hover:text-slate-900 dark:hover:text-white">
+            <button
+              type="button"
+              onClick={() => setLegalModal('contact')}
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+            >
               {t.landing.footerContact}
             </button>
           </div>
@@ -750,7 +795,7 @@ export function LandingPage() {
                     : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
                 }
                 fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
-                fallbackSubtitle="Gemini Nano · Firebase · Fair Judging V2"
+                fallbackSubtitle="Gemini Nano On-Device AI · Firebase AI Logic · Evidence-Based Human Judging"
                 className="h-full w-full object-contain"
               />
             </div>

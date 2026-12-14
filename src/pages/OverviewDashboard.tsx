@@ -66,6 +66,30 @@ export function OverviewDashboard() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<ResolvedOverviewStats>(EMPTY_STATS);
 
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+
+  const runRoleScopedQueries = useCallback(async () => {
+    if (!user) return null;
+    const isAdminOrOrg = effectiveRole === 'admin' || effectiveRole === 'organizer';
+    const canJudge = effectiveRole === 'judge' || isAdminOrOrg;
+    const canParticipate = effectiveRole === 'participant' || isAdminOrOrg;
+    const canViewSubs = canParticipate || effectiveRole === 'sponsor';
+
+    return Promise.allSettled([
+      listPublishedHackathons(),
+      isAdminOrOrg ? listOrganizerHackathons(user.uid) : Promise.resolve([]),
+      canParticipate ? listUserRegistrations(user.uid) : Promise.resolve([]),
+      canParticipate ? listUserTeams(user.uid) : Promise.resolve([]),
+      canParticipate ? listUserProjects(user.uid) : Promise.resolve([]),
+      canViewSubs ? listUserSubmissions(user.uid) : Promise.resolve([]),
+      canJudge ? listJudgeAssignmentsByJudge(user.uid) : Promise.resolve([]),
+      listPublishedResults()
+    ]);
+  }, [effectiveRole, user]);
+
   const fetchDashboardStats = useCallback(async () => {
     if (!user) {
       setStats({
@@ -86,16 +110,9 @@ export function OverviewDashboard() {
 
     setLoading(true);
     try {
-      const [pub, org, regs, tms, projs, subs, assigns, pubRes] = await Promise.allSettled([
-        listPublishedHackathons(),
-        listOrganizerHackathons(user.uid),
-        listUserRegistrations(user.uid),
-        listUserTeams(user.uid),
-        listUserProjects(user.uid),
-        listUserSubmissions(user.uid),
-        listJudgeAssignmentsByJudge(user.uid),
-        listPublishedResults()
-      ]);
+      const results = await runRoleScopedQueries();
+      if (!results) return;
+      const [pub, org, regs, tms, projs, subs, assigns, pubRes] = results;
 
       setStats(
         resolveOverviewStats({
@@ -112,7 +129,7 @@ export function OverviewDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [runRoleScopedQueries, user]);
 
   useEffect(() => {
     let active = true;
@@ -121,17 +138,9 @@ export function OverviewDashboard() {
     }
     void (async () => {
       try {
-        const [pub, org, regs, tms, projs, subs, assigns, pubRes] = await Promise.allSettled([
-          listPublishedHackathons(),
-          listOrganizerHackathons(user.uid),
-          listUserRegistrations(user.uid),
-          listUserTeams(user.uid),
-          listUserProjects(user.uid),
-          listUserSubmissions(user.uid),
-          listJudgeAssignmentsByJudge(user.uid),
-          listPublishedResults()
-        ]);
-        if (!active) return;
+        const results = await runRoleScopedQueries();
+        if (!active || !results) return;
+        const [pub, org, regs, tms, projs, subs, assigns, pubRes] = results;
         setStats(
           resolveOverviewStats({
             publishedHackathons: pub,
@@ -152,15 +161,11 @@ export function OverviewDashboard() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [runRoleScopedQueries, user]);
 
   const isLoading = Boolean(user) && loading;
 
   const aiSummary = getAIActivitySummary({ userId: user?.uid ?? null });
-  const effectiveRole = resolveEffectiveRole({
-    isAdmin,
-    approvedRole: profile?.approvedRole
-  });
 
   const formatSingleMetric = (val: number | null) =>
     val === null ? (isAr ? 'تعذر التحميل' : 'Error') : val;
@@ -685,26 +690,31 @@ export function OverviewDashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {res.rankings.slice(0, 5).map((r) => (
-                          <tr
-                            key={r.submissionId}
-                            className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
-                          >
-                            <td className="py-2.5 font-mono tabular-nums font-semibold text-slate-500">#{r.rank}</td>
-                            <td className="py-2.5">
-                              <div className="font-medium text-slate-900 dark:text-white">{r.projectTitle}</div>
-                              <div className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {((Array.isArray(res.rankings) && res.rankings.length > 0
+                          ? res.rankings
+                          : res.topRankings) || []
+                        )
+                          .slice(0, 5)
+                          .map((r) => (
+                            <tr
+                              key={r.submissionId}
+                              className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
+                            >
+                              <td className="py-2.5 font-mono tabular-nums font-semibold text-slate-500">#{r.rank}</td>
+                              <td className="py-2.5">
+                                <div className="font-medium text-slate-900 dark:text-white">{r.projectTitle}</div>
+                                <div className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {r.teamName}
+                                </div>
+                              </td>
+                              <td className="py-2.5 hidden sm:table-cell text-slate-600 dark:text-slate-300">
                                 {r.teamName}
-                              </div>
-                            </td>
-                            <td className="py-2.5 hidden sm:table-cell text-slate-600 dark:text-slate-300">
-                              {r.teamName}
-                            </td>
-                            <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-indigo-600 dark:text-indigo-400">
-                              {r.averageScore.toFixed(1)}
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-indigo-600 dark:text-indigo-400">
+                                {r.averageScore.toFixed(1)}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>

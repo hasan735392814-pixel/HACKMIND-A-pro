@@ -445,4 +445,85 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
     expect(adminHrefs).toContain('/app/admin');
     expect(adminHrefs).toContain('/app/diagnostics');
   });
+
+  it('displays route-specific audience guidance in RoleGuard and manual approval state on HackathonDetailPage', async () => {
+    mockAuthState.isAdmin = false;
+    mockAuthState.profile = { ...mockAuthState.profile, approvedRole: 'participant' };
+
+    const guardRender = render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <RoleGuard requireOrganizerOrAdmin>
+            <div>Organizer Content</div>
+          </RoleGuard>
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/approved organizers or administrators/i)).toBeTruthy();
+    guardRender.unmount();
+
+    mockFirestore.getHackathonById.mockResolvedValue({
+      ...sampleHackathon,
+      registrationApprovalMode: 'manual'
+    });
+    mockFirestore.listUserRegistrations.mockResolvedValue([
+      {
+        id: 'hack_detail_1_user_1',
+        hackathonId: 'hack_detail_1',
+        organizerId: 'org_99',
+        userId: 'user_1',
+        userName: 'Test User',
+        userTitle: 'Builder',
+        preferredTrack: 'AI Agents',
+        motivation: 'Excited',
+        status: 'pending'
+      }
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={['/app/hackathons/hack_detail_1']}>
+        <LanguageProvider>
+          <Routes>
+            <Route path="/app/hackathons/:hackathonId" element={<HackathonDetailPage />} />
+          </Routes>
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Awaiting Organizer Approval')).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: /Confirm & Activate/i })).toBeNull();
+  });
+
+  it('blocks platform admins from participant-only routes without misleading admin access copy', () => {
+    mockAuthState.isAdmin = true;
+    mockAuthState.profile = { ...mockAuthState.profile, approvedRole: 'participant' };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <RoleGuard allowedRoles={['participant']}>
+            <div>Builder Content</div>
+          </RoleGuard>
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText('Builder Content')).toBeNull();
+    expect(screen.getByText(/Restricted Access Area/i)).toBeTruthy();
+    expect(screen.queryByText(/and platform admins/i)).toBeNull();
+
+    rerender(
+      <MemoryRouter>
+        <LanguageProvider>
+          <RoleGuard allowedRoles={['participant', 'organizer', 'admin']}>
+            <div>Supervisory Teams Content</div>
+          </RoleGuard>
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Supervisory Teams Content')).toBeTruthy();
+  });
 });
+

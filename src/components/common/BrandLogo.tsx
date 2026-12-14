@@ -95,6 +95,9 @@ export function BrandLogo({ className = '', iconSize = 28, showText = true }: Br
           <span className="bg-gradient-to-r from-blue-500 via-indigo-400 to-purple-500 bg-clip-text text-transparent font-extrabold">
             AI
           </span>
+          <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-bold tracking-widest uppercase text-indigo-600 dark:text-indigo-300">
+            PRO
+          </span>
         </span>
       )}
     </span>

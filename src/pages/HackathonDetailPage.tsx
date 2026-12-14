@@ -34,6 +34,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  ConfirmDialog,
   SELECT_CLS,
   StatusAlert
 } from '../components/common/SaaSUi';
@@ -55,9 +56,17 @@ export function HackathonDetailPage() {
   const [preferredTrack, setPreferredTrack] = useState('');
   const [motivation, setMotivation] = useState('');
   const [showRegForm, setShowRegForm] = useState(false);
+  const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
 
   const fetchHackathonDetails = useCallback(async () => {
-    if (!hackathonId) return { h: null as Hackathon | null, found: null as HackathonRegistration | null };
+    if (!hackathonId) {
+      return {
+        h: null as Hackathon | null,
+        found: null as HackathonRegistration | null,
+        warning: ''
+      };
+    }
+    let regWarning = '';
     const [h, regs] = await Promise.all([
       getHackathonById(hackathonId).catch((err) => {
         const msg = formatActionableError(err, '');
@@ -66,10 +75,18 @@ export function HackathonDetailPage() {
         }
         throw err;
       }),
-      user ? listUserRegistrations(user.uid).catch(() => []) : Promise.resolve([])
+      user
+        ? listUserRegistrations(user.uid).catch((err) => {
+            regWarning = formatActionableError(
+              err,
+              'Failed to verify your registration status for this hackathon.'
+            );
+            return [] as HackathonRegistration[];
+          })
+        : Promise.resolve([])
     ]);
     const found = h ? regs.find((r) => r.hackathonId === h.id) || null : null;
-    return { h, found };
+    return { h, found, warning: regWarning };
   }, [hackathonId, user]);
 
   const reloadData = useCallback(async () => {
@@ -77,9 +94,12 @@ export function HackathonDetailPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const { h, found } = await fetchHackathonDetails();
+      const { h, found, warning } = await fetchHackathonDetails();
       setHackathon(h);
       setRegistration(found);
+      if (warning) {
+        setErrorMsg(warning);
+      }
       if (h?.tracks && h.tracks.length > 0) {
         setPreferredTrack((prev) => prev || h.tracks[0]);
       }
@@ -94,14 +114,14 @@ export function HackathonDetailPage() {
     let active = true;
     void (async () => {
       try {
-        const { h, found } = await fetchHackathonDetails();
+        const { h, found, warning } = await fetchHackathonDetails();
         if (!active) return;
         setHackathon(h);
         setRegistration(found);
         if (h?.tracks && h.tracks.length > 0) {
           setPreferredTrack((prev) => prev || h.tracks[0]);
         }
-        setErrorMsg('');
+        setErrorMsg(warning);
       } catch (err) {
         if (!active) return;
         setErrorMsg(formatActionableError(err, 'Failed to load hackathon details'));
@@ -139,17 +159,36 @@ export function HackathonDetailPage() {
         motivation: motivation.trim()
       });
 
+      const isManual = hackathon.registrationApprovalMode === 'manual';
       await createNotification({
         userId: user.uid,
         type: 'registration',
-        title: isRtl ? 'تأكيد التسجيل في الهاكاثون' : 'Hackathon Registration Confirmed',
-        message: isRtl
-          ? `تم تسجيلك في ${hackathon.title}.`
-          : `You registered for ${hackathon.title}.`,
+        title: isManual
+          ? isRtl
+            ? 'تم استلام طلب التسجيل في الهاكاثون'
+            : 'Hackathon Registration Submitted'
+          : isRtl
+            ? 'تأكيد التسجيل في الهاكاثون'
+            : 'Hackathon Registration Confirmed',
+        message: isManual
+          ? isRtl
+            ? `تم استلام طلبك في ${hackathon.title} وهو بانتظار موافقة المنظّم.`
+            : `Your registration request for ${hackathon.title} is pending organizer review.`
+          : isRtl
+            ? `تم تسجيلك في ${hackathon.title}.`
+            : `You registered for ${hackathon.title}.`,
         link: `/app/hackathons/${hackathon.id}`
       }).catch(() => {});
 
-      setFeedback(isRtl ? 'تم تسجيلك بنجاح في الهاكاثون!' : 'Registered successfully for the hackathon!');
+      setFeedback(
+        isManual
+          ? isRtl
+            ? 'تم إرسال طلب التسجيل! بانتظار مراجعة وموافقة المنظّم.'
+            : 'Registration request submitted! Awaiting organizer approval.'
+          : isRtl
+            ? 'تم تسجيلك بنجاح في الهاكاثون!'
+            : 'Registered successfully for the hackathon!'
+      );
       setShowRegForm(false);
       await reloadData();
     } catch (err) {
@@ -208,7 +247,16 @@ export function HackathonDetailPage() {
           'General',
         motivation: motivation.trim() || registration.motivation || ''
       });
-      setFeedback(isRtl ? 'تم إعادة تفعيل تسجيلك بنجاح.' : 'Registration re-activated successfully.');
+      const isManual = hackathon.registrationApprovalMode === 'manual';
+      setFeedback(
+        isManual
+          ? isRtl
+            ? 'تمت إعادة إرسال طلب التسجيل للمنظّم للمراجعة.'
+            : 'Registration re-submitted for organizer approval.'
+          : isRtl
+            ? 'تم إعادة تفعيل تسجيلك بنجاح.'
+            : 'Registration re-activated successfully.'
+      );
       await reloadData();
     } catch (err) {
       setErrorMsg(formatActionableError(err, 'Failed to re-activate registration'));
@@ -285,6 +333,7 @@ export function HackathonDetailPage() {
 
   const isRegClosed = isDeadlinePassed(hackathon.registrationDeadline || '');
   const isSubClosed = isDeadlinePassed(hackathon.submissionDeadline || '');
+  const isManualApproval = hackathon.registrationApprovalMode === 'manual';
   const isApproved = registration?.status === 'approved';
   const isPending = registration?.status === 'pending';
   const isRejected = registration?.status === 'rejected';
@@ -446,7 +495,7 @@ export function HackathonDetailPage() {
                   <button
                     type="button"
                     disabled={submitting || !emailVerified}
-                    onClick={() => void handleWithdraw()}
+                    onClick={() => setShowWithdrawConfirm(true)}
                     className="w-full min-h-[36px] text-center text-[11px] text-slate-400 hover:text-red-500 disabled:opacity-50 transition pt-1"
                   >
                     {isRtl ? 'سحب التسجيل' : 'Withdraw Registration'}
@@ -456,20 +505,42 @@ export function HackathonDetailPage() {
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-sm">
                     <Clock className="h-5 w-5" />
-                    <span>{isRtl ? 'التسجيل قيد الانتظار' : 'Registration Pending'}</span>
+                    <span>
+                      {isManualApproval
+                        ? isRtl
+                          ? 'بانتظار موافقة المنظّم'
+                          : 'Awaiting Organizer Approval'
+                        : isRtl
+                          ? 'التسجيل قيد الانتظار'
+                          : 'Registration Pending'}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {isRtl
-                      ? 'قم بتأكيد وتفعيل تسجيلك لتتمكن من إنشاء أو الانضمام إلى فريق.'
-                      : 'Confirm and activate your registration to create or join a team.'}
+                    {isManualApproval
+                      ? isRtl
+                        ? 'يتطلب هذا الهاكاثون مراجعة المنظّم لطلب التسجيل قبل تمكين إنشاء أو الانضمام إلى فريق.'
+                        : 'This hackathon requires organizer approval before you can create or join a team.'
+                      : isRtl
+                        ? 'قم بتأكيد وتفعيل تسجيلك لتتمكن من إنشاء أو الانضمام إلى فريق.'
+                        : 'Confirm and activate your registration to create or join a team.'}
                   </p>
+                  {!isManualApproval && (
+                    <button
+                      type="button"
+                      disabled={submitting || isRegClosed || !emailVerified || hackathon.status !== 'published'}
+                      onClick={() => void handleConfirmPending()}
+                      className="w-full min-h-[44px] sm:min-h-[38px] rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition"
+                    >
+                      {isRtl ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate'}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={submitting || isRegClosed || !emailVerified || hackathon.status !== 'published'}
-                    onClick={() => void handleConfirmPending()}
-                    className="w-full min-h-[44px] sm:min-h-[38px] rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition"
+                    disabled={submitting || !emailVerified}
+                    onClick={() => setShowWithdrawConfirm(true)}
+                    className="w-full min-h-[36px] text-center text-[11px] text-slate-400 hover:text-red-500 disabled:opacity-50 transition pt-1"
                   >
-                    {isRtl ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate'}
+                    {isRtl ? 'سحب الطلب' : 'Withdraw Request'}
                   </button>
                 </div>
               ) : isRejected ? (
@@ -530,9 +601,13 @@ export function HackathonDetailPage() {
               ) : (
                 <div className="space-y-3">
                   <div className="text-xs text-slate-600 dark:text-slate-300">
-                    {isRtl
-                      ? 'التسجيل مجاني ومتاح لجميع المطورين والمبتكرين.'
-                      : 'Free registration open for all developers and creators.'}
+                    {isManualApproval
+                      ? isRtl
+                        ? 'يتطلب التسجيل في هذا الهاكاثون مراجعة وموافقة المنظّم.'
+                        : 'Registration is open and requires organizer approval.'
+                      : isRtl
+                        ? 'التسجيل مجاني ومتاح لجميع المطورين والمبتكرين.'
+                        : 'Free registration open for all developers and creators.'}
                   </div>
                   <button
                     type="button"
@@ -846,6 +921,29 @@ export function HackathonDetailPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={showWithdrawConfirm}
+        tone="danger"
+        busy={submitting}
+        title={isRtl ? 'تأكيد سحب التسجيل' : 'Withdraw Hackathon Registration'}
+        description={
+          isApproved
+            ? isRtl
+              ? 'هل أنت متأكد من سحب تسجيلك المقبول؟ ستفقد أهلية إنشاء أو الانضمام للفرق حتى إعادة التسجيل قبل الموعد النهائي.'
+              : 'Withdraw your approved registration? You will lose team eligibility until you re-apply before the deadline.'
+            : isRtl
+              ? 'هل أنت متأكد من سحب طلب التسجيل قيد المراجعة؟'
+              : 'Withdraw your pending registration request?'
+        }
+        confirmLabel={isRtl ? 'تأكيد السحب' : 'Withdraw'}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setShowWithdrawConfirm(false)}
+        onConfirm={() => {
+          setShowWithdrawConfirm(false);
+          void handleWithdraw();
+        }}
+      />
     </div>
   );
 }

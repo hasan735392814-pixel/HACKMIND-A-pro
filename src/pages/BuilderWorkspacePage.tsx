@@ -52,7 +52,6 @@ import {
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../services/hybridAI/inferenceManager';
-import { RegistrationDiagnosticPanel } from '../components/diagnostics/RegistrationDiagnosticPanel';
 import {
   formatActionableError,
   indexRegistrationsByHackathon,
@@ -81,7 +80,7 @@ export function BuilderWorkspacePage() {
 }
 
 function BuilderWorkspacePageInner() {
-  const { user, profile, emailVerified, isAdmin } = useAuth();
+  const { user, profile, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
   const ownerUid = user?.uid || '';
   const activeUidRef = useRef(ownerUid);
@@ -149,9 +148,13 @@ function BuilderWorkspacePageInner() {
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<
     | { type: 'team'; team: Team }
     | { type: 'project'; project: Project }
+    | { type: 'registration'; registration: HackathonRegistration }
+    | { type: 'remove_member'; team: Team; memberUid: string; memberName: string }
+    | { type: 'leave_team'; team: Team }
+    | { type: 'lock_team'; team: Team }
+    | { type: 'revoke_code'; team: Team }
     | null
   >(null);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -182,17 +185,23 @@ function BuilderWorkspacePageInner() {
         ? projsRes.value
         : (loadErrors.push(formatActionableError(projsRes.reason, 'Failed to load projects')), []);
 
-    const rosterMap =
+    const rosterEntries =
       tms.length > 0
-        ? Object.fromEntries(
-            await Promise.all(
-              tms.map(async (tm) => {
-                const members = await listTeamMembers(tm.id).catch(() => []);
+        ? await Promise.all(
+            tms.map(async (tm) => {
+              try {
+                const members = await listTeamMembers(tm.id);
                 return [tm.id, members] as const;
-              })
-            )
+              } catch (err) {
+                loadErrors.push(
+                  formatActionableError(err, `Failed to load team roster (${tm.name || tm.id})`)
+                );
+                return [tm.id, [] as TeamMemberRecord[]] as const;
+              }
+            })
           )
-        : {};
+        : [];
+    const rosterMap = Object.fromEntries(rosterEntries);
 
     const leaderTeams = tms.filter((tm) => tm.leaderId === user.uid);
     const codeActiveMap =
@@ -407,7 +416,12 @@ function BuilderWorkspacePageInner() {
     setFeedback('');
     try {
       let verification = await resolveApprovedRegistrationForHackathon(user.uid, hack.id);
-      if (!verification.approved && verification.status === 'pending' && verification.registration) {
+      if (
+        !verification.approved &&
+        verification.status === 'pending' &&
+        verification.registration &&
+        hack.registrationApprovalMode !== 'manual'
+      ) {
         await approveOwnPendingRegistration(verification.registration.id);
         verification = await resolveApprovedRegistrationForHackathon(user.uid, hack.id);
       }
@@ -415,13 +429,17 @@ function BuilderWorkspacePageInner() {
         setErrorMsg(
           locale === 'ar'
             ? verification.status === 'pending'
-              ? 'يلزم تأكيد تسجيلك المعلق قبل إنشاء فريق لهذا الهاكاثون.'
+              ? hack.registrationApprovalMode === 'manual'
+                ? 'طلب تسجيلك في هذا الهاكاثون بانتظار موافقة المنظّم قبل إنشاء الفريق.'
+                : 'يلزم تأكيد تسجيلك المعلق قبل إنشاء فريق لهذا الهاكاثون.'
               : verification.status === 'rejected'
                 ? 'تم رفض تسجيلك في هذا الهاكاثون من قِبل المنظم.'
                 : verification.status === 'withdrawn'
                   ? 'تم سحب تسجيلك. أعد التقديم في صفحة استكشاف الهاكاثونات قبل انتهاء الموعد.'
                   : 'يجب التسجيل في هذا الهاكاثون أولاً من صفحة استكشاف الهاكاثونات.'
-            : verification.reason
+            : verification.status === 'pending' && hack.registrationApprovalMode === 'manual'
+              ? 'Your registration is awaiting organizer approval before creating a team.'
+              : verification.reason
         );
         setBusy(false);
         return;
@@ -811,37 +829,10 @@ function BuilderWorkspacePageInner() {
             : 'Manage hackathon registrations, team formation, and project tasks.'
         }
         icon={<Users className="h-5 w-5" />}
-        actions={
-          isAdmin ? (
-            <button
-              type="button"
-              onClick={() => setShowDiagnostics((prev) => !prev)}
-              className={BTN_SECONDARY_CLS}
-            >
-              {showDiagnostics
-                ? locale === 'ar'
-                  ? 'إخفاء فحص التسجيل'
-                  : 'Hide Registration Diagnostics'
-                : locale === 'ar'
-                  ? 'فحص التسجيل (للمسؤول)'
-                  : 'Registration Diagnostics'}
-            </button>
-          ) : undefined
-        }
       />
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
-
-      {user && isAdmin && showDiagnostics && (
-        <RegistrationDiagnosticPanel
-          user={user}
-          emailVerified={emailVerified}
-          selectedHackathonId={teamHackathonId}
-          selectedHackathon={hackathons.find((h) => h.id === teamHackathonId)}
-          builderStateRegistrations={registrations}
-        />
-      )}
 
       {/* Registrations + Team Formation */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -902,6 +893,7 @@ function BuilderWorkspacePageInner() {
                               <span>{reg.preferredTrack}</span>
                               <div className="flex flex-wrap items-center gap-2">
                                 {reg.status === 'pending' &&
+                                  h?.registrationApprovalMode !== 'manual' &&
                                   emailVerified &&
                                   (!h || (h.status === 'published' && !isDeadlinePassed(h.registrationDeadline))) && (
                                     <button
@@ -928,7 +920,9 @@ function BuilderWorkspacePageInner() {
                                   <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void handleDeleteReg(reg)}
+                                    onClick={() =>
+                                      setConfirmDeleteTarget({ type: 'registration', registration: reg })
+                                    }
                                     className="rounded-lg bg-red-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-red-500 hover:bg-red-500/20"
                                   >
                                     {t.common.delete}
@@ -992,8 +986,10 @@ function BuilderWorkspacePageInner() {
                 ? selectPreferredRegistration(registrations, teamHackathonId, user?.uid)
                 : null;
               const isSelectedApproved = selectedReg?.status === 'approved';
+              const isSelectedManual = selectedHack?.registrationApprovalMode === 'manual';
               const isSelectedPendingEligible = Boolean(
                 selectedReg?.status === 'pending' &&
+                  !isSelectedManual &&
                   selectedHack &&
                   selectedHack.status === 'published' &&
                   !isDeadlinePassed(selectedHack.registrationDeadline)
@@ -1017,7 +1013,9 @@ function BuilderWorkspacePageInner() {
                         ? reg.status === 'approved'
                           ? (locale === 'ar' ? ' (مقبول)' : ' (Approved)')
                           : reg.status === 'pending'
-                            ? (locale === 'ar' ? ' (بانتظار التأكيد)' : ' (Pending Confirmation)')
+                            ? h.registrationApprovalMode === 'manual'
+                              ? (locale === 'ar' ? ' (بانتظار المنظّم)' : ' (Awaiting Organizer)')
+                              : (locale === 'ar' ? ' (بانتظار التأكيد)' : ' (Pending Confirmation)')
                             : reg.status === 'rejected'
                               ? (locale === 'ar' ? ' (مرفوض)' : ' (Rejected)')
                               : (locale === 'ar' ? ' (منسحب)' : ' (Withdrawn)')
@@ -1063,13 +1061,17 @@ function BuilderWorkspacePageInner() {
                       }
                     >
                       {selectedReg?.status === 'pending'
-                        ? isSelectedPendingEligible
+                        ? isSelectedManual
                           ? locale === 'ar'
-                            ? 'تسجيلك قيد الانتظار. اضغط لتأكيده فوراً أو أرسل النموذج لتفعيله وإنشاء الفريق تلقائياً.'
-                            : 'Your registration is still pending. Confirm below or submit this form to activate it immediately and create your team.'
-                          : locale === 'ar'
-                            ? 'تسجيلك معلق وقد انتهى الموعد النهائي للتسجيل في هذا الهاكاثون.'
-                            : 'Your registration is pending and the registration deadline for this hackathon has passed.'
+                            ? 'طلب تسجيلك بانتظار مراجعة وموافقة المنظّم. سيتم تفعيل إنشاء الفرق فور اعتماد المنظّم.'
+                            : 'Your registration is awaiting organizer approval. Team creation will unlock once approved.'
+                          : isSelectedPendingEligible
+                            ? locale === 'ar'
+                              ? 'تسجيلك قيد الانتظار. اضغط لتأكيده فوراً أو أرسل النموذج لتفعيله وإنشاء الفريق تلقائياً.'
+                              : 'Your registration is still pending. Confirm below or submit this form to activate it immediately and create your team.'
+                            : locale === 'ar'
+                              ? 'تسجيلك معلق وقد انتهى الموعد النهائي للتسجيل في هذا الهاكاثون.'
+                              : 'Your registration is pending and the registration deadline for this hackathon has passed.'
                         : selectedReg?.status === 'rejected'
                           ? locale === 'ar'
                             ? 'تم رفض تسجيلك في هذا الهاكاثون من قِبل المنظم.'
@@ -1228,7 +1230,14 @@ function BuilderWorkspacePageInner() {
                                   <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void handleRemoveMember(tm, m.uid)}
+                                    onClick={() =>
+                                      setConfirmDeleteTarget({
+                                        type: 'remove_member',
+                                        team: tm,
+                                        memberUid: m.uid,
+                                        memberName: m.displayName
+                                      })
+                                    }
                                     title={locale === 'ar' ? 'إزالة العضو' : 'Remove member'}
                                     className="p-1 text-red-500 hover:text-red-600"
                                   >
@@ -1326,7 +1335,7 @@ function BuilderWorkspacePageInner() {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void handleRevokeJoinCode(tm.id)}
+                                onClick={() => setConfirmDeleteTarget({ type: 'revoke_code', team: tm })}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-800/60 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
                               >
                                 <ShieldOff className="h-3 w-3" />
@@ -1352,7 +1361,7 @@ function BuilderWorkspacePageInner() {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => void handleLockTeam(tm)}
+                                  onClick={() => setConfirmDeleteTarget({ type: 'lock_team', team: tm })}
                                   className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
                                 >
                                   <Lock className="h-3 w-3" />
@@ -1376,7 +1385,7 @@ function BuilderWorkspacePageInner() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handleLeaveTeam(tm)}
+                            onClick={() => setConfirmDeleteTarget({ type: 'leave_team', team: tm })}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400"
                           >
                             <LogOut className="h-3 w-3" />
@@ -1626,16 +1635,36 @@ function BuilderWorkspacePageInner() {
       </div>
       <ConfirmDialog
         open={Boolean(confirmDeleteTarget)}
-        tone="danger"
+        tone={confirmDeleteTarget?.type === 'lock_team' ? 'primary' : 'danger'}
         busy={busy}
         title={
           confirmDeleteTarget?.type === 'team'
             ? locale === 'ar'
               ? 'حذف الفريق قيد التشكيل'
               : 'Delete Forming Team'
-            : locale === 'ar'
-              ? 'حذف المشروع'
-              : 'Delete Project'
+            : confirmDeleteTarget?.type === 'project'
+              ? locale === 'ar'
+                ? 'حذف المشروع'
+                : 'Delete Project'
+              : confirmDeleteTarget?.type === 'registration'
+                ? locale === 'ar'
+                  ? 'حذف سجل التسجيل'
+                  : 'Delete Registration'
+                : confirmDeleteTarget?.type === 'remove_member'
+                  ? locale === 'ar'
+                    ? 'إزالة عضو من الفريق'
+                    : 'Remove Team Member'
+                  : confirmDeleteTarget?.type === 'leave_team'
+                    ? locale === 'ar'
+                      ? 'مغادرة الفريق'
+                      : 'Leave Team'
+                    : confirmDeleteTarget?.type === 'lock_team'
+                      ? locale === 'ar'
+                        ? 'قفل تشكيلة الفريق'
+                        : 'Lock Team Roster'
+                      : locale === 'ar'
+                        ? 'إبطال رمز الدعوة'
+                        : 'Revoke Invite Code'
         }
         description={
           confirmDeleteTarget?.type === 'team'
@@ -1646,18 +1675,59 @@ function BuilderWorkspacePageInner() {
               ? locale === 'ar'
                 ? `هل أنت متأكد من حذف المشروع "${confirmDeleteTarget.project.title}" وجميع مهامه؟`
                 : `Are you sure you want to delete project "${confirmDeleteTarget.project.title}" and its tasks?`
-              : ''
+              : confirmDeleteTarget?.type === 'registration'
+                ? locale === 'ar'
+                  ? 'هل أنت متأكد من حذف سجل التسجيل هذا نهائياً؟'
+                  : 'Are you sure you want to permanently delete this registration record?'
+                : confirmDeleteTarget?.type === 'remove_member'
+                  ? locale === 'ar'
+                    ? `هل تريد إزالة العضو "${confirmDeleteTarget.memberName}" من الفريق "${confirmDeleteTarget.team.name}"؟`
+                    : `Remove "${confirmDeleteTarget.memberName}" from team "${confirmDeleteTarget.team.name}"?`
+                  : confirmDeleteTarget?.type === 'leave_team'
+                    ? locale === 'ar'
+                      ? `هل تريد مغادرة فريق "${confirmDeleteTarget.team.name}"؟`
+                      : `Are you sure you want to leave team "${confirmDeleteTarget.team.name}"?`
+                    : confirmDeleteTarget?.type === 'lock_team'
+                      ? locale === 'ar'
+                        ? `قفل تشكيلة الفريق "${confirmDeleteTarget.team.name}"؟ لن يتمكن الأعضاء الجدد من الانضمام بعد القفل.`
+                        : `Lock roster for team "${confirmDeleteTarget.team.name}"? No new members will be able to join.`
+                      : confirmDeleteTarget?.type === 'revoke_code'
+                        ? locale === 'ar'
+                          ? `إبطال رمز الدعوة الحالي للفريق "${confirmDeleteTarget.team.name}"؟ يمكنك تدويره لإصدار رمز جديد لاحقاً.`
+                          : `Revoke the active join code for team "${confirmDeleteTarget.team.name}"? You can rotate a new code anytime.`
+                        : ''
         }
-        confirmLabel={t.common.delete}
+        confirmLabel={
+          confirmDeleteTarget?.type === 'lock_team'
+            ? locale === 'ar'
+              ? 'تأكيد'
+              : 'Confirm'
+            : confirmDeleteTarget?.type === 'leave_team'
+              ? locale === 'ar'
+                ? 'مغادرة'
+                : 'Leave'
+              : t.common.delete
+        }
         cancelLabel={t.common.cancel}
         onCancel={() => setConfirmDeleteTarget(null)}
         onConfirm={() => {
           const target = confirmDeleteTarget;
           setConfirmDeleteTarget(null);
-          if (target?.type === 'team') {
+          if (!target) return;
+          if (target.type === 'team') {
             void handleDeleteTeam(target.team);
-          } else if (target?.type === 'project') {
+          } else if (target.type === 'project') {
             void handleDeleteProject(target.project);
+          } else if (target.type === 'registration') {
+            void handleDeleteReg(target.registration);
+          } else if (target.type === 'remove_member') {
+            void handleRemoveMember(target.team, target.memberUid);
+          } else if (target.type === 'leave_team') {
+            void handleLeaveTeam(target.team);
+          } else if (target.type === 'lock_team') {
+            void handleLockTeam(target.team);
+          } else if (target.type === 'revoke_code') {
+            void handleRevokeJoinCode(target.team.id);
           }
         }}
       />

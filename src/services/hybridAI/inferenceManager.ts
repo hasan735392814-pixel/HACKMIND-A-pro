@@ -25,6 +25,59 @@ import type {
   TruthfulInferenceStatus
 } from './types';
 
+interface InferenceRateLimitConfig {
+  maxRequestsPerWindow: number;
+  windowMs: number;
+  maxConcurrentCloud: number;
+}
+
+const DEFAULT_RATE_LIMIT_CONFIG: InferenceRateLimitConfig = {
+  maxRequestsPerWindow: 40,
+  windowMs: 60_000,
+  maxConcurrentCloud: 4
+};
+
+let activeRateLimitConfig: InferenceRateLimitConfig = { ...DEFAULT_RATE_LIMIT_CONFIG };
+const cloudRequestTimestampsByActor = new Map<string, number[]>();
+let inFlightCloudCount = 0;
+
+export function resetHybridInferenceRateLimiterForTests(): void {
+  activeRateLimitConfig = { ...DEFAULT_RATE_LIMIT_CONFIG };
+  cloudRequestTimestampsByActor.clear();
+  inFlightCloudCount = 0;
+}
+
+export function configureHybridInferenceRateLimiterForTests(
+  overrides: Partial<InferenceRateLimitConfig>
+): void {
+  activeRateLimitConfig = {
+    ...DEFAULT_RATE_LIMIT_CONFIG,
+    ...overrides
+  };
+}
+
+function checkAndReserveCloudRateSlot(actorKey: string): {
+  allowed: boolean;
+  reasonCode?: 'concurrency' | 'burst';
+} {
+  if (inFlightCloudCount >= activeRateLimitConfig.maxConcurrentCloud) {
+    return { allowed: false, reasonCode: 'concurrency' };
+  }
+  const now = Date.now();
+  const windowStart = now - activeRateLimitConfig.windowMs;
+  const existing = (cloudRequestTimestampsByActor.get(actorKey) || []).filter(
+    (ts) => ts >= windowStart
+  );
+  if (existing.length >= activeRateLimitConfig.maxRequestsPerWindow) {
+    cloudRequestTimestampsByActor.set(actorKey, existing);
+    return { allowed: false, reasonCode: 'burst' };
+  }
+  existing.push(now);
+  cloudRequestTimestampsByActor.set(actorKey, existing);
+  inFlightCloudCount += 1;
+  return { allowed: true };
+}
+
 function extractJsonFromText<T>(raw: string): T | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -601,6 +654,62 @@ export async function executeHybridInference<T = string>(
     effectiveSdkMode === InferenceMode.PREFER_IN_CLOUD ||
     (effectiveSdkMode === InferenceMode.PREFER_ON_DEVICE && !localReady);
 
+  let reservedCloudSlot = false;
+  if (cloudMayBeUsed && request.cloudConsentGranted === true) {
+    const actorKey = (request.userId || '__anonymous__').trim() || '__anonymous__';
+    const slotCheck = checkAndReserveCloudRateSlot(actorKey);
+    if (!slotCheck.allowed) {
+      const durationMs = performance.now() - startedAt;
+      const limitMsg =
+        slotCheck.reasonCode === 'concurrency'
+          ? locale === 'ar'
+            ? 'يوجد عدد كبير من طلبات الذكاء السحابي قيد التنفيذ حالياً. انتظر اكتمال الطلبات الجارية.'
+            : 'Too many concurrent Cloud AI requests are currently in flight. Please wait for active requests to finish.'
+          : locale === 'ar'
+            ? 'تم تجاوز الحد المؤقت لمعدل طلبات الذكاء السحابي. يرجى الانتظار دقيقة قبل إعادة المحاولة.'
+            : 'Cloud AI client rate limit reached for this session. Please wait briefly before retrying.';
+      await logAIExecution({
+        userId: request.userId,
+        emailVerified: request.emailVerified,
+        taskKey: request.taskKey,
+        statusIndicator: 'FAILED',
+        sdkInferenceSource: null,
+        requestedMode,
+        modelIdentifier: 'rate_limit_blocked',
+        durationMs,
+        fallbackOccurred: false,
+        failureCategory: 'quota',
+        failurePhase: currentPhase,
+        errorMessage: limitMsg
+      });
+      return {
+        ok: false,
+        data: null,
+        rawText: '',
+        statusIndicator: 'FAILED',
+        sdkInferenceSource: null,
+        requestedMode,
+        effectiveSdkMode,
+        modelIdentifier: 'rate_limit_blocked',
+        requestedModelIdentifier: primaryCloudModelName,
+        executedAt,
+        durationMs,
+        fallbackOccurred: false,
+        failureCategory: 'quota',
+        failurePhase: currentPhase,
+        errorMessage: limitMsg
+      };
+    }
+    reservedCloudSlot = true;
+  }
+
+  const releaseCloudSlot = () => {
+    if (reservedCloudSlot) {
+      inFlightCloudCount = Math.max(0, inFlightCloudCount - 1);
+      reservedCloudSlot = false;
+    }
+  };
+
   const requestController = new AbortController();
   let timedOut = false;
   let callerAborted = false;
@@ -639,6 +748,7 @@ export async function executeHybridInference<T = string>(
         requestController.signal
       );
     } catch (abortErr) {
+      releaseCloudSlot();
       if (request.signal) {
         request.signal.removeEventListener('abort', onCallerAbort);
       }
@@ -692,6 +802,7 @@ export async function executeHybridInference<T = string>(
       };
     }
     if (!appCheckCheck.ok) {
+      releaseCloudSlot();
       if (request.signal) {
         request.signal.removeEventListener('abort', onCallerAbort);
       }
@@ -1148,6 +1259,7 @@ export async function executeHybridInference<T = string>(
       errorMessage: friendlyMsg
     };
   } finally {
+    releaseCloudSlot();
     clearTimeout(timer);
     if (request.signal) {
       request.signal.removeEventListener('abort', onCallerAbort);

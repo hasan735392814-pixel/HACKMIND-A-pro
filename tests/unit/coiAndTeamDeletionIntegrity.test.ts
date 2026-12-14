@@ -20,6 +20,9 @@ vi.mock('firebase/firestore', () => ({
   })),
   query: vi.fn((col) => col),
   where: vi.fn((field, op, val) => ({ field, op, val })),
+  limit: vi.fn((n: number) => ({ __limit: n })),
+  orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
+  startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
   setDoc: vi.fn(),
@@ -166,6 +169,47 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
         submissionIds: ['sub_1']
       })
     ).rejects.toThrow(/approved participant as a judge/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+
+  it('blocks assigning a judge when COI exists on the 5th submission via linked team leaderId/ownerId/memberIds or project owner', async () => {
+    mockGetDoc.mockImplementation(async (ref: { col?: string; id?: string }) => {
+      if (ref?.col === 'judgeAssignments') return { exists: () => false };
+      if (ref?.col === 'hackathons') return { exists: () => true, data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false }) };
+      if (ref?.col === 'submissions') {
+        if (ref.id === 'sub_5') {
+          return {
+            exists: () => true,
+            id: 'sub_5',
+            data: () => ({ id: 'sub_5', ownerId: 'other_p', memberIds: ['other_p'], teamId: 'team_5', projectId: 'proj_5', status: 'submitted' })
+          };
+        }
+        return {
+          exists: () => true,
+          id: ref.id,
+          data: () => ({ id: ref.id, ownerId: 'other_p', memberIds: ['other_p'], status: 'submitted' })
+        };
+      }
+      if (ref?.col === 'teams' && ref.id === 'team_5') {
+        return {
+          exists: () => true,
+          id: 'team_5',
+          data: () => ({ id: 'team_5', ownerId: 'judge_coi_5', leaderId: 'other_p', memberIds: ['other_p'] })
+        };
+      }
+      return { exists: () => false };
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_1',
+        organizerId: 'org_1',
+        judgeId: 'judge_coi_5',
+        judgeName: 'Judge Five',
+        submissionIds: ['sub_1', 'sub_2', 'sub_3', 'sub_4', 'sub_5']
+      })
+    ).rejects.toThrow(/member of the linked team \(conflict of interest\)/i);
+    expect(mockGetDoc).toHaveBeenCalledWith(expect.objectContaining({ col: 'teams', id: 'team_5' }));
     expect(mockBatchCommit).not.toHaveBeenCalled();
   });
 

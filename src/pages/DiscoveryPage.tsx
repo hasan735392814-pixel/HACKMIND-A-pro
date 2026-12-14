@@ -26,6 +26,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  ConfirmDialog,
   EmptyStateCard,
   INPUT_CLS,
   PageHeader,
@@ -54,6 +55,7 @@ export function DiscoveryPage() {
   const [motivation, setMotivation] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmWithdrawRegId, setConfirmWithdrawRegId] = useState<string | null>(null);
+  const [confirmDeleteReg, setConfirmDeleteReg] = useState<HackathonRegistration | null>(null);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -264,20 +266,29 @@ export function DiscoveryPage() {
         });
       }
 
+      const isManual = hackathon.registrationApprovalMode === 'manual';
       await createNotification({
         userId: user.uid,
         type: 'registration',
-        title: `Registration Approved: ${hackathon.title}`,
-        message: `Your registration for ${hackathon.title} is approved and active. You can now create or join a team.`,
+        title: isManual
+          ? `Registration Submitted: ${hackathon.title}`
+          : `Registration Approved: ${hackathon.title}`,
+        message: isManual
+          ? `Your registration request for ${hackathon.title} is pending organizer review.`
+          : `Your registration for ${hackathon.title} is approved and active. You can now create or join a team.`,
         link: '/app/builder'
       }).catch(() => {});
 
       const updatedRegs = await listUserRegistrations(user.uid);
       setRegistrations(updatedRegs);
       setFeedback(
-        locale === 'ar'
-          ? 'تم تأكيد تسجيلك والموافقة عليه تلقائياً! يمكنك الآن إنشاء فريق أو الانضمام إلى فريق.'
-          : 'Registration confirmed and approved! You can now create or join a team.'
+        isManual
+          ? locale === 'ar'
+            ? 'تم إرسال طلب تسجيلك بنجاح! بانتظار موافقة المنظّم قبل إنشاء أو الانضمام إلى فريق.'
+            : 'Registration submitted! Awaiting organizer approval before creating or joining a team.'
+          : locale === 'ar'
+            ? 'تم تأكيد تسجيلك والموافقة عليه تلقائياً! يمكنك الآن إنشاء فريق أو الانضمام إلى فريق.'
+            : 'Registration confirmed and approved! You can now create or join a team.'
       );
       setMotivation('');
     } catch (err) {
@@ -776,9 +787,13 @@ export function DiscoveryPage() {
                             ? locale === 'ar'
                               ? 'لقد قمت بسحب تسجيلك. يمكنك إعادة التقديم قبل الموعد النهائي أو حذف السجل.'
                               : 'You withdrew this registration. You may re-apply below before the deadline or delete the record.'
-                            : locale === 'ar'
-                              ? 'تسجيلك قيد الانتظار حالياً. يمكنك تأكيده وتفعيله فوراً لإنشاء أو الانضمام إلى فريق.'
-                              : 'Your registration is still pending. Confirm below to activate it immediately for team creation and joining.'}
+                            : selected.registrationApprovalMode === 'manual'
+                              ? locale === 'ar'
+                                ? 'طلب تسجيلك بانتظار مراجعة وموافقة المنظّم قبل تمكين إنشاء أو الانضمام إلى فريق.'
+                                : 'Your registration is awaiting organizer approval before you can create or join a team.'
+                              : locale === 'ar'
+                                ? 'تسجيلك قيد الانتظار حالياً. يمكنك تأكيده وتفعيله فوراً لإنشاء أو الانضمام إلى فريق.'
+                                : 'Your registration is still pending. Confirm below to activate it immediately for team creation and joining.'}
                     </span>
                     {selectedReg.status === 'approved' && (
                       <div className="flex flex-wrap gap-2 pt-1">
@@ -805,6 +820,7 @@ export function DiscoveryPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     {selectedReg.status === 'pending' &&
+                      selected.registrationApprovalMode !== 'manual' &&
                       emailVerified &&
                       !isDeadlinePassed(selected.registrationDeadline) && (
                         <button
@@ -831,7 +847,7 @@ export function DiscoveryPage() {
                       <button
                         type="button"
                         disabled={submitting}
-                        onClick={() => void handleDeleteReg(selectedReg)}
+                        onClick={() => setConfirmDeleteReg(selectedReg)}
                         className="rounded border border-red-500/50 px-2.5 py-1 text-[11px] font-semibold text-red-600 dark:text-red-300 hover:bg-red-500/10"
                       >
                         {t.common.delete}
@@ -945,6 +961,28 @@ export function DiscoveryPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteReg)}
+        tone="danger"
+        busy={submitting}
+        title={locale === 'ar' ? 'حذف سجل التسجيل' : 'Delete Registration Record'}
+        description={
+          locale === 'ar'
+            ? 'هل أنت متأكد من حذف سجل التسجيل هذا نهائياً؟'
+            : 'Are you sure you want to permanently delete this registration record?'
+        }
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setConfirmDeleteReg(null)}
+        onConfirm={() => {
+          const target = confirmDeleteReg;
+          setConfirmDeleteReg(null);
+          if (target) {
+            void handleDeleteReg(target);
+          }
+        }}
+      />
     </div>
   );
 }

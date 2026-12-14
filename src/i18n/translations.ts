@@ -31,25 +31,25 @@ export const translations = {
       profile: 'Profile & Privacy'
     },
     landing: {
-      heroTitle: 'Build, mentor, and judge hackathons with verifiable hybrid intelligence.',
+      heroTitle: 'The Premier Platform for Intelligent, Evidence-Based Hackathons',
       heroSubtitle:
-        'HACKMIND AI PRO connects organizers, builders, judges, and sponsors on one bilingual platform powered by Firebase AI Logic — running on-device when supported and cloud Gemini when needed.',
+        'Empowering organizers, builders, judges, and sponsors with verified hybrid AI — running on-device with Gemini Nano for instant responsiveness and scaling securely with Firebase AI Logic in the cloud.',
       heroPrimaryCta: 'Launch Workspace',
       heroSecondaryCta: 'Explore Hackathons',
-      hybridSectionTitle: 'Hybrid Intelligence Architecture',
+      hybridSectionTitle: 'Engineered with Hybrid AI Intelligence',
       hybridSectionDesc:
-        'Every AI operation executes through Firebase AI Logic with explicit mode routing and verified inference-source reporting — never guessing or mislabeling where inference ran.',
-      featuresTitle: 'Complete Hackathon Lifecycle',
+        'HACKMIND AI PRO orchestrates intelligent operations through a dual-tier architecture: privacy-preserving on-device execution via Gemini Nano and deep analytical reasoning through Firebase AI Logic in the cloud.',
+      featuresTitle: 'Complete Hackathon Lifecycle Management',
       howItWorksTitle: 'How HACKMIND AI PRO Operates',
-      rolesTitle: 'Built for Every Competition Role',
-      discoveryPreviewTitle: 'Active & Upcoming Hackathons',
+      rolesTitle: 'Purpose-Built for Every Competition Stakeholder',
+      discoveryPreviewTitle: 'Featured & Upcoming Competitions',
       discoveryPreviewEmpty:
-        'No published hackathons are live in Firestore yet. Sign in as an organizer to create and publish the first competition.',
+        'No published competitions are live yet. Sign in as an organizer to launch the inaugural competition.',
       faqTitle: 'Frequently Asked Questions',
       footerDocs: 'Documentation',
-      footerPrivacy: 'Privacy & AI Consent',
-      footerTerms: 'Terms',
-      footerContact: 'Contact'
+      footerPrivacy: 'Privacy & Data Governance',
+      footerTerms: 'Terms of Service',
+      footerContact: 'Enterprise Support'
     },
     auth: {
       titleSignIn: 'Sign in to HACKMIND AI PRO',
@@ -199,25 +199,25 @@ export const translations = {
       profile: 'الملف الشخصي والخصوصية'
     },
     landing: {
-      heroTitle: 'أنشئ وأدر وحكّم الهاكاثونات بذكاء اصطناعي هجين موثوق.',
+      heroTitle: 'المنصة الرائدة لإدارة وتحكيم الهاكاثونات بالذكاء الاصطناعي والأدلة الموثقة',
       heroSubtitle:
-        'منصة ثنائية اللغة تربط المنظمين والمبتكرين والمحكمين والرعاة عبر Firebase AI Logic — لتنفيذ الاستدلال على الجهاز عند توفره وفي السحابة عند الحاجة.',
-      heroPrimaryCta: 'افتح مساحة العمل',
-      heroSecondaryCta: 'استكشف الهاكاثونات',
-      hybridSectionTitle: 'معمارية الذكاء الهجين',
+        'تمكين منظمي الهاكاثونات والمبتكرين ولجان التحكيم والرعاة عبر معمارية ذكاء اصطناعي هجين — استدلال فوري على الجهاز عبر Gemini Nano، ومعالجة سحابية عميقة وآمنة عبر Firebase AI Logic.',
+      heroPrimaryCta: 'دخول مساحة العمل',
+      heroSecondaryCta: 'استكشاف الهاكاثونات',
+      hybridSectionTitle: 'معمارية الذكاء الاصطناعي الهجين',
       hybridSectionDesc:
-        'يتم تنفيذ كل عملية ذكاء اصطناعي عبر Firebase AI Logic مع توجيه صريح للأوضاع والتحقق الحقيقي من مصدر التنفيذ دون أي ادعاء غير دقيق.',
-      featuresTitle: 'دورة حياة الهاكاثون الكاملة',
+        'تعتمد HACKMIND AI PRO على معمارية مزدوجة متطورة تجمع بين معالجة البيانات محلياً على الجهاز عبر Gemini Nano لحماية الخصوصية، والتحليل الاستدلالي المتعمق عبر Firebase AI Logic في السحابة.',
+      featuresTitle: 'إدارة دورة حياة الهاكاثون الشاملة',
       howItWorksTitle: 'كيف تعمل منصة HACKMIND AI PRO',
-      rolesTitle: 'مصممة لكل دور في المنافسة',
-      discoveryPreviewTitle: 'الهاكاثونات النشطة والقادمة',
+      rolesTitle: 'أدوات متخصصة لكل طرف في منظومة المنافسة',
+      discoveryPreviewTitle: 'الهاكاثونات البارزة والمقبلة',
       discoveryPreviewEmpty:
-        'لا توجد هاكاثونات منشورة في قاعدة البيانات حالياً. سجل الدخول بصفتك منظماً لإنشاء ونشر أول هاكاثون.',
+        'لا توجد هاكاثونات منشورة حالياً في قاعدة البيانات. سجّل الدخول كمنظم لإطلاق ونشر أول منافسة.',
       faqTitle: 'الأسئلة الشائعة',
-      footerDocs: 'التوثيق',
-      footerPrivacy: 'الخصوصية وموافقة الذكاء السحابي',
-      footerTerms: 'الشروط',
-      footerContact: 'تواصل معنا'
+      footerDocs: 'التوثيق التقني',
+      footerPrivacy: 'الخصوصية وحوكمة البيانات',
+      footerTerms: 'شروط الخدمة',
+      footerContact: 'الدعم الفني والشركات'
     },
     auth: {
       titleSignIn: 'تسجيل الدخول إلى HACKMIND AI PRO',

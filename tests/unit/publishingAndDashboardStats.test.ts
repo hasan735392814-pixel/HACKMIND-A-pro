@@ -16,6 +16,9 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_, col: string, id: string) => ({ col, id, path: `${col}/${id}` })),
   query: vi.fn((col, ...constraints) => ({ col, constraints })),
   where: (field: string, op: string, value: unknown) => mockWhere(field, op, value),
+  limit: vi.fn((n: number) => ({ __limit: n })),
+  orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
+  startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
@@ -266,6 +269,67 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
     expect((written.technologies as string[]).length).toBe(4);
     expect((written.prizes as string[]).length).toBe(2);
     expect((written.sponsors as string[]).length).toBe(1);
+  });
+
+  it('resolves topRankings as rankings fallback in listPublishedResults and getHackathonResults when rankings array is empty', async () => {
+    const mockTopRankings = [
+      {
+        submissionId: 'sub_1',
+        teamId: 'team_1',
+        teamName: 'Team Alpha',
+        projectTitle: 'AI Auditor',
+        track: 'AI Agents',
+        averageScore: 92.5,
+        normalizedScore: 94.0,
+        judgeCount: 2,
+        disagreementSpread: 3.0,
+        anomalyFlag: false,
+        rank: 1,
+        explanation: 'Top ranked project'
+      }
+    ];
+
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'hack_top_1',
+          data: () => ({
+            hackathonId: 'hack_top_1',
+            organizerId: 'org_1',
+            published: true,
+            rankings: [],
+            topRankings: mockTopRankings,
+            totalEntries: 1
+          })
+        }
+      ]
+    });
+
+    const { listPublishedResults, getHackathonResults } = await import(
+      '../../src/services/firebase/firestoreService'
+    );
+
+    const published = await listPublishedResults();
+    expect(published).toHaveLength(1);
+    expect(published[0].rankings).toEqual(mockTopRankings);
+    expect(published[0].totalEntries).toBe(1);
+
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        hackathonId: 'hack_top_1',
+        organizerId: 'org_1',
+        published: true,
+        rankings: [],
+        topRankings: mockTopRankings,
+        totalEntries: 1
+      })
+    });
+    mockGetDocs.mockResolvedValueOnce({ docs: [] }); // entries subcollection empty or unreadable
+
+    const singleRes = await getHackathonResults('hack_top_1');
+    expect(singleRes).not.toBeNull();
+    expect(singleRes?.rankings).toEqual(mockTopRankings);
   });
 });
 

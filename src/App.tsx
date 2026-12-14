@@ -142,7 +142,7 @@ export default function App() {
                   path="/app/teams"
                   element={
                     <ProtectedRoute>
-                      <RoleGuard allowedRoles={['participant', 'organizer']}>
+                      <RoleGuard allowedRoles={['participant', 'organizer', 'admin']}>
                         <TeamsMatchingPage />
                       </RoleGuard>
                     </ProtectedRoute>
@@ -162,7 +162,7 @@ export default function App() {
                   path="/app/submissions"
                   element={
                     <ProtectedRoute>
-                      <RoleGuard allowedRoles={['participant', 'organizer']}>
+                      <RoleGuard allowedRoles={['participant', 'organizer', 'admin']}>
                         <SubmissionsPage />
                       </RoleGuard>
                     </ProtectedRoute>
@@ -173,7 +173,7 @@ export default function App() {
                   path="/app/judging-v2"
                   element={
                     <ProtectedRoute>
-                      <RoleGuard allowedRoles={['judge', 'organizer']}>
+                      <RoleGuard allowedRoles={['judge', 'organizer', 'admin']}>
                         <EvidenceJudgingPage />
                       </RoleGuard>
                     </ProtectedRoute>
@@ -183,7 +183,7 @@ export default function App() {
                   path="/app/sponsors"
                   element={
                     <ProtectedRoute>
-                      <RoleGuard allowedRoles={['organizer', 'sponsor']}>
+                      <RoleGuard allowedRoles={['organizer', 'sponsor', 'admin']}>
                         <SponsorAnalyticsPage />
                       </RoleGuard>
                     </ProtectedRoute>

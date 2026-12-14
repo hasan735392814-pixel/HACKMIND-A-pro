@@ -44,16 +44,36 @@ export function SponsorAnalyticsPage() {
 
   const fetchAnalyticsData = useCallback(async () => {
     if (!user) return null;
-    const [hacks, res, spns] = await Promise.all([
-      listPublishedHackathons().catch(() => []),
-      listPublishedResults().catch(() => []),
-      listSponsorRecords(user.uid).catch(() => [])
+    const [hacksRes, resRes, spnsRes] = await Promise.allSettled([
+      listPublishedHackathons(),
+      listPublishedResults(),
+      listSponsorRecords(user.uid)
     ]);
-    return { hacks, res, spns };
+    const loadErrors: string[] = [];
+    const hacks =
+      hacksRes.status === 'fulfilled'
+        ? hacksRes.value
+        : (loadErrors.push(formatActionableError(hacksRes.reason, 'Failed to load hackathons')), []);
+    const res =
+      resRes.status === 'fulfilled'
+        ? resRes.value
+        : (loadErrors.push(formatActionableError(resRes.reason, 'Failed to load published results')),
+          []);
+    const spns =
+      spnsRes.status === 'fulfilled'
+        ? spnsRes.value
+        : (loadErrors.push(formatActionableError(spnsRes.reason, 'Failed to load sponsor records')),
+          []);
+    return { hacks, res, spns, loadErrors };
   }, [user]);
 
   const applyAnalyticsData = useCallback(
     (data: NonNullable<Awaited<ReturnType<typeof fetchAnalyticsData>>>) => {
+      if (data.loadErrors.length > 0) {
+        setErrorMsg(data.loadErrors.join(' · '));
+      } else {
+        setErrorMsg('');
+      }
       setHackathons(data.hacks);
       setResults(data.res);
       setSponsors(data.spns);
@@ -290,15 +310,20 @@ export function SponsorAnalyticsPage() {
                       {hackathonTitleById.get(res.hackathonId) || res.hackathonId}
                     </div>
                     <div className="space-y-1">
-                      {res.rankings.slice(0, 3).map((r) => (
-                        <div key={r.submissionId} className="flex items-center justify-between gap-2">
-                          <span className="text-slate-700 dark:text-slate-300">
-                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">#{r.rank}</span>{' '}
-                            {r.projectTitle} ({r.teamName})
-                          </span>
-                          <span className="font-mono tabular-nums text-slate-500">{r.averageScore.toFixed(1)}</span>
-                        </div>
-                      ))}
+                      {((Array.isArray(res.rankings) && res.rankings.length > 0
+                        ? res.rankings
+                        : res.topRankings) || []
+                      )
+                        .slice(0, 3)
+                        .map((r) => (
+                          <div key={r.submissionId} className="flex items-center justify-between gap-2">
+                            <span className="text-slate-700 dark:text-slate-300">
+                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">#{r.rank}</span>{' '}
+                              {r.projectTitle} ({r.teamName})
+                            </span>
+                            <span className="font-mono tabular-nums text-slate-500">{r.averageScore.toFixed(1)}</span>
+                          </div>
+                        ))}
                     </div>
                   </div>
                 ))}

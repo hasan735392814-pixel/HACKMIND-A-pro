@@ -232,6 +232,52 @@ async function seedTeam(params: {
   return { token, proof, verifierHash };
 }
 
+async function seedV2Assignment(params: {
+  hackathonId: string;
+  organizerId: string;
+  judgeId: string;
+  judgeName?: string;
+  submissionIds: string[];
+  status?: 'invited' | 'accepted' | 'declined';
+  conflictDeclared?: boolean;
+  targetStatus?: 'assigned' | 'under_review' | 'completed' | 'removed' | 'conflict';
+}) {
+  const assignmentId = `${params.hackathonId}_${params.judgeId}`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const now = Timestamp.now();
+    await setDoc(doc(db, 'judgeAssignments', assignmentId), {
+      id: assignmentId,
+      hackathonId: params.hackathonId,
+      organizerId: params.organizerId,
+      judgeId: params.judgeId,
+      judgeName: params.judgeName ?? `Judge ${params.judgeId}`,
+      assignedSubmissionIds: params.submissionIds,
+      assignmentVersion: 'v2_targets',
+      conflictDeclared: params.conflictDeclared ?? false,
+      conflictNotes: '',
+      status: params.status ?? 'accepted',
+      createdAt: now,
+      updatedAt: now
+    });
+    for (const subId of params.submissionIds) {
+      await setDoc(doc(db, 'judgeAssignments', assignmentId, 'targets', subId), {
+        id: subId,
+        assignmentId,
+        hackathonId: params.hackathonId,
+        organizerId: params.organizerId,
+        judgeId: params.judgeId,
+        submissionId: subId,
+        status: params.targetStatus ?? 'assigned',
+        conflictDeclared: false,
+        conflictNotes: '',
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+  });
+}
+
 function buildJoinByCodeBatch(
   db: ReturnType<ReturnType<typeof verifiedCtx>['firestore']>,
   params: { teamId: string; uid: string; displayName: string; proof: string }
@@ -844,19 +890,14 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_1_j1'), {
-          id: 'hack_1_j1',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          judgeId: 'j1',
-          judgeName: 'Judge 1',
-          assignedSubmissionIds: ['sub_1'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'j1',
+        judgeName: 'Judge 1',
+        submissionIds: ['sub_1'],
+        status: 'accepted',
+        conflictDeclared: false
       });
 
       const orgDb = verifiedCtx('org1').firestore();
@@ -886,19 +927,14 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'under_review'
       });
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_1_j1'), {
-          id: 'hack_1_j1',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          judgeId: 'j1',
-          judgeName: 'Judge 1',
-          assignedSubmissionIds: ['sub_1'],
-          conflictDeclared: false,
-          status: 'invited',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'j1',
+        judgeName: 'Judge 1',
+        submissionIds: ['sub_1'],
+        status: 'invited',
+        conflictDeclared: false
       });
 
       const jDb = verifiedCtx('j1').firestore();
@@ -959,31 +995,21 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'under_review'
       });
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_1_owner_judge'), {
-          id: 'hack_1_owner_judge',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          judgeId: 'owner_judge',
-          judgeName: 'Self Judge',
-          assignedSubmissionIds: ['sub_1'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_1_j2'), {
-          id: 'hack_1_j2',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          judgeId: 'j2',
-          judgeName: 'Judge 2',
-          assignedSubmissionIds: ['sub_1'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'owner_judge',
+        judgeName: 'Self Judge',
+        submissionIds: ['sub_1'],
+        status: 'accepted'
+      });
+      await seedV2Assignment({
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'j2',
+        judgeName: 'Judge 2',
+        submissionIds: ['sub_1'],
+        status: 'accepted'
       });
 
       const selfDb = verifiedCtx('owner_judge').firestore();
@@ -1539,9 +1565,23 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         judgeId: 'j1',
         judgeName: 'Judge 1',
         assignedSubmissionIds: ['sub_w8'],
+        assignmentVersion: 'v2_targets',
         conflictDeclared: false,
         conflictNotes: '',
         status: 'invited',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      batch.set(doc(orgDb, 'judgeAssignments', 'hack_1_j1', 'targets', 'sub_w8'), {
+        id: 'sub_w8',
+        assignmentId: 'hack_1_j1',
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'j1',
+        submissionId: 'sub_w8',
+        status: 'assigned',
+        conflictDeclared: false,
+        conflictNotes: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -1570,20 +1610,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'under_review'
       });
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_1_j1'), {
-          id: 'hack_1_j1',
-          hackathonId: 'hack_1',
-          organizerId: 'org1',
-          judgeId: 'j1',
-          judgeName: 'Judge 1',
-          assignedSubmissionIds: ['sub_1'],
-          conflictDeclared: false,
-          conflictNotes: '',
-          status: 'invited',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_1',
+        organizerId: 'org1',
+        judgeId: 'j1',
+        judgeName: 'Judge 1',
+        submissionIds: ['sub_1'],
+        status: 'invited'
       });
 
       const jDb = verifiedCtx('j1').firestore();
@@ -2554,7 +2587,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       const initialSnap = await assertSucceeds(getDoc(doc(org1Db, 'judgeAssignments', assignmentId)));
       expect(initialSnap.exists()).toBe(false);
 
-      // First-time create via batch succeeds
+      // First-time create via batch succeeds (v2_targets parent + target subdoc)
       const batch = writeBatch(org1Db);
       batch.set(doc(org1Db, 'judgeAssignments', assignmentId), {
         id: assignmentId,
@@ -2563,9 +2596,23 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         judgeId: 'j1',
         judgeName: 'Judge 1',
         assignedSubmissionIds: ['sub_m3abc_9f8e7d'],
+        assignmentVersion: 'v2_targets',
         conflictDeclared: false,
         conflictNotes: '',
         status: 'invited',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      batch.set(doc(org1Db, 'judgeAssignments', assignmentId, 'targets', 'sub_m3abc_9f8e7d'), {
+        id: 'sub_m3abc_9f8e7d',
+        assignmentId,
+        hackathonId: prodHackId,
+        organizerId: 'org1',
+        judgeId: 'j1',
+        submissionId: 'sub_m3abc_9f8e7d',
+        status: 'assigned',
+        conflictDeclared: false,
+        conflictNotes: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -2609,57 +2656,42 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'under_review'
       });
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore();
-        await setDoc(doc(db, 'judgeAssignments', `${prodHackId}_j1`), {
-          id: `${prodHackId}_j1`,
-          hackathonId: prodHackId,
-          organizerId: 'org1',
-          judgeId: 'j1',
-          judgeName: 'Judge 1',
-          assignedSubmissionIds: [prodSubId],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-        await setDoc(doc(db, 'judgeAssignments', `${prodHackId}_j_invited`), {
-          id: `${prodHackId}_j_invited`,
-          hackathonId: prodHackId,
-          organizerId: 'org1',
-          judgeId: 'j_invited',
-          judgeName: 'Judge Invited',
-          assignedSubmissionIds: [prodSubId],
-          conflictDeclared: false,
-          status: 'invited',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-        await setDoc(doc(db, 'judgeAssignments', `${prodHackId}_j_conflict`), {
-          id: `${prodHackId}_j_conflict`,
-          hackathonId: prodHackId,
-          organizerId: 'org1',
-          judgeId: 'j_conflict',
-          judgeName: 'Judge Conflict',
-          assignedSubmissionIds: [prodSubId],
-          conflictDeclared: true,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-        // Self-judging assignment seeded for participant p1 to verify memberIds guard on initial get
-        await setDoc(doc(db, 'judgeAssignments', `${prodHackId}_p1`), {
-          id: `${prodHackId}_p1`,
-          hackathonId: prodHackId,
-          organizerId: 'org1',
-          judgeId: 'p1',
-          judgeName: 'Self Member',
-          assignedSubmissionIds: [prodSubId],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: prodHackId,
+        organizerId: 'org1',
+        judgeId: 'j1',
+        judgeName: 'Judge 1',
+        submissionIds: [prodSubId],
+        status: 'accepted',
+        conflictDeclared: false
+      });
+      await seedV2Assignment({
+        hackathonId: prodHackId,
+        organizerId: 'org1',
+        judgeId: 'j_invited',
+        judgeName: 'Judge Invited',
+        submissionIds: [prodSubId],
+        status: 'invited',
+        conflictDeclared: false
+      });
+      await seedV2Assignment({
+        hackathonId: prodHackId,
+        organizerId: 'org1',
+        judgeId: 'j_conflict',
+        judgeName: 'Judge Conflict',
+        submissionIds: [prodSubId],
+        status: 'accepted',
+        conflictDeclared: true
+      });
+      // Self-judging assignment seeded for participant p1 to verify live COI guard on initial get
+      await seedV2Assignment({
+        hackathonId: prodHackId,
+        organizerId: 'org1',
+        judgeId: 'p1',
+        judgeName: 'Self Member',
+        submissionIds: [prodSubId],
+        status: 'accepted',
+        conflictDeclared: false
       });
 
       const evalId = `${prodSubId}_j1`;
@@ -3394,19 +3426,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         memberIds: ['p1'],
         status: 'under_review'
       });
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_rubric_j1'), {
-          id: 'hack_rubric_j1',
-          hackathonId: 'hack_rubric',
-          organizerId: 'org1',
-          judgeId: 'j1',
-          judgeName: 'Judge 1',
-          assignedSubmissionIds: ['sub_r1'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_rubric',
+        organizerId: 'org1',
+        judgeId: 'j1',
+        judgeName: 'Judge 1',
+        submissionIds: ['sub_r1'],
+        status: 'accepted'
       });
 
       const jDb = verifiedCtx('j1').firestore();
@@ -3828,19 +3854,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           memberIds: ['p_m'],
           status: 'under_review'
         });
-        await testEnv.withSecurityRulesDisabled(async (ctx) => {
-          await setDoc(doc(ctx.firestore(), 'judgeAssignments', `${hackathonId}_j_m`), {
-            id: `${hackathonId}_j_m`,
-            hackathonId,
-            organizerId: 'org_m',
-            judgeId: 'j_m',
-            judgeName: 'Matrix Judge',
-            assignedSubmissionIds: [submissionId],
-            conflictDeclared: false,
-            status: 'accepted',
-            createdAt: Timestamp.now(),
-            updatedAt: Timestamp.now()
-          });
+        await seedV2Assignment({
+          hackathonId,
+          organizerId: 'org_m',
+          judgeId: 'j_m',
+          judgeName: 'Matrix Judge',
+          submissionIds: [submissionId],
+          status: 'accepted'
         });
 
         const jDb = verifiedCtx('j_m').firestore();
@@ -4235,19 +4255,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       const jDb = verifiedCtx('j_rev').firestore();
 
       // Declined assignment must fail initial evaluation creation
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_rev_j_rev'), {
-          id: 'hack_rev_j_rev',
-          hackathonId: 'hack_rev',
-          organizerId: 'org_rev',
-          judgeId: 'j_rev',
-          judgeName: 'Judge Rev',
-          assignedSubmissionIds: ['sub_rev'],
-          conflictDeclared: false,
-          status: 'declined',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_rev',
+        organizerId: 'org_rev',
+        judgeId: 'j_rev',
+        judgeName: 'Judge Rev',
+        submissionIds: ['sub_rev'],
+        status: 'declined'
       });
       await assertFails(
         setDoc(doc(jDb, 'evaluations', 'sub_rev_j_rev'), {
@@ -4311,10 +4325,10 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      // 1) Organizer unassigns submission during active draft -> all subsequent judge writes/submit DENIED
+      // 1) Organizer unassigns submission target during active draft -> all subsequent judge writes/submit DENIED
       await assertSucceeds(
-        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_rev_j_rev'), {
-          assignedSubmissionIds: [],
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_rev_j_rev', 'targets', 'sub_rev'), {
+          status: 'removed',
           updatedAt: serverTimestamp()
         })
       );
@@ -4358,10 +4372,10 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
 
-      // 2) Restore assignment, then judge declines mid-draft -> all subsequent writes/submit DENIED
+      // 2) Restore target assignment, then judge declines mid-draft -> all subsequent writes/submit DENIED
       await assertSucceeds(
-        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_rev_j_rev'), {
-          assignedSubmissionIds: ['sub_rev'],
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_rev_j_rev', 'targets', 'sub_rev'), {
+          status: 'assigned',
           updatedAt: serverTimestamp()
         })
       );
@@ -4383,6 +4397,14 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         updateDoc(doc(jDb, 'judgeAssignments', 'hack_rev_j_rev'), {
           status: 'declined',
           conflictDeclared: true,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(jDb, 'judgeAssignments', 'hack_rev_j_rev', 'targets', 'sub_rev'), {
+          status: 'conflict',
+          conflictDeclared: true,
+          conflictNotes: 'Declined assignment COI',
           updatedAt: serverTimestamp()
         })
       );
@@ -4460,19 +4482,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         memberIds: ['owner_conc'],
         status: 'under_review'
       });
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_conc_j_conc'), {
-          id: 'hack_conc_j_conc',
-          hackathonId: 'hack_conc',
-          organizerId: 'org_conc',
-          judgeId: 'j_conc',
-          judgeName: 'Judge Conc',
-          assignedSubmissionIds: ['sub_conc'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_conc',
+        organizerId: 'org_conc',
+        judgeId: 'j_conc',
+        judgeName: 'Judge Conc',
+        submissionIds: ['sub_conc'],
+        status: 'accepted'
       });
 
       // Two independent client Firestore handles for the same judge (simulating two browser tabs)
@@ -4636,19 +4652,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         memberIds: ['owner_mid'],
         status: 'under_review'
       });
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_mid_j_mid'), {
-          id: 'hack_mid_j_mid',
-          hackathonId: 'hack_mid',
-          organizerId: 'org_mid',
-          judgeId: 'j_mid',
-          judgeName: 'Judge Mid',
-          assignedSubmissionIds: ['sub_mid'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_mid',
+        organizerId: 'org_mid',
+        judgeId: 'j_mid',
+        judgeName: 'Judge Mid',
+        submissionIds: ['sub_mid'],
+        status: 'accepted'
       });
 
       const jDb = verifiedCtx('j_mid').firestore();
@@ -5221,19 +5231,13 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         memberIds: ['p_r8'],
         status: 'under_review'
       });
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_r8_j_r8'), {
-          id: 'hack_r8_j_r8',
-          hackathonId: 'hack_r8',
-          organizerId: 'org_r8',
-          judgeId: 'j_r8',
-          judgeName: 'Judge 8',
-          assignedSubmissionIds: ['sub_r8'],
-          conflictDeclared: false,
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_r8',
+        organizerId: 'org_r8',
+        judgeId: 'j_r8',
+        judgeName: 'Judge 8',
+        submissionIds: ['sub_r8'],
+        status: 'accepted'
       });
 
       const jDb = verifiedCtx('j_r8').firestore();
@@ -5480,33 +5484,21 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await seedHackathon({ id: 'hack_coi', organizerId: 'org_coi', status: 'published', regDeadlineFuture: true });
       await seedRegistration({ hackathonId: 'hack_coi', organizerId: 'org_coi', userId: 'part_coi', status: 'approved' });
 
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_coi_judge_active'), {
-          id: 'hack_coi_judge_active',
-          hackathonId: 'hack_coi',
-          organizerId: 'org_coi',
-          judgeId: 'judge_active',
-          judgeName: 'Active Judge',
-          assignedSubmissionIds: [],
-          conflictDeclared: false,
-          conflictNotes: '',
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-        await setDoc(doc(ctx.firestore(), 'judgeAssignments', 'hack_coi_judge_declined'), {
-          id: 'hack_coi_judge_declined',
-          hackathonId: 'hack_coi',
-          organizerId: 'org_coi',
-          judgeId: 'judge_declined',
-          judgeName: 'Declined Judge',
-          assignedSubmissionIds: [],
-          conflictDeclared: false,
-          conflictNotes: '',
-          status: 'declined',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
+      await seedV2Assignment({
+        hackathonId: 'hack_coi',
+        organizerId: 'org_coi',
+        judgeId: 'judge_active',
+        judgeName: 'Active Judge',
+        submissionIds: [],
+        status: 'accepted'
+      });
+      await seedV2Assignment({
+        hackathonId: 'hack_coi',
+        organizerId: 'org_coi',
+        judgeId: 'judge_declined',
+        judgeName: 'Declined Judge',
+        submissionIds: [],
+        status: 'declined'
       });
 
       const orgDb = verifiedCtx('org_coi').firestore();
@@ -5573,6 +5565,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           judgeId: 'part_coi',
           judgeName: 'Participant COI',
           assignedSubmissionIds: [],
+          assignmentVersion: 'v2_targets',
           conflictDeclared: false,
           conflictNotes: '',
           status: 'invited',
@@ -5746,6 +5739,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           judgeId: 'judge_lock',
           judgeName: 'Judge Lock',
           assignedSubmissionIds: [`sub_${row.id}`],
+          assignmentVersion: 'v2_targets',
           conflictDeclared: false,
           conflictNotes: '',
           status: 'invited',
@@ -5753,9 +5747,22 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           updatedAt: serverTimestamp()
         };
 
-        // 1. Judge assignment + submission transition batch (without touching hackathons/{id})
+        // 1. Judge assignment + target + submission transition batch (without touching hackathons/{id})
         const assignBatch = writeBatch(orgDb);
         assignBatch.set(doc(orgDb, 'judgeAssignments', assignId), assignPayload);
+        assignBatch.set(doc(orgDb, 'judgeAssignments', assignId, 'targets', `sub_${row.id}`), {
+          id: `sub_${row.id}`,
+          assignmentId: assignId,
+          hackathonId: row.id,
+          organizerId: 'org_lock',
+          judgeId: 'judge_lock',
+          submissionId: `sub_${row.id}`,
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
         assignBatch.update(doc(orgDb, 'submissions', `sub_${row.id}`), {
           status: 'under_review',
           updatedAt: serverTimestamp()
@@ -5770,22 +5777,17 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         }
       }
 
-      // Seed existing assignment, evaluation, criterion, and submission on closed hackathon hack_m_closed
+      // Seed existing assignment, target, evaluation, criterion, and submission on closed hackathon hack_m_closed
+      await seedV2Assignment({
+        hackathonId: 'hack_m_closed',
+        organizerId: 'org_lock',
+        judgeId: 'judge_lock',
+        judgeName: 'Judge Lock',
+        submissionIds: ['sub_hack_m_closed'],
+        status: 'accepted'
+      });
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const sdb = ctx.firestore();
-        await setDoc(doc(sdb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
-          id: 'hack_m_closed_judge_lock',
-          hackathonId: 'hack_m_closed',
-          organizerId: 'org_lock',
-          judgeId: 'judge_lock',
-          judgeName: 'Judge Lock',
-          assignedSubmissionIds: ['sub_hack_m_closed'],
-          conflictDeclared: false,
-          conflictNotes: '',
-          status: 'accepted',
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
         await setDoc(doc(sdb, 'evaluations', 'sub_hack_m_closed_judge_lock'), {
           id: 'sub_hack_m_closed_judge_lock',
           hackathonId: 'hack_m_closed',
@@ -5899,17 +5901,994 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         deleteDoc(doc(adminDb, 'evaluations', 'sub_hack_m_closed_judge_lock', 'criteria', 'innovation'))
       );
 
-      // Admin CAN explicitly reopen hackathon first, restoring authorized mutations
-      await assertSucceeds(
+      // STRICT FINAL CLOSURE LOCK (No Admin Bypass): Once completed + resultsPublished == true,
+      // even Admin CANNOT reopen, update, or delete hackathon, results, or submissions.
+      await assertFails(
         updateDoc(doc(adminDb, 'hackathons', 'hack_m_closed'), {
           status: 'judging',
           resultsPublished: false,
           updatedAt: serverTimestamp()
         })
       );
+      await assertFails(deleteDoc(doc(adminDb, 'hackathons', 'hack_m_closed')));
+      await assertFails(
+        updateDoc(doc(adminDb, 'submissions', 'sub_hack_m_closed'), {
+          status: 'under_review',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, 'submissions', 'sub_hack_m_closed')));
+
+      // Seed published hackathonResults on hack_m_closed and prove Admin cannot mutate or delete them
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        await setDoc(doc(sdb, 'hackathonResults', 'hack_m_closed'), {
+          hackathonId: 'hack_m_closed',
+          organizerId: 'org_lock',
+          published: true,
+          rankings: [],
+          topRankings: [],
+          totalEntries: 1,
+          publishedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+      await assertFails(
+        updateDoc(doc(adminDb, 'hackathonResults', 'hack_m_closed'), {
+          published: false,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, 'hackathonResults', 'hack_m_closed')));
+    });
+
+    it('Phase 4 Approved Governance Rules: Judge eligibility (judge/organizer/admin), default rubric symmetry, manual vs auto registrationApprovalMode, and sponsor creation roles', async () => {
+      await seedUser({ uid: 'org_gov', approvedRole: 'organizer' });
+      await seedUser({ uid: 'judge_gov', approvedRole: 'judge' });
+      await seedUser({ uid: 'co_org_gov', approvedRole: 'organizer' });
+      await seedUser({ uid: 'part_gov', approvedRole: 'participant' });
+      await seedUser({ uid: 'sponsor_gov', approvedRole: 'sponsor' });
+      await seedUser({ uid: 'admin_gov', approvedRole: 'participant', isAdmin: true });
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+
+        // Hackathon 1: Manual approval + default rubric (omitted rubric array)
+        await setDoc(doc(sdb, 'hackathons', 'hack_manual_gov'), {
+          id: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          organizerName: 'Gov Org',
+          title: 'Manual Approval Hackathon',
+          description: 'Tests manual participant registration approval and default 4-criterion rubric weights.',
+          startDate: '2026-12-01',
+          endDate: '2026-12-10',
+          registrationDeadline: '2026-12-01',
+          submissionDeadline: '2026-12-10',
+          mode: 'online',
+          maxTeamSize: 4,
+          registrationApprovalMode: 'manual',
+          status: 'published',
+          resultsPublished: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+
+        await setDoc(doc(sdb, 'teams', 'team_gov'), {
+          id: 'team_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          name: 'Gov Team',
+          leaderId: 'part_gov',
+          memberIds: ['part_gov'],
+          status: 'submitted',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+
+        await setDoc(doc(sdb, 'submissions', 'sub_gov'), {
+          id: 'sub_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          teamId: 'team_gov',
+          projectId: 'proj_gov',
+          ownerId: 'part_gov',
+          memberIds: ['part_gov'],
+          title: 'Gov Submission',
+          shortDescription: 'Submission for default rubric weight verification.',
+          status: 'submitted',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      });
+
+      const orgDb = verifiedCtx('org_gov').firestore();
+      const judgeDb = verifiedCtx('judge_gov').firestore();
+      const partDb = verifiedCtx('part_gov').firestore();
+      const sponsorDb = verifiedCtx('sponsor_gov').firestore();
+      const coOrgDb = verifiedCtx('co_org_gov').firestore();
+
+      // 1. Judge Eligibility (Option B): participant & sponsor MUST FAIL, judge/organizer/admin SUCCEED
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_part_gov'), {
+          id: 'hack_manual_gov_part_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          judgeId: 'part_gov',
+          judgeName: 'Participant User',
+          assignedSubmissionIds: ['sub_gov'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_sponsor_gov'), {
+          id: 'hack_manual_gov_sponsor_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          judgeId: 'sponsor_gov',
+          judgeName: 'Sponsor User',
+          assignedSubmissionIds: ['sub_gov'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
       await assertSucceeds(
-        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_m_closed_judge_lock'), {
-          assignedSubmissionIds: ['sub_hack_m_closed'],
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_co_org_gov'), {
+          id: 'hack_manual_gov_co_org_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          judgeId: 'co_org_gov',
+          judgeName: 'Organizer Judge',
+          assignedSubmissionIds: ['sub_gov'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_admin_gov'), {
+          id: 'hack_manual_gov_admin_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          judgeId: 'admin_gov',
+          judgeName: 'Admin Judge',
+          assignedSubmissionIds: ['sub_gov'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      const govJudgeBatch = writeBatch(orgDb);
+      govJudgeBatch.set(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_judge_gov'), {
+        id: 'hack_manual_gov_judge_gov',
+        hackathonId: 'hack_manual_gov',
+        organizerId: 'org_gov',
+        judgeId: 'judge_gov',
+        judgeName: 'Judge Gov',
+        assignedSubmissionIds: ['sub_gov'],
+        assignmentVersion: 'v2_targets',
+        conflictDeclared: false,
+        status: 'invited',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      govJudgeBatch.set(doc(orgDb, 'judgeAssignments', 'hack_manual_gov_judge_gov', 'targets', 'sub_gov'), {
+        id: 'sub_gov',
+        assignmentId: 'hack_manual_gov_judge_gov',
+        hackathonId: 'hack_manual_gov',
+        organizerId: 'org_gov',
+        judgeId: 'judge_gov',
+        submissionId: 'sub_gov',
+        status: 'assigned',
+        conflictDeclared: false,
+        conflictNotes: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(govJudgeBatch.commit());
+
+      // 2. Default 4-criterion rubric symmetry (real_world_impact=25, ux_completeness=20)
+      await assertSucceeds(
+        updateDoc(doc(judgeDb, 'judgeAssignments', 'hack_manual_gov_judge_gov'), {
+          status: 'accepted',
+          conflictDeclared: false,
+          updatedAt: serverTimestamp()
+        })
+      );
+      const govEvalId = 'sub_gov_judge_gov';
+      await assertSucceeds(
+        setDoc(doc(judgeDb, 'evaluations', govEvalId), {
+          id: govEvalId,
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          submissionId: 'sub_gov',
+          judgeId: 'judge_gov',
+          judgeName: 'Judge Gov',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoreScale: '0_to_10',
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          conflictReason: '',
+          humanFeedback: '',
+          aiReportSummary: '',
+          aiInferenceSource: '',
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      const defaultCriteria: Array<[string, string, number, number]> = [
+        ['innovation_originality', 'Innovation & Originality', 25, 8],
+        ['technical_implementation', 'Technical Implementation', 30, 9],
+        ['real_world_impact', 'Real-World Impact', 25, 10],
+        ['ux_completeness', 'UX & Completeness', 20, 4]
+      ];
+      for (const [cid, cname, weight, score] of defaultCriteria) {
+        await assertSucceeds(
+          setDoc(doc(judgeDb, 'evaluations', govEvalId, 'criteria', cid), {
+            criterionId: cid,
+            evaluationId: govEvalId,
+            hackathonId: 'hack_manual_gov',
+            submissionId: 'sub_gov',
+            judgeId: 'judge_gov',
+            criterionName: cname,
+            weight,
+            score,
+            scoreScale: '0_to_10',
+            comment: 'Verified criterion',
+            updatedAt: serverTimestamp()
+          })
+        );
+      }
+      // Weighted total = (80*25 + 90*30 + 100*25 + 40*20) / 100 = (2000 + 2700 + 2500 + 800)/100 = 80
+      await assertSucceeds(
+        updateDoc(doc(judgeDb, 'evaluations', govEvalId), {
+          weightedTotal: 80,
+          scoredCriterionCount: 4,
+          status: 'submitted',
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 3. Manual registrationApprovalMode: participant MUST create as pending, CANNOT self-approve; organizer CAN approve
+      const manualRegRef = doc(partDb, 'registrations', 'hack_manual_gov_part_gov');
+      await assertFails(
+        setDoc(manualRegRef, {
+          id: 'hack_manual_gov_part_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          userId: 'part_gov',
+          userName: 'Participant Gov',
+          preferredTrack: 'AI',
+          motivation: 'Try bypass pending approval',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(manualRegRef, {
+          id: 'hack_manual_gov_part_gov',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          userId: 'part_gov',
+          userName: 'Participant Gov',
+          preferredTrack: 'AI',
+          motivation: 'Ready to contribute',
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(manualRegRef, {
+          status: 'approved',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(orgDb, 'registrations', 'hack_manual_gov_part_gov'), {
+          status: 'approved',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 4. Sponsor Request Creation (Option A): participant & judge MUST FAIL, sponsor & organizer SUCCEED
+      await assertFails(
+        setDoc(doc(partDb, 'sponsors', 'sp_denied_part'), {
+          id: 'sp_denied_part',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          sponsorUserId: 'part_gov',
+          organizationName: 'Participant Org',
+          tier: 'community',
+          status: 'pending',
+          websiteUrl: 'https://example.com',
+          notes: 'Should fail for participant',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(judgeDb, 'sponsors', 'sp_denied_judge'), {
+          id: 'sp_denied_judge',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          sponsorUserId: 'judge_gov',
+          organizationName: 'Judge Org',
+          tier: 'community',
+          status: 'pending',
+          websiteUrl: 'https://example.com',
+          notes: 'Should fail for judge',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(sponsorDb, 'sponsors', 'sp_ok_sponsor'), {
+          id: 'sp_ok_sponsor',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          sponsorUserId: 'sponsor_gov',
+          organizationName: 'Approved Sponsor Co',
+          tier: 'community',
+          status: 'pending',
+          websiteUrl: 'https://example.com',
+          notes: 'Allowed for sponsor',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(coOrgDb, 'sponsors', 'sp_ok_org'), {
+          id: 'sp_ok_org',
+          hackathonId: 'hack_manual_gov',
+          organizerId: 'org_gov',
+          sponsorUserId: 'co_org_gov',
+          organizationName: 'Partner Organizer Co',
+          tier: 'community',
+          status: 'pending',
+          websiteUrl: 'https://example.com',
+          notes: 'Allowed for organizer',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+    });
+
+    it('enforces Admin /criteria parent-hackathon binding (blocks closed-hackathon open-ID bypass) and judgeAssignments update eligibility + COI', async () => {
+      await seedUser({ uid: 'org_bind', approvedRole: 'organizer' });
+      await seedUser({ uid: 'judge_bind', approvedRole: 'judge' });
+      await seedUser({ uid: 'judge_demoted', approvedRole: 'judge' });
+      await seedUser({ uid: 'judge_reg_coi', approvedRole: 'judge' });
+      await seedUser({ uid: 'judge_team_coi', approvedRole: 'judge' });
+      await seedUser({ uid: 'part_bind', approvedRole: 'participant' });
+      await seedUser({ uid: 'admin_bind', approvedRole: 'organizer', isAdmin: true });
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        const now = Timestamp.now();
+
+        // Open hackathon vs Closed hackathon
+        await setDoc(doc(sdb, 'hackathons', 'hack_open_bind'), {
+          id: 'hack_open_bind',
+          organizerId: 'org_bind',
+          organizerName: 'Org Bind',
+          title: 'Open Hackathon',
+          description: 'Open hackathon for testing criteria binding.',
+          mode: 'online',
+          maxTeamSize: 4,
+          rubric: [{ id: 'c_open', name: 'Open', description: 'Open', weight: 100 }],
+          status: 'judging',
+          resultsPublished: false,
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'hackathons', 'hack_closed_bind'), {
+          id: 'hack_closed_bind',
+          organizerId: 'org_bind',
+          organizerName: 'Org Bind',
+          title: 'Closed Hackathon',
+          description: 'Closed hackathon with published results.',
+          mode: 'online',
+          maxTeamSize: 4,
+          rubric: [{ id: 'c_closed', name: 'Closed', description: 'Closed', weight: 100 }],
+          status: 'completed',
+          resultsPublished: true,
+          createdAt: now,
+          updatedAt: now
+        });
+
+        // Teams, Projects, and Submissions
+        await setDoc(doc(sdb, 'teams', 'team_open_clean'), {
+          id: 'team_open_clean',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          name: 'Clean Team',
+          leaderId: 'part_bind',
+          memberIds: ['part_bind'],
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'projects', 'proj_open_clean'), {
+          id: 'proj_open_clean',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          teamId: 'team_open_clean',
+          ownerId: 'part_bind',
+          memberIds: ['part_bind'],
+          title: 'Clean Project',
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'submissions', 'sub_open_clean'), {
+          id: 'sub_open_clean',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          teamId: 'team_open_clean',
+          projectId: 'proj_open_clean',
+          ownerId: 'part_bind',
+          memberIds: ['part_bind'],
+          title: 'Clean Submission',
+          shortDescription: 'Clean build for bind tests.',
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+
+        await setDoc(doc(sdb, 'teams', 'team_open_coi'), {
+          id: 'team_open_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          name: 'COI Team',
+          leaderId: 'part_bind',
+          memberIds: ['part_bind', 'judge_team_coi'],
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'projects', 'proj_open_coi'), {
+          id: 'proj_open_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          teamId: 'team_open_coi',
+          ownerId: 'part_bind',
+          memberIds: ['part_bind', 'judge_team_coi'],
+          title: 'COI Project',
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'submissions', 'sub_open_coi'), {
+          id: 'sub_open_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          teamId: 'team_open_coi',
+          projectId: 'proj_open_coi',
+          ownerId: 'part_bind',
+          memberIds: ['part_bind', 'judge_team_coi'],
+          title: 'COI Submission',
+          shortDescription: 'Submission where judge_team_coi is team member.',
+          status: 'submitted',
+          createdAt: now,
+          updatedAt: now
+        });
+
+        // Closed & Open evaluations + existing criterion doc
+        await setDoc(doc(sdb, 'evaluations', 'sub_closed_bind_judge_bind'), {
+          id: 'sub_closed_bind_judge_bind',
+          hackathonId: 'hack_closed_bind',
+          organizerId: 'org_bind',
+          submissionId: 'sub_closed_bind',
+          judgeId: 'judge_bind',
+          criteriaScores: [],
+          weightedTotal: 80,
+          scoredCriterionCount: 1,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'evaluations', 'sub_closed_bind_judge_bind', 'criteria', 'c_closed'), {
+          criterionId: 'c_closed',
+          evaluationId: 'sub_closed_bind_judge_bind',
+          hackathonId: 'hack_closed_bind',
+          submissionId: 'sub_closed_bind',
+          judgeId: 'judge_bind',
+          criterionName: 'Closed',
+          weight: 100,
+          score: 80,
+          scoreScale: '0_to_100',
+          comment: 'Original closed score',
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'evaluations', 'sub_open_clean_judge_bind'), {
+          id: 'sub_open_clean_judge_bind',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          submissionId: 'sub_open_clean',
+          judgeId: 'judge_bind',
+          criteriaScores: [],
+          weightedTotal: 75,
+          scoredCriterionCount: 1,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'evaluations', 'sub_open_clean_judge_bind', 'criteria', 'c_open'), {
+          criterionId: 'c_open',
+          evaluationId: 'sub_open_clean_judge_bind',
+          hackathonId: 'hack_open_bind',
+          submissionId: 'sub_open_clean',
+          judgeId: 'judge_bind',
+          criterionName: 'Open',
+          weight: 100,
+          score: 75,
+          scoreScale: '0_to_100',
+          comment: 'Open score',
+          updatedAt: now
+        });
+
+        // Existing judge assignments (v2_targets) for update & target COI tests
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_open_bind_judge_demoted'), {
+          id: 'hack_open_bind_judge_demoted',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_demoted',
+          judgeName: 'Demoted Judge',
+          assignedSubmissionIds: [],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_open_bind_judge_reg_coi'), {
+          id: 'hack_open_bind_judge_reg_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_reg_coi',
+          judgeName: 'Registered Judge',
+          assignedSubmissionIds: [],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_open_bind_judge_team_coi'), {
+          id: 'hack_open_bind_judge_team_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_team_coi',
+          judgeName: 'Team COI Judge',
+          assignedSubmissionIds: [],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: now,
+          updatedAt: now
+        });
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_open_bind_judge_bind'), {
+          id: 'hack_open_bind_judge_bind',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_bind',
+          judgeName: 'Valid Judge',
+          assignedSubmissionIds: [],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: now,
+          updatedAt: now
+        });
+      });
+
+      const orgDb = verifiedCtx('org_bind').firestore();
+      const adminDb = verifiedCtx('admin_bind').firestore();
+
+      // 1A. Admin CANNOT bypass closed hackathon lock on /criteria by passing an open hackathonId
+      await assertFails(
+        setDoc(doc(adminDb, 'evaluations', 'sub_closed_bind_judge_bind', 'criteria', 'c_closed'), {
+          criterionId: 'c_closed',
+          evaluationId: 'sub_closed_bind_judge_bind',
+          hackathonId: 'hack_open_bind',
+          submissionId: 'sub_closed_bind',
+          judgeId: 'judge_bind',
+          criterionName: 'Closed',
+          weight: 100,
+          score: 99,
+          scoreScale: '0_to_100',
+          comment: 'Tamper bypass via open hackathonId',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(adminDb, 'evaluations', 'sub_closed_bind_judge_bind', 'criteria', 'c_new'), {
+          criterionId: 'c_new',
+          evaluationId: 'sub_closed_bind_judge_bind',
+          hackathonId: 'hack_open_bind',
+          submissionId: 'sub_closed_bind',
+          judgeId: 'judge_bind',
+          criterionName: 'Injected',
+          weight: 100,
+          score: 100,
+          scoreScale: '0_to_100',
+          comment: 'Injected criterion on closed eval',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 1B. Admin CANNOT change hackathonId of an existing criterion on an open evaluation either
+      await assertFails(
+        updateDoc(doc(adminDb, 'evaluations', 'sub_open_clean_judge_bind', 'criteria', 'c_open'), {
+          hackathonId: 'hack_other_fake',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 1C. Legitimate Admin update with matching parent hackathonId on open evaluation STILL succeeds
+      await assertSucceeds(
+        updateDoc(doc(adminDb, 'evaluations', 'sub_open_clean_judge_bind', 'criteria', 'c_open'), {
+          score: 82,
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2A. Demoting judge role to participant or sponsor blocks subsequent judgeAssignments updates
+      await seedUser({ uid: 'judge_demoted', approvedRole: 'participant' });
+      await assertFails(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_demoted'), {
+          assignedSubmissionIds: ['sub_open_clean'],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await seedUser({ uid: 'judge_demoted', approvedRole: 'sponsor' });
+      await assertFails(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_demoted'), {
+          assignedSubmissionIds: ['sub_open_clean'],
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2B. Judge with an approved registration in the hackathon cannot have assignment updated (even by Admin)
+      await seedRegistration({
+        hackathonId: 'hack_open_bind',
+        organizerId: 'org_bind',
+        userId: 'judge_reg_coi',
+        status: 'approved'
+      });
+      await assertFails(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_reg_coi'), {
+          assignedSubmissionIds: ['sub_open_clean'],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, 'judgeAssignments', 'hack_open_bind_judge_reg_coi'), {
+          assignedSubmissionIds: ['sub_open_clean'],
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2C. Team/Submission member COI blocks creating a conflicted target subdoc for judge_team_coi on sub_open_coi
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_team_coi', 'targets', 'sub_open_coi'), {
+          id: 'sub_open_coi',
+          assignmentId: 'hack_open_bind_judge_team_coi',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_team_coi',
+          submissionId: 'sub_open_coi',
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_team_coi'), {
+          assignedSubmissionIds: [],
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2D. Legitimate eligible judge update on clean submission + target create STILL succeeds
+      await assertSucceeds(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_bind'), {
+          assignedSubmissionIds: ['sub_open_clean'],
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_open_bind_judge_bind', 'targets', 'sub_open_clean'), {
+          id: 'sub_open_clean',
+          assignmentId: 'hack_open_bind_judge_bind',
+          hackathonId: 'hack_open_bind',
+          organizerId: 'org_bind',
+          judgeId: 'judge_bind',
+          submissionId: 'sub_open_clean',
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+    });
+
+    it('V3 Per-Target Security Hardening: blocks COI at submission #5, rejects v1_legacy, blocks post-draft team-join COI, locks target conflicts, and prevents draft/empty leaderboard publish or Admin resultsPublished unpublish', async () => {
+      await seedUser({ uid: 'org_v3', approvedRole: 'organizer' });
+      await seedUser({ uid: 'p_v3', approvedRole: 'participant' });
+      await seedUser({ uid: 'j_v3', approvedRole: 'judge' });
+      await seedUser({ uid: 'j_v3_legacy', approvedRole: 'judge' });
+      await seedUser({ uid: 'admin_v3', approvedRole: 'organizer', isAdmin: true });
+
+      await seedHackathon({ id: 'hack_v3', organizerId: 'org_v3', status: 'judging' });
+      await seedHackathon({ id: 'hack_v3_draft', organizerId: 'org_v3', status: 'draft' });
+
+      // Seed 5 submissions where sub_v3_5 has COI via team_v3_5.leaderId === 'j_v3' (even if submission.memberIds omits them!)
+      for (let i = 1; i <= 5; i++) {
+        const subId = `sub_v3_${i}`;
+        const teamId = `team_v3_${i}`;
+        const projId = `proj_v3_${i}`;
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          const sdb = ctx.firestore();
+          const now = Timestamp.now();
+          await setDoc(doc(sdb, 'teams', teamId), {
+            id: teamId,
+            hackathonId: 'hack_v3',
+            organizerId: 'org_v3',
+            name: `Team ${i}`,
+            leaderId: i === 5 ? 'j_v3' : 'p_v3',
+            memberIds: i === 5 ? ['p_v3', 'j_v3'] : ['p_v3'],
+            status: 'submitted',
+            createdAt: now,
+            updatedAt: now
+          });
+          await setDoc(doc(sdb, 'projects', projId), {
+            id: projId,
+            hackathonId: 'hack_v3',
+            organizerId: 'org_v3',
+            teamId,
+            ownerId: 'p_v3',
+            memberIds: ['p_v3'],
+            title: `Project ${i}`,
+            status: 'submitted',
+            createdAt: now,
+            updatedAt: now
+          });
+          await setDoc(doc(sdb, 'submissions', subId), {
+            id: subId,
+            hackathonId: 'hack_v3',
+            organizerId: 'org_v3',
+            teamId,
+            projectId: projId,
+            ownerId: 'p_v3',
+            memberIds: ['p_v3'],
+            title: `Submission ${i}`,
+            shortDescription: 'V3 COI test build',
+            status: 'under_review',
+            createdAt: now,
+            updatedAt: now
+          });
+        });
+      }
+
+      const orgDb = verifiedCtx('org_v3').firestore();
+      const jDb = verifiedCtx('j_v3').firestore();
+      const jLegacyDb = verifiedCtx('j_v3_legacy').firestore();
+      const adminDb = verifiedCtx('admin_v3').firestore();
+
+      // 1. v1_legacy assignment cannot read submission, get nonexistent eval, create eval, or write criteria
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        const now = Timestamp.now();
+        await setDoc(doc(sdb, 'judgeAssignments', 'hack_v3_j_v3_legacy'), {
+          id: 'hack_v3_j_v3_legacy',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          judgeId: 'j_v3_legacy',
+          judgeName: 'Legacy Judge',
+          assignedSubmissionIds: ['sub_v3_1'],
+          assignmentVersion: 'v1_legacy',
+          conflictDeclared: false,
+          status: 'accepted',
+          createdAt: now,
+          updatedAt: now
+        });
+      });
+      await assertFails(getDoc(doc(jLegacyDb, 'submissions', 'sub_v3_1')));
+      await assertFails(getDoc(doc(jLegacyDb, 'evaluations', 'sub_v3_1_j_v3_legacy')));
+      await assertFails(
+        setDoc(doc(jLegacyDb, 'evaluations', 'sub_v3_1_j_v3_legacy'), {
+          id: 'sub_v3_1_j_v3_legacy',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          submissionId: 'sub_v3_1',
+          judgeId: 'j_v3_legacy',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 2. Organizer can create v2_targets parent + clean targets 1..4, but target #5 (sub_v3_5) is DENIED due to team.leaderId/memberIds COI
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_v3_j_v3'), {
+          id: 'hack_v3_j_v3',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          judgeId: 'j_v3',
+          judgeName: 'V3 Judge',
+          assignedSubmissionIds: ['sub_v3_1', 'sub_v3_2', 'sub_v3_3', 'sub_v3_4'],
+          assignmentVersion: 'v2_targets',
+          conflictDeclared: false,
+          status: 'invited',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_5'), {
+          id: 'sub_v3_5',
+          assignmentId: 'hack_v3_j_v3',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          judgeId: 'j_v3',
+          submissionId: 'sub_v3_5',
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(orgDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_1'), {
+          id: 'sub_v3_1',
+          assignmentId: 'hack_v3_j_v3',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          judgeId: 'j_v3',
+          submissionId: 'sub_v3_1',
+          status: 'assigned',
+          conflictDeclared: false,
+          conflictNotes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 3. Judge accepts and creates draft on sub_v3_1; if judge later joins team_v3_1, /criteria write and submit are DENIED
+      await assertSucceeds(
+        updateDoc(doc(jDb, 'judgeAssignments', 'hack_v3_j_v3'), {
+          status: 'accepted',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        setDoc(doc(jDb, 'evaluations', 'sub_v3_1_j_v3'), {
+          id: 'sub_v3_1_j_v3',
+          hackathonId: 'hack_v3',
+          organizerId: 'org_v3',
+          submissionId: 'sub_v3_1',
+          judgeId: 'j_v3',
+          criteriaScores: [],
+          weightedTotal: 0,
+          scoredCriterionCount: 0,
+          storageSchema: 'v2_subcollection',
+          conflictOfInterest: false,
+          status: 'draft',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        })
+      );
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), 'teams', 'team_v3_1'), {
+          memberIds: ['p_v3', 'j_v3']
+        });
+      });
+      await assertFails(
+        setDoc(doc(jDb, 'evaluations', 'sub_v3_1_j_v3', 'criteria', 'innovation'), {
+          criterionId: 'innovation',
+          evaluationId: 'sub_v3_1_j_v3',
+          hackathonId: 'hack_v3',
+          submissionId: 'sub_v3_1',
+          judgeId: 'j_v3',
+          criterionName: 'Innovation',
+          weight: 100,
+          score: 9,
+          scoreScale: '0_to_10',
+          comment: 'Should fail live COI',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // 4. Target conflict lock-in: judge declares conflict on sub_v3_1 -> nobody (judge/org/admin) can clear or delete it
+      await assertSucceeds(
+        updateDoc(doc(jDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_1'), {
+          status: 'conflict',
+          conflictDeclared: true,
+          conflictNotes: 'Joined team',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(orgDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_1'), {
+          status: 'assigned',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(
+        updateDoc(doc(adminDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_1'), {
+          status: 'assigned',
+          conflictDeclared: false,
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertFails(deleteDoc(doc(adminDb, 'judgeAssignments', 'hack_v3_j_v3', 'targets', 'sub_v3_1')));
+
+      // 5. Draft hackathon results & empty published results are DENIED; Admin cannot unpublish hackathons.resultsPublished
+      await assertFails(
+        setDoc(doc(orgDb, 'hackathonResults', 'hack_v3_draft'), {
+          hackathonId: 'hack_v3_draft',
+          organizerId: 'org_v3',
+          published: false,
+          rankings: [],
+          topRankings: [],
+          totalEntries: 0,
+          updatedAt: serverTimestamp()
+        })
+      );
+      const emptyPublishBatch = writeBatch(orgDb);
+      emptyPublishBatch.set(doc(orgDb, 'hackathonResults', 'hack_v3'), {
+        hackathonId: 'hack_v3',
+        organizerId: 'org_v3',
+        published: true,
+        rankings: [],
+        topRankings: [],
+        totalEntries: 0,
+        publishedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      emptyPublishBatch.update(doc(orgDb, 'hackathons', 'hack_v3'), {
+        status: 'completed',
+        resultsPublished: true,
+        updatedAt: serverTimestamp()
+      });
+      await assertFails(emptyPublishBatch.commit());
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), 'hackathons', 'hack_v3'), { resultsPublished: true });
+      });
+      await assertFails(
+        updateDoc(doc(adminDb, 'hackathons', 'hack_v3'), {
+          resultsPublished: false,
           updatedAt: serverTimestamp()
         })
       );

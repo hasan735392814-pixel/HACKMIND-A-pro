@@ -31,6 +31,7 @@ export interface VerifyFirebaseTokenOptions {
   requireAuthorizedRole?: boolean;
   allowedRoles?: string[];
   firebaseWebApiKey?: string;
+  requireRevocationCheck?: boolean;
   fetchFn?: typeof fetch;
 }
 
@@ -142,10 +143,19 @@ async function checkTokenNotRevokedViaIdentityToolkit(params: {
   idToken: string;
   authTime?: unknown;
   apiKey?: string;
+  requireRevocationCheck?: boolean;
   fetchFn: typeof fetch;
 }): Promise<{ ok: true } | { ok: false; httpStatus: 401 | 403 | 503; code: VerifiedFirebaseTokenResult['code']; reason: string }> {
   const cleanKey = (params.apiKey || '').trim();
   if (!cleanKey) {
+    if (params.requireRevocationCheck) {
+      return {
+        ok: false,
+        httpStatus: 503,
+        code: 'AUTH_SERVICE_UNAVAILABLE',
+        reason: 'Server Firebase Web API key is not configured for session revocation verification.'
+      };
+    }
     return { ok: true };
   }
 
@@ -507,6 +517,8 @@ export async function verifyFirebaseIdTokenForServer(
         options.firebaseWebApiKey ??
         process.env.FIREBASE_WEB_API_KEY ??
         process.env.VITE_FIREBASE_API_KEY,
+      requireRevocationCheck:
+        options.requireRevocationCheck ?? process.env.NODE_ENV === 'production',
       fetchFn
     });
     if (!revocationCheck.ok) {

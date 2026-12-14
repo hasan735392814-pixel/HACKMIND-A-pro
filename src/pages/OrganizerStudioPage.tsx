@@ -56,6 +56,7 @@ import type {
   JudgeAssignment,
   ProjectSubmission,
   RankedSubmissionResult,
+  RegistrationApprovalMode,
   RubricCriterion,
   SponsorRecord,
   Team,
@@ -110,6 +111,35 @@ interface AIHackathonDraft {
 
 const DEFAULT_RUBRIC: RubricCriterion[] = cloneCanonicalDefaultRubric();
 
+function formatDateInput(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function buildDefaultHackathonSchedule(offsetStartDays = 14) {
+  const now = new Date();
+  const reg = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetStartDays - 2);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetStartDays);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetStartDays + 3);
+  const startStr = formatDateInput(start);
+  const endStr = formatDateInput(end);
+  const regStr = formatDateInput(reg);
+  return {
+    startDate: startStr,
+    endDate: endStr,
+    regDeadline: regStr,
+    subDeadline: `${endStr}T18:00`
+  };
+}
+
+type PendingConfirmAction =
+  | { type: 'publish_results' }
+  | { type: 'remove_assignment'; assignment: JudgeAssignment }
+  | { type: 'reject_registration'; registration: HackathonRegistration }
+  | { type: 'reject_sponsor'; sponsor: SponsorRecord };
+
 type StudioTab = 'events' | 'registrations' | 'teams' | 'judging' | 'results';
 
 export function OrganizerStudioPage() {
@@ -139,11 +169,13 @@ export function OrganizerStudioPage() {
   const [coverImageUrl, setCoverImageUrl] = useState('');
   const [mode, setMode] = useState<HackathonMode>('online');
   const [location, setLocation] = useState('Global Remote');
-  const [startDate, setStartDate] = useState('2026-12-01');
-  const [endDate, setEndDate] = useState('2026-12-03');
-  const [regDeadline, setRegDeadline] = useState('2026-11-30');
-  const [subDeadline, setSubDeadline] = useState('2026-12-03T18:00');
+  const [startDate, setStartDate] = useState(() => buildDefaultHackathonSchedule().startDate);
+  const [endDate, setEndDate] = useState(() => buildDefaultHackathonSchedule().endDate);
+  const [regDeadline, setRegDeadline] = useState(() => buildDefaultHackathonSchedule().regDeadline);
+  const [subDeadline, setSubDeadline] = useState(() => buildDefaultHackathonSchedule().subDeadline);
   const [maxTeamSize, setMaxTeamSize] = useState(4);
+  const [registrationApprovalMode, setRegistrationApprovalMode] =
+    useState<RegistrationApprovalMode>('auto');
   const [tracksText, setTracksText] = useState(
     'Artificial Intelligence, AI Agents, FinTech, Healthcare Technology, Education Technology, Sustainability'
   );
@@ -178,28 +210,64 @@ export function OrganizerStudioPage() {
 
   const [busy, setBusy] = useState(false);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState<Hackathon | null>(null);
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<PendingConfirmAction | null>(null);
   const [studioLoading, setStudioLoading] = useState(false);
   const [studioLoadError, setStudioLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [auditWarning, setAuditWarning] = useState('');
   const loadedOrganizerIdsRef = useRef<Set<string>>(new Set());
 
   const fetchScopedCollectionsForOrganizer = useCallback(async (targetOrgId: string) => {
-    const [regs, tms, subs, evals, assigns, spList] = await Promise.all([
-      listOrganizerRegistrations(targetOrgId).catch(() => []),
-      listOrganizerTeams(targetOrgId).catch(() => []),
-      listOrganizerSubmissions(targetOrgId).catch(() => []),
-      listOrganizerEvaluations(targetOrgId).catch(() => []),
-      listJudgeAssignmentsByOrganizer(targetOrgId).catch(() => []),
-      listSponsorRecords(targetOrgId).catch(() => [])
+    const [regsRes, tmsRes, subsRes, evalsRes, assignsRes, spListRes] = await Promise.allSettled([
+      listOrganizerRegistrations(targetOrgId),
+      listOrganizerTeams(targetOrgId),
+      listOrganizerSubmissions(targetOrgId),
+      listOrganizerEvaluations(targetOrgId),
+      listJudgeAssignmentsByOrganizer(targetOrgId),
+      listSponsorRecords(targetOrgId)
     ]);
+    const scopeErrors: string[] = [];
+    const regs =
+      regsRes.status === 'fulfilled'
+        ? regsRes.value
+        : (scopeErrors.push(formatActionableError(regsRes.reason, 'Failed to load registrations.')),
+          []);
+    const tms =
+      tmsRes.status === 'fulfilled'
+        ? tmsRes.value
+        : (scopeErrors.push(formatActionableError(tmsRes.reason, 'Failed to load teams.')), []);
+    const subs =
+      subsRes.status === 'fulfilled'
+        ? subsRes.value
+        : (scopeErrors.push(formatActionableError(subsRes.reason, 'Failed to load submissions.')),
+          []);
+    const evals =
+      evalsRes.status === 'fulfilled'
+        ? evalsRes.value
+        : (scopeErrors.push(formatActionableError(evalsRes.reason, 'Failed to load evaluations.')),
+          []);
+    const assigns =
+      assignsRes.status === 'fulfilled'
+        ? assignsRes.value
+        : (scopeErrors.push(
+            formatActionableError(assignsRes.reason, 'Failed to load judge assignments.')
+          ),
+          []);
+    const spListRaw =
+      spListRes.status === 'fulfilled'
+        ? spListRes.value
+        : (scopeErrors.push(formatActionableError(spListRes.reason, 'Failed to load sponsors.')),
+          []);
+
     return {
       regs,
       tms,
       subs,
       evals,
       assigns,
-      spList: spList.filter((sp) => sp.organizerId === targetOrgId)
+      spList: spListRaw.filter((sp) => sp.organizerId === targetOrgId),
+      scopeErrors
     };
   }, []);
 
@@ -214,22 +282,39 @@ export function OrganizerStudioPage() {
 
   const fetchStudioData = useCallback(async () => {
     if (!user) return null;
-    let loadError = '';
-    const hacksPromise = isAdmin
-      ? adminListAllHackathons().catch((err) => {
-          loadError = formatActionableError(err, 'Failed to load hackathons.');
-          return [] as Hackathon[];
-        })
-      : listOrganizerHackathons(user.uid).catch((err) => {
-          loadError = formatActionableError(err, 'Failed to load organizer hackathons.');
-          return [] as Hackathon[];
-        });
-
-    const [hacks, ownScope, jList] = await Promise.all([
-      hacksPromise,
+    const loadErrors: string[] = [];
+    const [hacksRes, ownScope, jListRes] = await Promise.all([
+      (isAdmin ? adminListAllHackathons() : listOrganizerHackathons(user.uid)).then(
+        (val) => ({ status: 'fulfilled' as const, value: val }),
+        (reason) => ({ status: 'rejected' as const, reason })
+      ),
       fetchScopedCollectionsForOrganizer(user.uid),
-      listJudgeDirectory().catch(() => [])
+      listJudgeDirectory().then(
+        (val) => ({ status: 'fulfilled' as const, value: val }),
+        (reason) => ({ status: 'rejected' as const, reason })
+      )
     ]);
+
+    const hacks =
+      hacksRes.status === 'fulfilled'
+        ? hacksRes.value
+        : (loadErrors.push(
+            formatActionableError(
+              hacksRes.reason,
+              isAdmin ? 'Failed to load hackathons.' : 'Failed to load organizer hackathons.'
+            )
+          ),
+          [] as Hackathon[]);
+    if (ownScope.scopeErrors.length > 0) {
+      loadErrors.push(...ownScope.scopeErrors);
+    }
+    const jList =
+      jListRes.status === 'fulfilled'
+        ? jListRes.value
+        : (loadErrors.push(
+            formatActionableError(jListRes.reason, 'Failed to load judge directory.')
+          ),
+          []);
 
     const sortedHacks = [...hacks].sort((a, b) => (a.title || '').localeCompare(b.title || ''));
     const loadedOrgs = new Set<string>([user.uid]);
@@ -241,6 +326,9 @@ export function OrganizerStudioPage() {
 
     if (isAdmin && firstExternalOrgId && !ownScope.subs.length) {
       const extraScope = await fetchScopedCollectionsForOrganizer(firstExternalOrgId);
+      if (extraScope.scopeErrors.length > 0) {
+        loadErrors.push(...extraScope.scopeErrors);
+      }
       loadedOrgs.add(firstExternalOrgId);
       mergedScope = {
         regs: mergeById(ownScope.regs, extraScope.regs),
@@ -248,14 +336,15 @@ export function OrganizerStudioPage() {
         subs: mergeById(ownScope.subs, extraScope.subs),
         evals: mergeById(ownScope.evals, extraScope.evals),
         assigns: mergeById(ownScope.assigns, extraScope.assigns),
-        spList: mergeById(ownScope.spList, extraScope.spList)
+        spList: mergeById(ownScope.spList, extraScope.spList),
+        scopeErrors: []
       };
     }
 
     loadedOrganizerIdsRef.current = loadedOrgs;
 
     return {
-      studioLoadError: loadError,
+      studioLoadError: Array.from(new Set(loadErrors)).join(' · '),
       hacks: sortedHacks,
       regs: mergedScope.regs,
       tms: mergedScope.tms,
@@ -376,14 +465,17 @@ export function OrganizerStudioPage() {
       .then((resDoc) => {
         if (!active) return;
         setSavedResultsDoc(resDoc);
-        if (resDoc?.rankings?.length) {
-          setComputedRankings(resDoc.rankings);
-        } else {
-          setComputedRankings([]);
-        }
+        const loadedRankings =
+          (Array.isArray(resDoc?.rankings) && resDoc.rankings.length > 0
+            ? resDoc.rankings
+            : resDoc?.topRankings) || [];
+        setComputedRankings(loadedRankings);
       })
-      .catch(() => {
-        if (active) setSavedResultsDoc(null);
+      .catch((err) => {
+        if (active) {
+          setSavedResultsDoc(null);
+          setErrorMsg(formatActionableError(err, 'Failed to load hackathon results.'));
+        }
       });
     return () => {
       active = false;
@@ -393,11 +485,14 @@ export function OrganizerStudioPage() {
   const hackathonTitleById = new Map(hackathons.map((h) => [h.id, h.title]));
 
   const editingHackathon = editingId ? hackathons.find((h) => h.id === editingId) : undefined;
-  const isEditingLockedCompleted = !isAdmin && editingHackathon?.status === 'completed';
+  const isEditingStrictClosed = isHackathonJudgingLocked(editingHackathon);
+  const isEditingLockedCompleted =
+    isEditingStrictClosed || (!isAdmin && editingHackathon?.status === 'completed');
 
   const allowedStatusOptions = getAllowedHackathonStatusOptions(
     isAdmin,
-    editingHackathon?.status
+    editingHackathon?.status,
+    editingHackathon?.resultsPublished
   );
 
   const loadHackathonIntoForm = (h: Hackathon) => {
@@ -415,6 +510,7 @@ export function OrganizerStudioPage() {
     setRegDeadline(h.registrationDeadline || '');
     setSubDeadline(h.submissionDeadline || '');
     setMaxTeamSize(h.maxTeamSize || 4);
+    setRegistrationApprovalMode(h.registrationApprovalMode === 'manual' ? 'manual' : 'auto');
     setTracksText((h.tracks || []).join(', '));
     setTechText((h.technologies || []).join(', '));
     setPrizesText((h.prizes || []).join(', '));
@@ -426,6 +522,7 @@ export function OrganizerStudioPage() {
   };
 
   const resetForm = () => {
+    const schedule = buildDefaultHackathonSchedule();
     setErrorMsg('');
     setFeedback('');
     setEditingId(null);
@@ -433,26 +530,34 @@ export function OrganizerStudioPage() {
     setTagline('');
     setDescription('');
     setCoverImageUrl('');
+    setStartDate(schedule.startDate);
+    setEndDate(schedule.endDate);
+    setRegDeadline(schedule.regDeadline);
+    setSubDeadline(schedule.subDeadline);
+    setRegistrationApprovalMode('auto');
     setSponsorsText('');
     setStatus('draft');
     setRubric(DEFAULT_RUBRIC);
   };
 
   const applyProposedHackathonTemplate = () => {
+    const schedule = buildDefaultHackathonSchedule(10);
+    const year = new Date().getFullYear();
     setErrorMsg('');
     setEditingId(null);
-    setTitle('Global AI Innovation Hackathon 2026');
+    setTitle(`Global AI Innovation Hackathon ${year}`);
     setTagline('Proposed: Open Innovation Competition for Practical AI-Powered Solutions');
     setDescription(
-      'An open innovation competition inviting developers and entrepreneurs to build practical AI-powered solutions.\n\n[Proposed Schedule & Guidelines — Review before publishing]\n• Registration Closes: 2026-12-10\n• Build Window: 2026-12-12 to 2026-12-15\n• Official prizes and sponsors remain TBD until confirmed by organizers.'
+      `An open innovation competition inviting developers and entrepreneurs to build practical AI-powered solutions.\n\n[Proposed Schedule & Guidelines — Review before publishing]\n• Registration Closes: ${schedule.regDeadline}\n• Build Window: ${schedule.startDate} to ${schedule.endDate}\n• Official prizes and sponsors remain TBD until confirmed by organizers.`
     );
     setMode('online');
     setLocation('Global Remote (Proposed)');
-    setRegDeadline('2026-12-10');
-    setStartDate('2026-12-12');
-    setEndDate('2026-12-15');
-    setSubDeadline('2026-12-15T18:00');
+    setRegDeadline(schedule.regDeadline);
+    setStartDate(schedule.startDate);
+    setEndDate(schedule.endDate);
+    setSubDeadline(schedule.subDeadline);
     setMaxTeamSize(4);
+    setRegistrationApprovalMode('auto');
     setTracksText(
       'Artificial Intelligence, AI Agents, FinTech, Healthcare Technology, Education Technology, Sustainability'
     );
@@ -472,7 +577,7 @@ export function OrganizerStudioPage() {
     setFeedback(
       locale === 'ar'
         ? 'تم تعبئة نموذج المسودة المقترح لمراجعة المنظّم قبل الحفظ أو النشر.'
-        : 'Loaded proposed 2026 draft template. Review all proposed fields before saving or publishing.'
+        : 'Loaded proposed draft template. Review all proposed fields before saving or publishing.'
     );
   };
 
@@ -551,6 +656,7 @@ export function OrganizerStudioPage() {
     }
 
     setBusy(true);
+    setAuditWarning('');
     try {
       const tokenVerifiedReady = await ensureVerifiedIdToken(user);
       if (!tokenVerifiedReady) {
@@ -578,7 +684,13 @@ export function OrganizerStudioPage() {
         targetId: h.id,
         hackathonId: h.id,
         details: `Hackathon "${h.title}" published to Discovery directory`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          locale === 'ar'
+            ? `تم النشر، لكن تعذر حفظ سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Hackathon published, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
       await loadAll();
       if (editingId === h.id) {
         setStatus('published');
@@ -774,6 +886,7 @@ export function OrganizerStudioPage() {
     const targetId = editingId || generateFirestoreId('hack');
 
     setBusy(true);
+    setAuditWarning('');
     try {
       const tokenVerifiedReady = await ensureVerifiedIdToken(user);
       if (!tokenVerifiedReady) {
@@ -809,6 +922,7 @@ export function OrganizerStudioPage() {
           sponsors: sponsorsText.split(',').map((s) => s.trim()).filter(Boolean),
           rubric,
           maxTeamSize,
+          registrationApprovalMode,
           status: targetStatus,
           resultsPublished: editingHackathon?.resultsPublished ?? false
         },
@@ -823,7 +937,13 @@ export function OrganizerStudioPage() {
         targetId,
         hackathonId: targetId,
         details: `Hackathon "${title}" saved with status ${targetStatus}`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          locale === 'ar'
+            ? `تم الحفظ، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Hackathon saved, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
 
       await loadAll();
       setEditingId(targetId);
@@ -999,21 +1119,49 @@ export function OrganizerStudioPage() {
     if (publishFinal && targetHack?.status === 'completed' && !isAdmin) {
       setErrorMsg(
         locale === 'ar'
-          ? 'تم وضع الهاكاثون كمكتمل يدوياً قبل النشر. اطلب من المسؤول الفتح أو انشر أثناء حالة التحكيم.'
-          : 'Hackathon is already marked completed without published results. Have an admin restore status to judging before publishing.'
+          ? 'تم وضع الهاكاثون كمكتمل قبل نشر النتائج. يجب أن يكون الهاكاثون في حالة "قيد التحكيم" عند النشر النهائي للنتائج.'
+          : 'Hackathon is already marked completed without published results. Final publishing must occur while status is "judging".'
       );
       return;
     }
 
     setBusy(true);
     setErrorMsg('');
+    setAuditWarning('');
     setFeedback('');
     try {
+      const targetOrganizerId = targetHack?.organizerId || user.uid;
+      const [freshSubs, freshEvals] = await Promise.all([
+        listOrganizerSubmissions(targetOrganizerId),
+        listOrganizerEvaluations(targetOrganizerId)
+      ]);
+      const hackSubs = freshSubs.filter((s) => s.hackathonId === selectedHackathonId);
+      const hackEvals = freshEvals.filter((ev) => ev.hackathonId === selectedHackathonId);
+      const authoritativeRankings = computeFairRankings({
+        submissions: hackSubs,
+        evaluations: hackEvals,
+        expectedJudgesPerSubmission: Math.max(1, expectedJudgesPerSub),
+        rubric: targetHack?.rubric
+      });
+
+      if (publishFinal && authoritativeRankings.length === 0) {
+        setErrorMsg(
+          locale === 'ar'
+            ? 'لا يمكن نشر النتائج الرسمية دون وجود تسليمات مؤهلة ومُرتّبة في قاعدة البيانات.'
+            : 'Cannot publish official results: no eligible ranked submissions exist in Firestore.'
+        );
+        return;
+      }
+
+      const rankingsToPersist =
+        authoritativeRankings.length > 0 ? authoritativeRankings : computedRankings;
+      setComputedRankings(rankingsToPersist);
+
       await saveHackathonResults({
         hackathonId: selectedHackathonId,
-        organizerId: targetHack?.organizerId || user.uid,
+        organizerId: targetOrganizerId,
         published: publishFinal,
-        rankings: computedRankings
+        rankings: rankingsToPersist
       });
       if (publishFinal) {
         await recordAuditLog({
@@ -1023,8 +1171,14 @@ export function OrganizerStudioPage() {
           targetCollection: 'hackathonResults',
           targetId: selectedHackathonId,
           hackathonId: selectedHackathonId,
-          details: `Published ${computedRankings.length} ranked submissions.`
-        }).catch(() => {});
+          details: `Published ${rankingsToPersist.length} ranked submissions.`
+        }).catch((auditErr) => {
+          setAuditWarning(
+            locale === 'ar'
+              ? `تم نشر النتائج، لكن تعذر حفظ سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+              : `Results published, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
+          );
+        });
       }
 
       const freshRes = await getHackathonResults(selectedHackathonId).catch(() => null);
@@ -1067,6 +1221,7 @@ export function OrganizerStudioPage() {
     }
     setBusy(true);
     setErrorMsg('');
+    setAuditWarning('');
     try {
       await updateRegistrationStatus(reg.id, nextStatus, {
         expectedCurrentStatus: reg.status,
@@ -1080,7 +1235,13 @@ export function OrganizerStudioPage() {
         targetId: reg.id,
         hackathonId: reg.hackathonId,
         details: `${reg.userName} (${reg.userId}) ${nextStatus}.`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          locale === 'ar'
+            ? `تم تحديث التسجيل، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Registration updated, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
       await loadAll();
       setFeedback(
         locale === 'ar'
@@ -1115,6 +1276,7 @@ export function OrganizerStudioPage() {
     const chosenTier = sponsorTiers[sp.id] || sp.tier || 'community';
     setBusy(true);
     setErrorMsg('');
+    setAuditWarning('');
     try {
       await reviewSponsorRequest({
         sponsorId: sp.id,
@@ -1129,7 +1291,13 @@ export function OrganizerStudioPage() {
         targetId: sp.id,
         hackathonId: sp.hackathonId,
         details: `Sponsor ${sp.organizationName} ${nextStatus} (${chosenTier}).`
-      }).catch(() => {});
+      }).catch((auditErr) => {
+        setAuditWarning(
+          locale === 'ar'
+            ? `تم تحديث طلب الرعاية، لكن تعذر حفظ سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
+            : `Sponsor updated, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
+        );
+      });
       await loadAll();
       setFeedback(
         locale === 'ar'
@@ -1175,6 +1343,24 @@ export function OrganizerStudioPage() {
   const resultsAlreadyPublished = Boolean(
     savedResultsDoc?.published || selectedHackObj?.resultsPublished
   );
+  const judgeCoiConflict = useMemo(() => {
+    if (!selectedHackathonId || !selectedJudgeId) return false;
+    const isRegistered = registrations.some(
+      (r) =>
+        r.hackathonId === selectedHackathonId &&
+        r.userId === selectedJudgeId &&
+        (r.status === 'approved' || r.status === 'pending')
+    );
+    const isSubMember = filteredSubs.some(
+      (s) => s.ownerId === selectedJudgeId || (s.memberIds || []).includes(selectedJudgeId)
+    );
+    const isTeamMember = teams.some(
+      (tm) =>
+        tm.hackathonId === selectedHackathonId &&
+        (tm.leaderId === selectedJudgeId || (tm.memberIds || []).includes(selectedJudgeId))
+    );
+    return isRegistered || isSubMember || isTeamMember;
+  }, [filteredSubs, registrations, selectedHackathonId, selectedJudgeId, teams]);
   const judgeComparisons = useMemo(() => {
     if (!selectedHackathonId) return [];
     const hackSubs = submissions.filter((s) => s.hackathonId === selectedHackathonId);
@@ -1274,6 +1460,7 @@ export function OrganizerStudioPage() {
       )}
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {auditWarning && <StatusAlert tone="warning">{auditWarning}</StatusAlert>}
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {activeTab === 'events' && (
@@ -1454,17 +1641,21 @@ export function OrganizerStudioPage() {
                     className={BTN_SECONDARY_CLS}
                   >
                     {locale === 'ar'
-                      ? 'تعبئة قالب 2026 المقترح (مسودة)'
-                      : 'Load Proposed 2026 Template (Draft)'}
+                      ? 'تعبئة القالب المقترح (مسودة)'
+                      : 'Load Proposed Draft Template'}
                   </button>
                 )}
               </div>
 
               {isEditingLockedCompleted && (
                 <StatusAlert tone="warning">
-                  {locale === 'ar'
-                    ? 'هذا الهاكاثون مكتمل ومقفل ضد التعديل.'
-                    : 'This hackathon is completed and locked against edits.'}
+                  {isEditingStrictClosed
+                    ? locale === 'ar'
+                      ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ضد أي تعديل.'
+                      : 'This hackathon is completed with published results and is permanently locked against edits.'
+                    : locale === 'ar'
+                      ? 'هذا الهاكاثون مكتمل ومقفل ضد تعديل المنظّم.'
+                      : 'This hackathon is completed and locked against organizer edits.'}
                 </StatusAlert>
               )}
 
@@ -1610,6 +1801,44 @@ export function OrganizerStudioPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    {locale === 'ar' ? 'نظام قبول تسجيل المشاركين' : 'Participant Registration Approval'}
+                  </label>
+                  <select
+                    value={registrationApprovalMode}
+                    disabled={isEditingLockedCompleted}
+                    onChange={(e) =>
+                      setRegistrationApprovalMode(e.target.value as RegistrationApprovalMode)
+                    }
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-2.5 py-2 text-xs disabled:opacity-60"
+                  >
+                    <option value="auto">
+                      {locale === 'ar'
+                        ? 'موافقة تلقائية للمشاركين الموثقين (Auto-Approve)'
+                        : 'Auto-Approve Verified Participants'}
+                    </option>
+                    <option value="manual">
+                      {locale === 'ar'
+                        ? 'مراجعة وموافقة المنظّم يدوياً (Require Approval)'
+                        : 'Require Organizer Approval'}
+                    </option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {registrationApprovalMode === 'manual'
+                      ? locale === 'ar'
+                        ? 'تظل طلبات التسجيل الجديدة قيد الانتظار حتى يوافق عليها المنظّم أو المسؤول قبل إنشاء الفرق.'
+                        : 'New participant registrations remain pending until approved by the organizer or admin.'
+                      : locale === 'ar'
+                        ? 'يتم تفعيل المشاركين الموثقين بالبريد مباشرة لإنشاء أو الانضمام إلى الفرق.'
+                        : 'Verified participants are approved immediately and can create or join teams right away.'}
+                  </p>
                 </div>
               </div>
 
@@ -1966,7 +2195,12 @@ export function OrganizerStudioPage() {
                               <button
                                 type="button"
                                 disabled={busy || reg.status === 'withdrawn'}
-                                onClick={() => void handleRegistrationReview(reg, 'rejected')}
+                                onClick={() =>
+                                  setPendingConfirmAction({
+                                    type: 'reject_registration',
+                                    registration: reg
+                                  })
+                                }
                                 className="inline-flex min-h-[36px] items-center rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40"
                               >
                                 {t.common.reject}
@@ -2065,7 +2299,12 @@ export function OrganizerStudioPage() {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void handleSponsorReview(sp, 'rejected')}
+                                onClick={() =>
+                                  setPendingConfirmAction({
+                                    type: 'reject_sponsor',
+                                    sponsor: sp
+                                  })
+                                }
                                 className="inline-flex min-h-[36px] items-center rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-50"
                               >
                                 {t.common.reject}
@@ -2251,17 +2490,47 @@ export function OrganizerStudioPage() {
                 className={`${SELECT_CLS} w-full disabled:opacity-60`}
               >
                 <option value="">{locale === 'ar' ? 'اختر محكماً...' : 'Select judge...'}</option>
-                {judges.map((j) => (
-                  <option key={j.uid} value={j.uid}>
-                    {j.displayName} {j.title ? `(${j.title})` : ''}
-                  </option>
-                ))}
+                {judges.map((j) => {
+                  const roleLabel = formatAccountRole(j.approvedRole || 'judge', locale);
+                  const hasCoi =
+                    Boolean(selectedHackathonId) &&
+                    (registrations.some(
+                      (r) =>
+                        r.hackathonId === selectedHackathonId &&
+                        r.userId === j.uid &&
+                        (r.status === 'approved' || r.status === 'pending')
+                    ) ||
+                      filteredSubs.some(
+                        (s) => s.ownerId === j.uid || (s.memberIds || []).includes(j.uid)
+                      ) ||
+                      teams.some(
+                        (tm) =>
+                          tm.hackathonId === selectedHackathonId &&
+                          (tm.leaderId === j.uid || (tm.memberIds || []).includes(j.uid))
+                      ));
+                  return (
+                    <option key={j.uid} value={j.uid}>
+                      {j.displayName} ({roleLabel}
+                      {j.title ? ` · ${j.title}` : ''}
+                      {hasCoi ? (locale === 'ar' ? ' — تعارض مصالح' : ' — COI') : ''})
+                    </option>
+                  );
+                })}
               </select>
+              {judgeCoiConflict && (
+                <div className="mt-2">
+                  <StatusAlert tone="warning">
+                    {locale === 'ar'
+                      ? 'تعارض مصالح: هذا الحساب مسجّل كمشارك أو عضو في تسليم ضمن نفس الهاكاثون ولا يجوز تعيينه محكماً عليه.'
+                      : 'Conflict of Interest: This user is registered as a participant or team member on a submission in this hackathon and cannot be assigned as a judge.'}
+                  </StatusAlert>
+                </div>
+              )}
               {judges.length === 0 && (
                 <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400">
                   {locale === 'ar'
-                    ? 'لا يوجد مستخدمون بدور محكم معتمد بعد. يمكن للمستخدم طلب الدور من ملفه الشخصي وموافقة المسؤول.'
-                    : 'No users with approved role Judge found yet. Users can request the Judge role in Profile and await admin approval.'}
+                    ? 'لا يوجد مستخدمون بدور محكم أو منظم معتمد بعد. يمكن للمستخدم طلب الدور من ملفه الشخصي وموافقة المسؤول.'
+                    : 'No users with approved role Judge or Organizer found yet. Users can request the role in Profile and await admin approval.'}
                 </p>
               )}
             </div>
@@ -2317,7 +2586,7 @@ export function OrganizerStudioPage() {
 
           <button
             type="button"
-            disabled={busy || isSelectedHackathonJudgingClosed}
+            disabled={busy || isSelectedHackathonJudgingClosed || judgeCoiConflict}
             onClick={() => void handleAssignJudge()}
             className={BTN_PRIMARY_CLS}
           >
@@ -2367,7 +2636,9 @@ export function OrganizerStudioPage() {
                     <button
                       type="button"
                       disabled={busy || assignClosed}
-                      onClick={() => void handleRemoveAssignment(a)}
+                      onClick={() =>
+                        setPendingConfirmAction({ type: 'remove_assignment', assignment: a })
+                      }
                       className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={locale === 'ar' ? 'إزالة التكليف' : 'Remove assignment'}
                     >
@@ -2422,7 +2693,7 @@ export function OrganizerStudioPage() {
                   <button
                     type="button"
                     disabled={busy || computedRankings.length === 0}
-                    onClick={() => void handleSaveResults(true)}
+                    onClick={() => setPendingConfirmAction({ type: 'publish_results' })}
                     className={BTN_PRIMARY_CLS}
                   >
                     {locale === 'ar' ? 'نشر النتائج النهائية' : 'Publish Final Results'}
@@ -2668,6 +2939,73 @@ export function OrganizerStudioPage() {
         onConfirm={() => {
           if (pendingDeleteDraft) {
             void handleDeleteDraft(pendingDeleteDraft);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirmAction)}
+        tone={pendingConfirmAction?.type === 'publish_results' ? 'primary' : 'danger'}
+        busy={busy}
+        title={
+          pendingConfirmAction?.type === 'publish_results'
+            ? locale === 'ar'
+              ? 'نشر النتائج النهائية وقفل التحكيم'
+              : 'Publish Final Results & Lock Judging'
+            : pendingConfirmAction?.type === 'remove_assignment'
+              ? locale === 'ar'
+                ? 'إزالة تكليف المحكم'
+                : 'Remove Judge Assignment'
+              : pendingConfirmAction?.type === 'reject_registration'
+                ? locale === 'ar'
+                  ? 'رفض طلب التسجيل'
+                  : 'Decline Participant Registration'
+                : locale === 'ar'
+                  ? 'رفض طلب الرعاية'
+                  : 'Decline Sponsor Request'
+        }
+        description={
+          pendingConfirmAction?.type === 'publish_results'
+            ? locale === 'ar'
+              ? 'سيتم إعلان النتائج النهائية رسمياً وقفل الهاكاثون نهائياً ضد أي تعديلات لاحقة من المنظم أو المسؤول. هل تريد المتابعة؟'
+              : 'Publishing official results completes and permanently locks this hackathon against further edits or scoring changes. Continue?'
+            : pendingConfirmAction?.type === 'remove_assignment'
+              ? locale === 'ar'
+                ? `إزالة تكليف المحكم "${pendingConfirmAction.assignment.judgeName}" من هذا الهاكاثون؟`
+                : `Remove judge assignment for "${pendingConfirmAction.assignment.judgeName}"?`
+              : pendingConfirmAction?.type === 'reject_registration'
+                ? locale === 'ar'
+                  ? `هل تريد رفض تسجيل المشارك "${pendingConfirmAction.registration.userName}"؟ لن يتمكن من الانضمام للفرق في هذا الهاكاثون.`
+                  : `Decline registration for "${pendingConfirmAction.registration.userName}"? They will not be able to create or join teams in this hackathon.`
+                : pendingConfirmAction?.type === 'reject_sponsor'
+                  ? locale === 'ar'
+                    ? `هل تريد رفض طلب الرعاية المقدم من "${pendingConfirmAction.sponsor.organizationName}"؟`
+                    : `Decline sponsorship request from "${pendingConfirmAction.sponsor.organizationName}"?`
+                  : ''
+        }
+        confirmLabel={
+          pendingConfirmAction?.type === 'publish_results'
+            ? locale === 'ar'
+              ? 'نشر وإقفال نهائي'
+              : 'Publish & Lock'
+            : locale === 'ar'
+              ? 'تأكيد'
+              : 'Confirm'
+        }
+        cancelLabel={t.common.cancel}
+        onCancel={() => setPendingConfirmAction(null)}
+        onConfirm={() => {
+          const action = pendingConfirmAction;
+          setPendingConfirmAction(null);
+          if (!action) return;
+          if (action.type === 'publish_results') {
+            void handleSaveResults(true);
+          } else if (action.type === 'remove_assignment') {
+            void handleRemoveAssignment(action.assignment);
+          } else if (action.type === 'reject_registration') {
+            void handleRegistrationReview(action.registration, 'rejected');
+          } else if (action.type === 'reject_sponsor') {
+            void handleSponsorReview(action.sponsor, 'rejected');
           }
         }}
       />

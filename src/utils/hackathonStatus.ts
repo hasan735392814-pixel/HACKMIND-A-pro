@@ -2,11 +2,16 @@ import type { HackathonStatus } from '../types/domain';
 
 export function getAllowedHackathonStatusOptions(
   isAdmin: boolean,
-  existingStatus?: HackathonStatus
+  existingStatus?: HackathonStatus,
+  resultsPublished?: boolean
 ): HackathonStatus[] {
   // Firestore create rule restricts new hackathons to 'draft' or 'published' for all roles, including admins.
   if (!existingStatus) {
     return ['draft', 'published'];
+  }
+  // Strict final judging closure lock (no admin override once completed && resultsPublished == true)
+  if (isHackathonJudgingLocked({ status: existingStatus, resultsPublished })) {
+    return ['completed'];
   }
   if (isAdmin) {
     return ['draft', 'published', 'judging', 'completed'];

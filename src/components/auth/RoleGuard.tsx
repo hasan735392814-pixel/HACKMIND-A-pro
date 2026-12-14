@@ -8,6 +8,8 @@ import {
   type EffectiveRole
 } from '../../services/auth/rbac';
 import { ShieldAlert, ArrowLeft, ArrowRight, UserCheck } from 'lucide-react';
+import { formatAccountRole } from '../../i18n/statusLabels';
+import type { AccountRole } from '../../types/domain';
 
 interface RoleGuardProps {
   children: ReactNode;
@@ -64,6 +66,38 @@ export function RoleGuard({
   }
 
   const BackArrow = isRtl ? ArrowRight : ArrowLeft;
+  const formatEffectiveRole = (role: EffectiveRole) =>
+    role === 'admin'
+      ? isRtl
+        ? 'مسؤول المنصة'
+        : 'Platform Admin'
+      : formatAccountRole(role as AccountRole, locale);
+
+  const requiredAudience = requireAdmin
+    ? isRtl
+      ? 'مسؤولي المنصة (Admin)'
+      : 'platform administrators'
+    : requireOrganizerOrAdmin
+      ? isRtl
+        ? 'المنظمين المعتمدين أو الإدارة'
+        : 'approved organizers or administrators'
+      : requireJudgeOrAdmin
+        ? isRtl
+          ? 'المحكمين المعتمدين أو الإدارة'
+          : 'approved judges or administrators'
+        : allowedRoles && allowedRoles.length > 0
+          ? allowedRoles.map((r) => formatEffectiveRole(r)).join(isRtl ? ' أو ' : ', ')
+          : isRtl
+            ? 'أدوار معتمدة مخصصة'
+            : 'specific approved roles';
+
+  const heading = requireAdmin
+    ? isRtl
+      ? 'وصول مقيد: هذه المساحة مخصصة للإدارة'
+      : 'Restricted Access: Admin Only'
+    : isRtl
+      ? 'وصول مقيد: هذه المساحة تتطلب صلاحيات مخصصة'
+      : 'Restricted Access Area';
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-16 text-center">
@@ -74,18 +108,18 @@ export function RoleGuard({
       <div className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
         <UserCheck className="h-3.5 w-3.5 text-indigo-500" />
         <span>
-          {isRtl ? 'دورك الحالي:' : 'Your Active Role:'} {effectiveRole}
+          {isRtl ? 'دورك الحالي:' : 'Your Active Role:'} {formatEffectiveRole(effectiveRole)}
         </span>
       </div>
 
       <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl font-display">
-        {isRtl ? 'هذه المساحة تتطلب صلاحيات خاصة' : 'Restricted Access Area'}
+        {heading}
       </h1>
 
       <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
         {isRtl
-          ? 'المساحة التي تحاول الوصول إليها مخصصة لمنظمي الفعاليات أو لجان التحكيم أو الشركاء الرعاة أو الإدارة. يمكنك طلب ترقية دورك من ملفك الشخصي أو العودة إلى مساحة العمل.'
-          : 'The section you are trying to view is reserved for approved organizers, judges, sponsor partners, or administrators. You can request a role upgrade from your profile or return to your workspace.'}
+          ? `هذا المسار مخصص لـ ${requiredAudience} فقط. دورك النشط حالياً هو "${formatEffectiveRole(effectiveRole)}".${effectiveRole !== 'admin' ? ' يمكنك طلب ترقية الدور من ملفك الشخصي أو العودة إلى لوحة التحكم.' : ''}`
+          : `This route is restricted to ${requiredAudience}. Your active role is "${formatEffectiveRole(effectiveRole)}".${effectiveRole !== 'admin' ? ' You can request a role upgrade from your profile or return to the dashboard.' : ''}`}
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -96,12 +130,14 @@ export function RoleGuard({
           <BackArrow className="h-4 w-4" />
           <span>{isRtl ? 'العودة للرئيسية' : 'Back to Dashboard'}</span>
         </Link>
-        <Link
-          to="/app/profile"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-        >
-          <span>{isRtl ? 'عرض ملفك وطلب ترقية' : 'View Profile & Request Role'}</span>
-        </Link>
+        {effectiveRole !== 'admin' && (
+          <Link
+            to="/app/profile"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <span>{isRtl ? 'عرض ملفك وطلب ترقية' : 'View Profile & Request Role'}</span>
+          </Link>
+        )}
       </div>
     </div>
   );

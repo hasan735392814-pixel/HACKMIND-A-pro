@@ -31,7 +31,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
 
   it('isolates private PII under /users/{userId}/private and prevents self-judging', () => {
     expect(rulesText).toMatch(/match \/private\/\{docId\}[\s\S]*isOwner\(userId\) \|\| isAdmin\(\)/);
-    expect(rulesText).toContain('!(request.auth.uid in get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.memberIds)');
+    expect(rulesText).toContain('isSubmissionDataFreeOfCoi(sub, request.auth.uid, true)');
   });
 
   it('never contains blanket allow list: if isSignedIn() or allow read, write: if true', () => {
@@ -66,7 +66,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/evaluations\/\{evaluationId\}[\s\S]*allow get:[\s\S]*resource != null && \(existing\(\)\.judgeId == request\.auth\.uid \|\| existing\(\)\.organizerId == request\.auth\.uid\)[\s\S]*resource == null && canGetMissingEvaluation\(evaluationId\)/
     );
     expect(rulesText).toMatch(
-      /function canGetMissingEvaluationCandidate\(evaluationId, subId, jId\)[\s\S]*assignedSubmissionIds[\s\S]*conflictDeclared == false[\s\S]*status == 'accepted'/
+      /function canGetMissingEvaluationAllDocs\(subId, jId, isSelfJudge, subData, hackData, assignData, targetData\)[\s\S]*assignmentVersion', 'v1_legacy'\) == 'v2_targets'[\s\S]*isActiveJudgeTargetData\(targetData, subData\.hackathonId, jId, subId\)[\s\S]*assignData\.status == 'accepted'[\s\S]*assignData\.conflictDeclared == false/
     );
     expect(rulesText).toMatch(
       /match \/hackathonResults\/\{hackathonId\}[\s\S]*allow get:[\s\S]*resource != null && existing\(\)\.published == true[\s\S]*resource != null && existing\(\)\.organizerId == request\.auth\.uid[\s\S]*resource == null &&[\s\S]*isApprovedOrganizerOrAdmin\(\) &&[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/hackathons\/\$\(hackathonId\)\) &&[\s\S]*get\(\/databases\/\$\(database\)\/documents\/hackathons\/\$\(hackathonId\)\)\.data\.organizerId == request\.auth\.uid/
@@ -268,7 +268,66 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function canUpdateSubmission\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['status', 'updatedAt'\]\)[\s\S]*isHackathonOpenForJudging\(oldData\.hackathonId\)/
     );
   });
+
+  it('enforces judge eligibility (judge/organizer/admin), manual/auto registrationApprovalMode, symmetric default rubric weights, strict no-admin-bypass closure lock, and sponsor creation roles', () => {
+    // 1. Eligible judge accounts (judge, organizer, admin only)
+    expect(rulesText).toMatch(
+      /function isEligibleJudgeAccount\(uid\)[\s\S]*admins\/\$\(uid\)[\s\S]*approvedRole in \['judge', 'organizer'\]/
+    );
+    expect(rulesText).toMatch(
+      /match \/judgeAssignments\/\{assignmentId\}[\s\S]*allow create:[\s\S]*isEligibleJudgeAccount\(incoming\(\)\.judgeId\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/users\/\{userId\}[\s\S]*allow list:[\s\S]*approvedRole in \['judge', 'organizer'\]/
+    );
+
+    // 2. registrationApprovalMode ('auto' | 'manual') in hackathons & registrations
+    expect(rulesText).toContain("data.registrationApprovalMode in ['auto', 'manual']");
+    expect(rulesText).toMatch(
+      /match \/registrations\/\{registrationId\}[\s\S]*function isHackathonManualApproval\(hackId\)[\s\S]*registrationApprovalMode == 'manual'/
+    );
+
+    // 3. Symmetric default rubric weights (25, 30, 25, 20) in matchesDefaultOfficialTotal
+    expect(rulesText).toMatch(
+      /function matchesDefaultOfficialTotal\(evalId, data\)[\s\S]*'innovation_originality', 25\.0[\s\S]*'technical_implementation', 30\.0[\s\S]*'real_world_impact', 25\.0[\s\S]*'ux_completeness', 20\.0/
+    );
+
+    // 4. Strict no-admin-bypass judging closure lock on hackathons, submissions, and hackathonResults
+    expect(rulesText).toMatch(
+      /match \/hackathons\/\{hackathonId\}[\s\S]*allow update:[\s\S]*!isHackathonJudgingClosed\(existing\(\)\)[\s\S]*allow delete:[\s\S]*!isHackathonJudgingClosed\(existing\(\)\)/
+    );
+    expect(rulesText).toMatch(
+      /function canUpdateSubmission\(\)[\s\S]*\(isAdmin\(\) && isHackathonNotClosedIfExists\(oldData\.hackathonId\)\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/hackathonResults\/\{hackathonId\}[\s\S]*function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*isHackathonPublishableState\(get\(hackPath\)\.data, data\.published\)/
+    );
+
+    // 5. Sponsors create role restriction to sponsor/organizer/admin
+    expect(rulesText).toMatch(
+      /match \/sponsors\/\{sponsorId\}[\s\S]*function isSponsorOrOrganizerAccount\(uid\)[\s\S]*approvedRole in \['sponsor', 'organizer'\]/
+    );
+  });
+
+  it('enforces Admin /criteria parent-hackathon binding, V3 per-target authorization with conflict lock-in, non-empty results publish, and Admin resultsPublished binding', () => {
+    expect(rulesText).toMatch(
+      /match \/criteria\/\{criterionId\}[\s\S]*function canAdminMutateCriterionWithParentDoc\(parentDoc, data\)[\s\S]*data\.hackathonId == parentDoc\.data\.hackathonId[\s\S]*isHackathonNotClosedIfExists\(parentDoc\.data\.hackathonId\)[\s\S]*incoming\(\)\.hackathonId == existing\(\)\.hackathonId/
+    );
+    expect(rulesText).toMatch(
+      /match \/judgeAssignments\/\{assignmentId\}[\s\S]*assignmentVersion', 'v1_legacy'\) == 'v2_targets'[\s\S]*\(!existing\(\)\.conflictDeclared \|\| incoming\(\)\.conflictDeclared == true\)[\s\S]*existing\(\)\.conflictDeclared == false[\s\S]*match \/targets\/\{submissionId\}[\s\S]*matchesSubmissionForTarget\(get\(/
+    );
+    expect(rulesText).toMatch(
+      /function isSubmissionJudgeFreeOfCoi\(subId, judgeId, checkLinked\)[\s\S]*canPassBudgetBoundedLiveCoiOnSubmit\(hackathonId, submissionId, criteriaCount\)/
+    );
+    expect(rulesText).toMatch(
+      /function isValidHackathonResults\(data\)[\s\S]*\(!data\.published \|\| \(total >= 1 && topLen >= 1\)\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/hackathons\/\{hackathonId\}[\s\S]*allow update:[\s\S]*\(!existing\(\)\.resultsPublished \|\| incoming\(\)\.resultsPublished == true\)/
+    );
+  });
 });
+
 
 
 

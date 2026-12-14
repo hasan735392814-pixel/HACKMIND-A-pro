@@ -20,6 +20,9 @@ vi.mock('firebase/firestore', () => ({
   })),
   query: vi.fn((col) => col),
   where: vi.fn(() => ({})),
+  limit: vi.fn((n: number) => ({ __limit: n })),
+  orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
+  startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
@@ -53,6 +56,15 @@ import {
 describe('First-Time Nonexistent Document Get -> Create/Update & Permission Error Workflows', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
+    mockSetDoc.mockReset();
+    mockUpdateDoc.mockReset();
+    mockDeleteDoc.mockReset();
+    mockBatchSet.mockReset();
+    mockBatchUpdate.mockReset();
+    mockBatchDelete.mockReset();
+    mockBatchCommit.mockReset();
     mockBatchCommit.mockResolvedValue(undefined);
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
@@ -94,9 +106,23 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         hackathonId: 'hack_m3abc_9f8e7d',
         organizerId: 'org_1',
         judgeId: 'judge_1',
+        assignmentVersion: 'v2_targets',
         status: 'invited',
         conflictDeclared: false,
         assignedSubmissionIds: ['sub_1']
+      })
+    );
+    expect(mockBatchSet).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_m3abc_9f8e7d_judge_1/targets/sub_1' }),
+      expect.objectContaining({
+        id: 'sub_1',
+        assignmentId: 'hack_m3abc_9f8e7d_judge_1',
+        hackathonId: 'hack_m3abc_9f8e7d',
+        organizerId: 'org_1',
+        judgeId: 'judge_1',
+        submissionId: 'sub_1',
+        status: 'assigned',
+        conflictDeclared: false
       })
     );
     expect(mockBatchUpdate).toHaveBeenCalledWith(
@@ -105,17 +131,24 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     );
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
 
-    // 2. Subsequent update when judgeAssignment already exists
+    // 2. Subsequent update when judgeAssignment and target doc already exist
     vi.clearAllMocks();
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc
-      .mockResolvedValueOnce({ exists: () => true, data: () => ({ id: 'hack_m3abc_9f8e7d_judge_1' }) })
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ id: 'hack_m3abc_9f8e7d_judge_1', assignmentVersion: 'v2_targets' }) })
       .mockResolvedValueOnce({
         exists: () => true,
         id: 'hack_m3abc_9f8e7d',
         data: () => ({ id: 'hack_m3abc_9f8e7d', status: 'judging', resultsPublished: false })
       })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_1', data: () => ({ id: 'sub_1', status: 'under_review' }) });
+    // auth.currentUser is null in this unit suite so listOrganizerRegistrations skips getDocs;
+    // the single getDocs call reads existing targets/{subId}
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', status: 'removed', conflictDeclared: false }) }]
+    });
 
     await assignJudgeToHackathon({
       hackathonId: 'hack_m3abc_9f8e7d',
@@ -128,8 +161,75 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     expect(mockBatchSet).not.toHaveBeenCalled();
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ col: 'judgeAssignments', id: 'hack_m3abc_9f8e7d_judge_1' }),
-      expect.objectContaining({ assignedSubmissionIds: ['sub_1'] })
+      expect.objectContaining({ assignedSubmissionIds: ['sub_1'], assignmentVersion: 'v2_targets' })
     );
+    expect(mockBatchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_m3abc_9f8e7d_judge_1/targets/sub_1' }),
+      expect.objectContaining({ status: 'assigned' })
+    );
+  });
+
+  it('assignJudgeToHackathon chunks >4 target writes safely and refuses to re-assign conflicted targets or publish empty leaderboards', async () => {
+    // Refuses empty published leaderboard
+    await expect(
+      saveHackathonResults({
+        hackathonId: 'hack_empty_1',
+        organizerId: 'org_1',
+        published: true,
+        rankings: []
+      })
+    ).rejects.toThrow(/at least one ranked submission/i);
+
+    // Refuses reassigning a submission with an existing target conflict
+    mockGetDoc
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ id: 'hack_1_judge_1', assignmentVersion: 'v2_targets' }) })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        id: 'hack_1',
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      })
+      .mockResolvedValueOnce({ exists: () => true, id: 'sub_conflict', data: () => ({ id: 'sub_conflict', status: 'under_review' }) });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'sub_conflict',
+          data: () => ({ id: 'sub_conflict', status: 'conflict', conflictDeclared: true })
+        }
+      ]
+    });
+
+    await expect(
+      assignJudgeToHackathon({
+        hackathonId: 'hack_1',
+        organizerId: 'org_1',
+        judgeId: 'judge_1',
+        judgeName: 'Dr. Ada',
+        submissionIds: ['sub_conflict']
+      })
+    ).rejects.toThrow(/already declared a conflict of interest on this target/i);
+
+    // Chunks >4 targets across multiple batches so each stays well under Firestore's 20-read rule limit
+    vi.clearAllMocks();
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDocs.mockResolvedValue({ docs: [] });
+    mockGetDoc.mockImplementation(async (ref: { col?: string; id?: string }) => {
+      if (ref?.col === 'judgeAssignments') return { exists: () => false };
+      if (ref?.col === 'hackathons') return { exists: () => true, data: () => ({ id: 'hack_chunk', status: 'judging', resultsPublished: false }) };
+      if (ref?.col === 'submissions') return { exists: () => true, id: ref.id, data: () => ({ id: ref.id, status: 'submitted' }) };
+      return { exists: () => false };
+    });
+
+    await assignJudgeToHackathon({
+      hackathonId: 'hack_chunk',
+      organizerId: 'org_1',
+      judgeId: 'judge_1',
+      judgeName: 'Dr. Ada',
+      submissionIds: ['s1', 's2', 's3', 's4', 's5', 's6']
+    });
+    // 1 commit for parent assignment + 2 chunked commits of 3 targets each = 3 commits
+    expect(mockBatchCommit).toHaveBeenCalledTimes(3);
   });
 
   it('saveEvaluation reads evaluations/{subId}_{judgeId}, writes normalized subcollection criteria, and transitions draft -> finalizing -> submitted', async () => {
