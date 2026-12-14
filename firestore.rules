@@ -100,14 +100,21 @@ service cloud.firestore {
         && (!(judgeId in docData.get('memberIds', [])));
     }
 
+    // Submission membership is validated against the team roster at creation and on
+    // every membership-sync update. Project owner/member membership is also bound to
+    // that same roster by project create/update rules, so a second project lookup here
+    // is redundant. Keep the live team lookup to catch members added after a draft was
+    // created, while staying within Firestore's per-evaluation document access budget.
     function isSubmissionDataFreeOfCoi(subData, judgeId, checkLinked) {
       return subData.get('ownerId', '') != judgeId
         && (!(judgeId in subData.get('memberIds', [])))
         && (
           !checkLinked ||
-          (
-            (!('teamId' in subData) || !exists(/databases/$(database)/documents/teams/$(subData.teamId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/teams/$(subData.teamId)).data, judgeId)) &&
-            (!('projectId' in subData) || !exists(/databases/$(database)/documents/projects/$(subData.projectId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId))
+          !('teamId' in subData) ||
+          !exists(/databases/$(database)/documents/teams/$(subData.teamId)) ||
+          isTeamOrProjectDataFreeOfCoi(
+            get(/databases/$(database)/documents/teams/$(subData.teamId)).data,
+            judgeId
           )
         );
     }
