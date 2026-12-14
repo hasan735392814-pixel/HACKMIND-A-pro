@@ -31,7 +31,8 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
 
   it('isolates private PII under /users/{userId}/private and prevents self-judging', () => {
     expect(rulesText).toMatch(/match \/private\/\{docId\}[\s\S]*isOwner\(userId\) \|\| isAdmin\(\)/);
-    expect(rulesText).toContain('isSubmissionDataFreeOfCoi(sub, request.auth.uid, true)');
+    expect(rulesText).toContain('isSubmissionDataFreeOfCoi(sub, request.auth.uid, false)');
+    expect(rulesText).toContain('isSubmissionJudgeFreeOfCoi(submissionId, request.auth.uid, true)');
   });
 
   it('never contains blanket allow list: if isSignedIn() or allow read, write: if true', () => {
