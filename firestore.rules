@@ -108,13 +108,19 @@ service cloud.firestore {
     }
 
     function isSubmissionDataFreeOfCoi(subData, judgeId, checkLinked) {
+      let usesValidatedRoster = subData.get('coiRosterVersion', 1) == 2;
       return subData.get('ownerId', '') != judgeId
         && (!(judgeId in subData.get('memberIds', [])))
         && (
           !checkLinked ||
           (
             (!('teamId' in subData) || !exists(/databases/$(database)/documents/teams/$(subData.teamId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/teams/$(subData.teamId)).data, judgeId)) &&
-            (!('projectId' in subData) || !exists(/databases/$(database)/documents/projects/$(subData.projectId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId))
+            (
+              usesValidatedRoster ||
+              !('projectId' in subData) ||
+              !exists(/databases/$(database)/documents/projects/$(subData.projectId)) ||
+              isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId)
+            )
           )
         );
     }
@@ -703,7 +709,7 @@ service cloud.firestore {
           'ownerId', 'memberIds', 'memberNames', 'title', 'shortDescription',
           'fullDescription', 'problemStatement', 'proposedSolution', 'technologies',
           'githubUrl', 'demoUrl', 'videoUrl', 'screenshotUrls', 'track',
-          'assignedJudgeIds', 'status', 'submittedAt', 'createdAt', 'updatedAt'
+          'assignedJudgeIds', 'coiRosterVersion', 'status', 'submittedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.hackathonId)
@@ -726,6 +732,7 @@ service cloud.firestore {
         && (!('screenshotUrls' in data) || isValidHttpUrlListValue(data.screenshotUrls))
         && isStrMaxLen(data.get('track', ''), 100)
         && (!('assignedJudgeIds' in data) || isValidIdList20(data.assignedJudgeIds))
+        && (!('coiRosterVersion' in data) || data.coiRosterVersion in [1, 2])
         && data.status in ['draft', 'submitted', 'under_review', 'evaluated']
         && (!('submittedAt' in data) || data.submittedAt is timestamp)
         && data.createdAt is timestamp
@@ -2174,7 +2181,10 @@ service cloud.firestore {
           && request.auth.uid in teamData.memberIds
           && matchesExactSubmissionTeamRoster(data, teamData)
           && projData.teamId == data.teamId
-          && projData.hackathonId == data.hackathonId;
+          && projData.hackathonId == data.hackathonId
+          && data.get('coiRosterVersion', 0) == 2
+          && projData.ownerId in data.memberIds
+          && matchesExactSubmissionTeamRoster(data, projData);
       }
 
       function isValidSubmissionCreateRefs(data) {
@@ -2215,6 +2225,7 @@ service cloud.firestore {
           && newData.organizerId == oldData.organizerId
           && newData.teamId == oldData.teamId
           && newData.projectId == oldData.projectId
+          && newData.get('coiRosterVersion', 1) == oldData.get('coiRosterVersion', 1)
           && newData.createdAt == oldData.createdAt
           && newData.updatedAt == request.time
           && isValidSubmission(newData)
