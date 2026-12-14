@@ -2392,7 +2392,7 @@ service cloud.firestore {
         function matchesSubmissionForTarget(sub) {
           return sub.hackathonId == incoming().hackathonId
             && sub.organizerId == incoming().organizerId
-            && isSubmissionDataFreeOfCoi(sub, incoming().judgeId, false);
+            && isSubmissionDataFreeOfCoi(sub, incoming().judgeId, true);
         }
 
         function canJudgeUpdateTarget(assignId) {
