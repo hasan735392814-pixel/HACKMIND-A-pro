@@ -101,7 +101,7 @@ export function StatusChip({
 }) {
   const tones: Record<ChipTone, string> = {
     neutral:
-      'border-slate-200 bg-slate-100/80 text-slate-700 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300',
+      'border-slate-200 bg-slate-100/80 text-slate-700 dark:border-slate-800 ml-theme-panel dark:bg-slate-800/80 dark:text-slate-300',
     info:
       'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:border-blue-400/25 dark:text-blue-300',
     success:
@@ -137,13 +137,13 @@ export function KpiStatCard({
   hasError?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm flex flex-col justify-between gap-2">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-4 shadow-sm flex flex-col justify-between gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
           {label}
         </span>
         {icon && (
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 ml-theme-icon dark:bg-slate-900 text-slate-600 dark:text-slate-300">
             {icon}
           </span>
         )}
@@ -188,7 +188,7 @@ export function HorizontalBarChart({
 
   const globalMax = Math.max(1, ...items.map((item) => item.max ?? item.value));
   const fillTones: Record<NonNullable<BarChartDatum['tone']>, string> = {
-    indigo: 'bg-indigo-600 dark:bg-indigo-500',
+    indigo: 'ml-theme-gradient bg-indigo-600 dark:bg-indigo-500',
     emerald: 'bg-emerald-600 dark:bg-emerald-500',
     amber: 'bg-amber-500 dark:bg-amber-400',
     blue: 'bg-blue-600 dark:bg-blue-500',
@@ -247,7 +247,7 @@ export function DashboardSkeleton() {
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3"
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-4 space-y-3"
           >
             <SkeletonBlock className="h-3 w-24" />
             <SkeletonBlock className="h-7 w-16" />
@@ -255,12 +255,12 @@ export function DashboardSkeleton() {
         ))}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 space-y-3">
           <SkeletonBlock className="h-5 w-44" />
           <SkeletonBlock className="h-12 w-full" />
           <SkeletonBlock className="h-12 w-full" />
         </div>
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3">
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 space-y-3">
           <SkeletonBlock className="h-5 w-36" />
           <SkeletonBlock className="h-24 w-full" />
         </div>
@@ -317,7 +317,7 @@ export function ConfirmDialog({
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 shadow-xl space-y-4">
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 sm:p-6 shadow-xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <h2
             id="saas-confirm-dialog-title"
@@ -356,7 +356,7 @@ export function ConfirmDialog({
             className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 transition-colors min-h-[44px] sm:min-h-[38px] whitespace-nowrap ${
               tone === 'danger'
                 ? 'bg-red-600 hover:bg-red-500'
-                : 'bg-indigo-600 hover:bg-indigo-500'
+                : 'ml-theme-gradient bg-indigo-600 hover:bg-indigo-500'
             }`}
           >
             {confirmLabel}
@@ -379,7 +379,7 @@ export function EmptyStateCard({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-8 text-center space-y-3">
+    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-8 text-center space-y-3">
       <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
         {icon}
       </div>
@@ -395,13 +395,13 @@ export function EmptyStateCard({
 }
 
 export const INPUT_CLS =
-  'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 sm:py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px]';
+  'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] px-3 py-2.5 sm:py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px]';
 
 export const SELECT_CLS =
-  'rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px]';
+  'rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] px-3 py-2.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px]';
 
 export const BTN_PRIMARY_CLS =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 transition-colors min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
 
 export const BTN_SECONDARY_CLS =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/60 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-panel dark:bg-slate-900/60 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
