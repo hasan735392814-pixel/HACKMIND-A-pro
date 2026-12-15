@@ -162,7 +162,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       <Link
         to="/app/profile"
         onClick={mobile ? () => setMobileOpen(false) : undefined}
-        className="flex items-center gap-3 rounded-xl border border-slate-200/80 dark:border-[#3B82F6]/20 bg-slate-50/80 dark:bg-[#0B1427] p-2.5 transition-colors hover:border-[#8B5CF6]/50"
+        className="flex items-center gap-3 rounded-xl border border-slate-200/80 dark:border-[#3B82F6]/20 bg-slate-50/80 dark:bg-[#111C3A] p-2.5 transition-colors hover:border-[#8B5CF6]/50"
       >
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] via-[#6366F1] to-[#06B6DA] text-xs font-bold text-[#F8FAFC] shadow-[0_4px_12px_-2px_rgba(99,102,241,0.5)]">
           {avatarInitials}
@@ -195,9 +195,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#081020] dark:text-[#F8FAFC] dark:ml-ambient-canvas flex">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#0C1427] dark:text-[#F8FAFC] dark:ml-ambient-canvas flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#091224]/95 backdrop-blur-xl z-20">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#111C3A]/95 backdrop-blur-xl z-20">
         <div className="flex h-16 items-center px-5 border-b border-slate-200 dark:border-[#3B82F6]/20">
           <Link to="/" className="focus:outline-none">
             <BrandLogo />
@@ -245,7 +245,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#091224] border-e border-slate-200 dark:border-[#3B82F6]/25 shadow-2xl">
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#111C3A] border-e border-slate-200 dark:border-[#3B82F6]/25 shadow-2xl">
             <div className="flex h-16 items-center justify-between px-4 border-b border-slate-200 dark:border-[#3B82F6]/20">
               <BrandLogo />
               <button
@@ -294,7 +294,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:ps-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#081020]/85 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#0C1427]/85 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
@@ -326,7 +326,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 onChange={(e) => setQuickSearch(e.target.value)}
                 placeholder={locale === 'ar' ? 'ابحث في الهاكاثونات...' : 'Search competitions...'}
                 aria-label={locale === 'ar' ? 'ابحث في الهاكاثونات' : 'Search competitions'}
-                className="w-full rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-50 dark:bg-[#0D1629] ps-9 pe-3 py-1.5 text-xs text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#94A3B8]/70 focus:border-[#3B82F6] focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-50 dark:bg-[#111C3A] ps-9 pe-3 py-1.5 text-xs text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#94A3B8]/70 focus:border-[#3B82F6] focus:outline-none"
               />
             </form>
           </div>
@@ -334,7 +334,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to="/app/notifications"
-              className="relative inline-flex h-11 min-w-[44px] sm:h-9 sm:min-w-[36px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] px-2.5 text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
+              className="relative inline-flex h-11 min-w-[44px] sm:h-9 sm:min-w-[36px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#111C3A] px-2.5 text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
               aria-label={t.sidebar.notifications}
             >
               <Bell className="h-4 w-4" />
@@ -348,7 +348,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={toggleLocale}
-              className="inline-flex h-11 sm:h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] px-3 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50 whitespace-nowrap"
+              className="inline-flex h-11 sm:h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#111C3A] px-3 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50 whitespace-nowrap"
             >
               <Globe className="h-3.5 w-3.5 text-[#3B82F6] dark:text-[#06B6DA]" />
               <span>{locale === 'en' ? 'العربية' : 'English'}</span>
@@ -357,7 +357,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
+              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#111C3A] text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
