@@ -115,13 +115,19 @@ service cloud.firestore {
     }
 
     function isSubmissionDataFreeOfCoi(subData, judgeId, checkLinked) {
+      let teamPath = /databases/$(database)/documents/teams/$(subData.get('teamId', ''));
+      let projectPath = /databases/$(database)/documents/projects/$(subData.get('projectId', ''));
+      let checkTeam = checkLinked && ('teamId' in subData) && exists(teamPath);
+      let checkProject = checkLinked && ('projectId' in subData) && exists(projectPath);
+      let teamData = checkTeam ? get(teamPath).data : {};
+      let projectData = checkProject ? get(projectPath).data : {};
       return subData.get('ownerId', '') != judgeId
         && (!(judgeId in subData.get('memberIds', [])))
         && (
           !checkLinked ||
           (
-            (!('teamId' in subData) || !exists(/databases/$(database)/documents/teams/$(subData.teamId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/teams/$(subData.teamId)).data, judgeId)) &&
-            (!('projectId' in subData) || !exists(/databases/$(database)/documents/projects/$(subData.projectId)) || isTeamOrProjectDataFreeOfCoi(get(/databases/$(database)/documents/projects/$(subData.projectId)).data, judgeId))
+            (!('teamId' in subData) || !checkTeam || isTeamOrProjectDataFreeOfCoi(teamData, judgeId)) &&
+            (!('projectId' in subData) || !checkProject || isTeamOrProjectDataFreeOfCoi(projectData, judgeId))
           )
         );
     }
@@ -2550,8 +2556,9 @@ service cloud.firestore {
 
       function critScoreProd(evalId, critId, weight) {
         let crit = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId));
-        return (crit != null && crit.data.weight == weight)
-          ? (crit.data.get('scoreScale', '0_to_10') == '0_to_100' ? crit.data.score : crit.data.score * 10) * weight
+        let critData = crit != null ? crit.data : {};
+        return (crit != null && critData.weight == weight)
+          ? (critData.get('scoreScale', '0_to_10') == '0_to_100' ? critData.score : critData.score * 10) * weight
           : -1000000.0;
       }
 
