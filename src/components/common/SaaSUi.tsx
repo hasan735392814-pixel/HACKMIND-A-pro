@@ -62,7 +62,7 @@ export function StatusAlert({
     warning:
       'border-amber-500/35 bg-amber-50/90 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200',
     info:
-      'border-[#06B6DA]/35 bg-cyan-50/85 text-slate-900 dark:border-[#3B82F6]/30 dark:bg-[#0D1A33]/90 dark:text-[#F8FAFC]'
+      'border-[#06B6DA]/35 bg-cyan-50/85 text-slate-900 dark:border-[#3B82F6]/30 dark:bg-[#16274B]/90 dark:text-[#F8FAFC]'
   };
 
   const iconStyles: Record<AlertTone, string> = {
@@ -108,7 +108,7 @@ export function StatusChip({
 }) {
   const tones: Record<ChipTone, string> = {
     neutral:
-      'border-slate-200 bg-slate-100/90 text-slate-700 dark:border-[#3B82F6]/25 dark:bg-[#111C33] dark:text-[#94A3B8]',
+      'border-slate-200 bg-slate-100/90 text-slate-700 dark:border-[#3B82F6]/25 dark:bg-[#16274B] dark:text-[#94A3B8]',
     info:
       'border-[#06B6DA]/30 bg-[#06B6DA]/12 text-cyan-800 dark:border-[#06B6DA]/35 dark:bg-[#06B6DA]/15 dark:text-[#67E8F9]',
     success:
@@ -219,7 +219,7 @@ export function HorizontalBarChart({
               </span>
             </div>
             <div
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#070E1C]"
+              className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#16274B]"
               role="progressbar"
               aria-label={item.label}
               aria-valuenow={item.value}
@@ -242,7 +242,7 @@ export function SkeletonBlock({ className = '' }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-xl bg-slate-200/80 dark:bg-[#13203B] ${className}`}
+      className={`animate-pulse rounded-xl bg-slate-200/80 dark:bg-[#16274B] ${className}`}
     />
   );
 }
@@ -386,8 +386,8 @@ export function EmptyStateCard({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629]/80 p-8 text-center space-y-3">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#3B82F6]/20 bg-slate-100 text-[#6366F1] dark:bg-[#081020] dark:text-[#06B6DA]">
+    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#111C3A]/80 p-8 text-center space-y-3">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#3B82F6]/20 bg-slate-100 text-[#6366F1] dark:bg-[#0C1427] dark:text-[#06B6DA]">
         {icon}
       </div>
       <div className="space-y-1 max-w-md mx-auto">
@@ -404,10 +404,10 @@ export function EmptyStateCard({
 export const CARD_CLS = 'ml-card rounded-2xl border';
 
 export const INPUT_CLS =
-  'w-full rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3.5 py-2.5 sm:py-2 text-sm text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#94A3B8]/60 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
+  'w-full rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#16274B] px-3.5 py-2.5 sm:py-2 text-sm text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#94A3B8]/60 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
 
 export const SELECT_CLS =
-  'rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3.5 py-2.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-[#F8FAFC] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
+  'rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#16274B] px-3.5 py-2.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-[#F8FAFC] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
 
 export const BTN_PRIMARY_CLS =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] px-4 py-2.5 sm:py-2 text-xs font-semibold text-[#F8FAFC] shadow-[0_8px_22px_-6px_rgba(99,102,241,0.55)] hover:brightness-110 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
@@ -416,4 +416,4 @@ export const BTN_ACCENT_CLS =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#3B82F6] px-4 py-2.5 sm:py-2 text-xs font-semibold text-[#F8FAFC] shadow-[0_8px_22px_-6px_rgba(139,92,246,0.55)] hover:brightness-110 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
 
 export const BTN_SECONDARY_CLS =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-[#3B82F6]/35 bg-white dark:bg-[#0D1629]/85 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:border-[#8B5CF6]/55 dark:hover:bg-[#13203B] disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-[#3B82F6]/35 bg-white dark:bg-[#111C3A]/85 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:border-[#8B5CF6]/55 dark:hover:bg-[#13203B] disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';

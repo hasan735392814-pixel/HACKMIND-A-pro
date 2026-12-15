@@ -165,9 +165,9 @@ export function LandingPage() {
           : t.landing.footerContact;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#081020] dark:text-[#F8FAFC] ml-ambient-canvas">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#0C1427] dark:text-[#F8FAFC] ml-ambient-canvas">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#081020]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#0C1427]/90 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <Link to="/" className="whitespace-nowrap shrink-0">
             <BrandLogo />
@@ -244,7 +244,7 @@ export function LandingPage() {
               </Link>
               <a
                 href="#discover"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-[#3B82F6]/35 bg-white/75 dark:bg-[#0D1629]/85 backdrop-blur px-6 py-3.5 min-h-[48px] text-sm font-semibold text-slate-800 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/55 dark:hover:bg-[#13203B] transition-all whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-[#3B82F6]/35 bg-white/75 dark:bg-[#111C3A]/85 backdrop-blur px-6 py-3.5 min-h-[48px] text-sm font-semibold text-slate-800 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/55 dark:hover:bg-[#13203B] transition-all whitespace-nowrap"
               >
                 {t.landing.heroSecondaryCta}
               </a>
@@ -391,7 +391,7 @@ export function LandingPage() {
       {/* Hybrid AI Architecture Section */}
       <section
         id="hybrid-ai"
-        className="border-y border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#0B1324] py-16 lg:py-24"
+        className="border-y border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#16274B] py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
@@ -417,7 +417,7 @@ export function LandingPage() {
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#070E1C]">
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#16274B]">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     <Cpu className="h-4 w-4 text-[#06B6DA]" />
                     <span>{locale === 'ar' ? 'استدلال فوري على الجهاز' : 'On-Device Gemini Nano'}</span>
@@ -429,7 +429,7 @@ export function LandingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#070E1C]">
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#16274B]">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     <Cloud className="h-4 w-4 text-[#8B5CF6]" />
                     <span>{locale === 'ar' ? 'الاستدلال السحابي المتعمق' : 'Cloud Firebase AI Logic'}</span>
@@ -477,7 +477,7 @@ export function LandingPage() {
       {/* Published Hackathons Preview (Real Firestore Only) */}
       <section
         id="discover"
-        className="border-t border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#0B1324] py-16 lg:py-24"
+        className="border-t border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#16274B] py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
@@ -499,7 +499,7 @@ export function LandingPage() {
               {[1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="h-48 rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-100 dark:bg-[#0D1629] animate-pulse"
+                  className="h-48 rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-100 dark:bg-[#111C3A] animate-pulse"
                 />
               ))}
             </div>
