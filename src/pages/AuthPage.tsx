@@ -121,7 +121,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#F8FAFC] dark:bg-[#081020] ml-ambient-canvas flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+    <div className="relative min-h-screen bg-[#F8FAFC] dark:bg-[#0C1427] ml-ambient-canvas flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
       {/* Ambient Atmospheric Neon Glow */}
       <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-72 bg-gradient-to-b from-[#8B5CF6]/20 via-[#3B82F6]/12 to-transparent blur-3xl opacity-75 dark:opacity-95" />
 
@@ -132,7 +132,7 @@ export function AuthPage() {
         <button
           type="button"
           onClick={toggleLocale}
-          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white/85 dark:bg-[#0D1629]/85 backdrop-blur px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:border-[#06B6DA]/50 transition-colors"
+          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white/85 dark:bg-[#111C3A]/85 backdrop-blur px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:border-[#06B6DA]/50 transition-colors"
         >
           <Globe className="h-3.5 w-3.5 text-[#06B6DA]" />
           <span>{locale === 'en' ? 'العربية' : 'English'}</span>
@@ -308,7 +308,7 @@ export function AuthPage() {
             )}
           </div>
 
-          <div className="flex items-start gap-2 rounded-xl border border-[#3B82F6]/20 bg-slate-100/80 dark:bg-[#070E1C] p-3 text-[11px] text-slate-600 dark:text-[#94A3B8]">
+          <div className="flex items-start gap-2 rounded-xl border border-[#3B82F6]/20 bg-slate-100/80 dark:bg-[#16274B] p-3 text-[11px] text-slate-600 dark:text-[#94A3B8]">
             <Info className="h-4 w-4 shrink-0 text-[#06B6DA] mt-0.5" />
             <span>{t.auth.emailProviderHint}</span>
           </div>
