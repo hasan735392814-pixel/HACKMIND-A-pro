@@ -1,8 +1,25 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* HACKMIND AI PRO — Official Midnight Aurora / Royal Purple identity. */
 @layer base {
   :root {
+    --ml-navy: #0C1427;
+    --ml-card: #111C3A;
+    --ml-card-secondary: #16274B;
+    --ml-purple-surface: #29285A;
+    --ml-text: #FFFFFF;
+    --ml-text-secondary: #94A3B8;
+    --ml-border: #1E293B;
+    --ml-button-secondary: #141D3B;
+    --ml-purple: #8B5CF6;
+    --ml-indigo: #6366F1;
+    --ml-blue: #3B82F6;
+    --ml-cyan: #06B6D4;
+    --ml-light-blue: #38BDF8;
+    --ml-sun: #FACC15;
+    --ml-primary-gradient: linear-gradient(90deg, #8B5CF6 0%, #6366F1 50%, #3B82F6 100%);
+
     --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-sans: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
@@ -19,6 +36,13 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: var(--ml-navy);
+    color: var(--ml-text);
   }
 
   html[dir="rtl"] body {
@@ -49,8 +73,74 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgb(79 70 229 / 0.7);
+    outline: 2px solid rgb(56 189 248 / 0.8);
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Legacy utility migration for dark mode. These targeted selectors make the
+ * official navy surfaces render even where older pages still use slate classes.
+ */
+@layer utilities {
+  html.dark [class~="bg-[#070B14]"],
+  html.dark [class~="bg-[#070e1c]"],
+  html.dark [class~="bg-[#081020]"],
+  html.dark [class~="bg-[#0D1629]"],
+  html.dark [class~="bg-[#0C1427]"] {
+    background-color: var(--ml-navy) !important;
+  }
+
+  html.dark [class~="bg-slate-950"],
+  html.dark [class~="bg-slate-900"],
+  html.dark [class~="bg-slate-900/90"],
+  html.dark [class~="bg-slate-900/80"],
+  html.dark [class~="bg-slate-900/70"],
+  html.dark [class~="bg-slate-900/60"],
+  html.dark [class~="bg-[#0B1120]"],
+  html.dark [class~="bg-[#0A1326]"],
+  html.dark [class~="bg-[#0B1528]"] {
+    background-color: var(--ml-card) !important;
+  }
+
+  html.dark [class~="bg-slate-800"],
+  html.dark [class~="bg-slate-800/90"],
+  html.dark [class~="bg-slate-800/80"],
+  html.dark [class~="bg-slate-800/70"],
+  html.dark [class~="bg-slate-800/60"],
+  html.dark [class~="bg-[#13203B]"] {
+    background-color: var(--ml-card-secondary) !important;
+  }
+
+  html.dark [class~="bg-indigo-950"],
+  html.dark [class~="bg-indigo-900"],
+  html.dark [class~="bg-purple-950"],
+  html.dark [class~="bg-purple-900"] {
+    background-color: var(--ml-purple-surface) !important;
+  }
+
+  html.dark [class~="border-slate-800"],
+  html.dark [class~="border-slate-700"],
+  html.dark [class~="border-gray-800"] {
+    border-color: var(--ml-border) !important;
+  }
+
+  html.dark [class~="bg-indigo-600"],
+  html.dark [class~="bg-blue-600"],
+  html.dark [class~="bg-gradient-to-r"] {
+    background-image: var(--ml-primary-gradient);
+  }
+
+  html.dark [class~="text-slate-400"],
+  html.dark [class~="text-slate-500"],
+  html.dark [class~="text-gray-400"] {
+    color: var(--ml-text-secondary);
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color-scheme: dark;
   }
 }
 
