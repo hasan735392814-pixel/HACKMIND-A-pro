@@ -185,7 +185,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
   it('blocks assigning a judge when COI exists on the 5th submission via linked team leaderId/ownerId/memberIds or project owner', async () => {
     setActorAuthorizationContext({
-      uid: 'org_1',
+      uid: 'user_actor_1',
       isAdmin: false,
       approvedRole: 'organizer',
       emailVerified: true
