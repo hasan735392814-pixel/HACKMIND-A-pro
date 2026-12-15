@@ -680,11 +680,11 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     ).rejects.toThrow(/Explicit confirmation is required/i);
     expect(mockTxUpdate).not.toHaveBeenCalled();
 
-    // Case 3: Direct updateRegistrationStatus(..., 'withdrawn') without confirmed + expectedCurrentStatus rejects
+    // Case 3: Direct participant withdrawal without explicit confirmation is rejected.
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ status: 'approved', userId: uid })
     });
     await expect(
       updateRegistrationStatus(regId, 'withdrawn', { actorRole: 'participant' })
@@ -697,7 +697,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ status: 'approved', userId: uid })
     });
     await expect(
       reapplyForHackathon(regId, { preferredTrack: 'AI', motivation: 'Retry' })
@@ -779,7 +779,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ status: 'approved', userId: uid })
     });
 
     const result = await withdrawParticipantRegistration({
