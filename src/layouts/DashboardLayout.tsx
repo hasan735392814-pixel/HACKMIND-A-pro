@@ -128,9 +128,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#070B14] dark:text-slate-100 flex">
+    <div className="min-h-screen bg-slate-50 text-slate-900 ml-theme-shell dark:bg-[#070B14] dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] z-20">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-slate-800/80 bg-white ml-theme-card dark:bg-[#0B1120] z-20">
         <div className="flex h-16 items-center px-5 border-b border-slate-200 dark:border-slate-800/80">
           <Link to="/" className="focus:outline-none">
             <BrandLogo />
@@ -148,7 +148,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 className={({ isActive }) =>
                   `flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
+                      ? 'ml-theme-active bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
                   }`
                 }
@@ -168,7 +168,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-slate-200 dark:border-slate-800/80 p-3 space-y-2">
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-slate-900/60">
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800/80 ml-theme-panel dark:bg-slate-900/60">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
                 {profile?.displayName || user?.displayName || user?.email}
@@ -212,7 +212,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0B1120] border-e border-slate-200 dark:border-slate-800 shadow-2xl">
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white ml-theme-card dark:bg-[#0B1120] border-e border-slate-200 dark:border-slate-800 shadow-2xl">
             <div className="flex h-16 items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
               <BrandLogo />
               <button
@@ -236,7 +236,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                     className={({ isActive }) =>
                       `flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 min-h-[44px] text-sm font-semibold transition ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-sm'
+                          ? 'ml-theme-active bg-indigo-600 text-white shadow-sm'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                       }`
                     }
@@ -255,7 +255,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               })}
             </nav>
             <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 ml-theme-panel dark:bg-slate-900/60">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
                     {profile?.displayName || user?.displayName || user?.email}
