@@ -138,3 +138,43 @@
   html.dark ::selection { background: rgb(139 92 246 / 0.35); color: #FFFFFF; }
   html.dark :focus-visible { outline-color: var(--ml-cyan); }
 }
+
+
+/*
+ * Live surface bridge: map the existing dark-mode utility classes used by
+ * the current pages to the official Midnight Aurora design tokens.
+ * This intentionally targets presentation classes only; no app logic changes.
+ */
+@layer utilities {
+  html.dark [class*="dark:bg-[#081020]"] {
+    background-color: var(--ml-navy) !important;
+  }
+
+  html.dark [class*="dark:bg-[#091224]"],
+  html.dark [class*="dark:bg-[#0B1427]"],
+  html.dark [class*="dark:bg-[#0D1629]"],
+  html.dark [class*="dark:bg-[#0D1A33]"],
+  html.dark [class*="dark:bg-[#111C33]"] {
+    background-color: var(--ml-card) !important;
+  }
+
+  html.dark [class*="dark:bg-[#070E1C]"],
+  html.dark [class*="dark:bg-[#0B1324]"],
+  html.dark [class*="dark:bg-[#111D38]"],
+  html.dark [class*="dark:bg-[#13203B]"] {
+    background-color: var(--ml-card-secondary) !important;
+  }
+
+  html.dark [class*="dark:border-[#3B82F6]"] {
+    border-color: var(--ml-border) !important;
+  }
+
+  html.dark [class*="dark:text-[#F8FAFC]"] {
+    color: var(--ml-text) !important;
+  }
+
+  html.dark [class*="dark:hover:bg-[#13203B]"]:hover,
+  html.dark [class*="dark:hover:bg-[#111D38]"]:hover {
+    background-color: var(--ml-card-secondary) !important;
+  }
+}
