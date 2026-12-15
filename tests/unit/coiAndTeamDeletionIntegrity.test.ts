@@ -66,6 +66,8 @@ import {
 describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDocs.mockResolvedValue({ docs: [] });
     setActorAuthorizationContext({
@@ -78,10 +80,6 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
   it('blocks hackathon organizers and active assigned judges from registering as participants, while allowing declined judges', async () => {
     // 1. Organizer registering in own hackathon -> rejected
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_1', organizerId: 'user_actor_1', status: 'published' })
-    });
     await expect(
       registerForHackathon({
         hackathonId: 'hack_1',
@@ -146,7 +144,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
   it('blocks assigning an already-approved participant as a judge in the same hackathon', async () => {
     setActorAuthorizationContext({
-      uid: 'org_1',
+      uid: 'user_actor_1',
       isAdmin: false,
       approvedRole: 'organizer',
       emailVerified: true
@@ -156,7 +154,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
       .mockResolvedValueOnce({
         exists: () => true,
         id: 'hack_1',
-        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+        data: () => ({ id: 'hack_1', organizerId: 'user_actor_1', status: 'judging', resultsPublished: false })
       });
     mockGetDocs.mockResolvedValueOnce({
       docs: [
@@ -165,7 +163,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
           data: () => ({
             id: 'hack_1_part_99',
             hackathonId: 'hack_1',
-            organizerId: 'org_1',
+            organizerId: 'user_actor_1',
             userId: 'part_99',
             status: 'approved'
           })
@@ -176,7 +174,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     await expect(
       assignJudgeToHackathon({
         hackathonId: 'hack_1',
-        organizerId: 'org_1',
+        organizerId: 'user_actor_1',
         judgeId: 'part_99',
         judgeName: 'Participant 99',
         submissionIds: ['sub_1']
@@ -187,14 +185,14 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
   it('blocks assigning a judge when COI exists on the 5th submission via linked team leaderId/ownerId/memberIds or project owner', async () => {
     setActorAuthorizationContext({
-      uid: 'org_1',
+      uid: 'user_actor_1',
       isAdmin: false,
       approvedRole: 'organizer',
       emailVerified: true
     });
     mockGetDoc.mockImplementation(async (ref: { col?: string; id?: string }) => {
       if (ref?.col === 'judgeAssignments') return { exists: () => false };
-      if (ref?.col === 'hackathons') return { exists: () => true, data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false }) };
+      if (ref?.col === 'hackathons') return { exists: () => true, data: () => ({ id: 'hack_1', organizerId: 'user_actor_1', status: 'judging', resultsPublished: false }) };
       if (ref?.col === 'submissions') {
         if (ref.id === 'sub_5') {
           return {
@@ -222,7 +220,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     await expect(
       assignJudgeToHackathon({
         hackathonId: 'hack_1',
-        organizerId: 'org_1',
+        organizerId: 'user_actor_1',
         judgeId: 'judge_coi_5',
         judgeName: 'Judge Five',
         submissionIds: ['sub_1', 'sub_2', 'sub_3', 'sub_4', 'sub_5']
@@ -373,7 +371,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     mockGetDoc
       .mockResolvedValueOnce({
         exists: () => true,
-        data: () => ({ id: 'proj_new', teamId: 'team_1' })
+        data: () => ({ id: 'proj_new', teamId: 'team_1', ownerId: 'user_actor_1', memberIds: ['user_actor_1'] })
       })
       .mockResolvedValueOnce({
         exists: () => true,
