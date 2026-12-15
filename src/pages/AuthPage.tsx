@@ -114,7 +114,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-slate-50 ml-theme-field dark:bg-[#070B14] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+    <div className="relative min-h-screen bg-slate-50 ml-theme-shell dark:bg-[#070B14] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
       {/* Ambient Atmospheric Neon Glow */}
       <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-72 bg-gradient-to-b from-blue-600/15 via-purple-600/10 to-transparent blur-3xl opacity-70 dark:opacity-90" />
 
