@@ -128,3 +128,13 @@
   html.dark .ml-theme-divider { border-color: var(--ml-border) !important; }
   html.dark input.ml-theme-field:focus, html.dark select.ml-theme-field:focus, html.dark textarea.ml-theme-field:focus { border-color: var(--ml-purple) !important; box-shadow: 0 0 0 3px rgb(139 92 246 / 0.16); outline: none; }
 }
+
+/* Global Midnight Aurora dark-mode canvas and surface defaults. */
+@layer base {
+  html.dark, html.dark body, html.dark #root {
+    background-color: var(--ml-navy);
+    color: var(--ml-text);
+  }
+  html.dark ::selection { background: rgb(139 92 246 / 0.35); color: #FFFFFF; }
+  html.dark :focus-visible { outline-color: var(--ml-cyan); }
+}
