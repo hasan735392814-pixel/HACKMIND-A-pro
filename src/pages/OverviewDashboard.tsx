@@ -532,7 +532,7 @@ export function OverviewDashboard() {
 
           {/* Role-Specific Action & Analytics Strip */}
           {effectiveRole === 'participant' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                   {isAr ? 'مسار جاهزية المشارك' : 'Builder Readiness Checklist'}
@@ -566,7 +566,7 @@ export function OverviewDashboard() {
           )}
 
           {effectiveRole === 'judge' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-sm text-xs">
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-sm text-xs">
               <div className="space-y-1">
                 <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
@@ -600,7 +600,7 @@ export function OverviewDashboard() {
 
           {(effectiveRole === 'admin' || effectiveRole === 'organizer' || effectiveRole === 'sponsor') && (
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                     {isAr ? 'أبرز مسارات المنصة المنشورة' : 'Top Competition Tracks'}
@@ -621,7 +621,7 @@ export function OverviewDashboard() {
                 />
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                     {isAr ? 'أنماط انعقاد الفعاليات' : 'Event Delivery Modes'}
@@ -651,7 +651,7 @@ export function OverviewDashboard() {
 
       {/* Published Rankings & Hybrid AI Status */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {isAr ? 'النتائج الرسمية المنشورة' : 'Published Competition Rankings'}
@@ -735,7 +735,7 @@ export function OverviewDashboard() {
           )}
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {isAr ? 'نشاط الذكاء الهجين' : 'Hybrid AI Activity'}
@@ -750,7 +750,7 @@ export function OverviewDashboard() {
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 ml-theme-panel dark:bg-slate-900/40 p-3">
               <div className="text-slate-500 dark:text-slate-400">
                 {isAr ? 'محلي (على الجهاز)' : 'On-Device'}
               </div>
@@ -758,7 +758,7 @@ export function OverviewDashboard() {
                 {aiSummary.totalLocalExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 ml-theme-panel dark:bg-slate-900/40 p-3">
               <div className="text-slate-500 dark:text-slate-400">
                 {isAr ? 'سحابي (Gemini)' : 'Cloud'}
               </div>
@@ -766,7 +766,7 @@ export function OverviewDashboard() {
                 {aiSummary.totalCloudExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 ml-theme-panel dark:bg-slate-900/40 p-3">
               <div className="text-slate-500 dark:text-slate-400">
                 {isAr ? 'متوسط الزمن' : 'Avg Latency'}
               </div>
@@ -774,7 +774,7 @@ export function OverviewDashboard() {
                 {aiSummary.averageResponseMs} ms
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 ml-theme-panel dark:bg-slate-900/40 p-3">
               <div className="text-slate-500 dark:text-slate-400">
                 {isAr ? 'آخر مصدر' : 'Last Source'}
               </div>
