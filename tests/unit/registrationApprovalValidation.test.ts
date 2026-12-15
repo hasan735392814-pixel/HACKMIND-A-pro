@@ -636,7 +636,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ status: 'approved', userId: uid })
     });
 
     await expect(
@@ -686,7 +686,9 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
       id: regId,
       data: () => ({ status: 'approved' })
     });
-    await expect(updateRegistrationStatus(regId, 'withdrawn')).rejects.toThrow(
+    await expect(
+      updateRegistrationStatus(regId, 'withdrawn', { actorRole: 'participant' })
+    ).rejects.toThrow(
       /Explicit participant confirmation is required/i
     );
     expect(mockTxUpdate).not.toHaveBeenCalled();
