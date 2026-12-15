@@ -114,7 +114,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+    <div className="relative min-h-screen bg-slate-50 ml-theme-field dark:bg-[#070B14] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
       {/* Ambient Atmospheric Neon Glow */}
       <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-72 bg-gradient-to-b from-blue-600/15 via-purple-600/10 to-transparent blur-3xl opacity-70 dark:opacity-90" />
 
@@ -132,9 +132,9 @@ export function AuthPage() {
         </button>
       </div>
 
-      <div className="relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-sm overflow-hidden">
+      <div className="relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white ml-theme-card dark:bg-[#0B1120] shadow-sm overflow-hidden">
         {/* Top Accent Rim */}
-        <div className="h-1 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
+        <div className="h-1 w-full ml-theme-gradient bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
 
         <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
           <div className="space-y-1">
@@ -185,7 +185,7 @@ export function AuthPage() {
                     onChange={(e) => setDisplayName(e.target.value)}
                     maxLength={80}
                     required
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -197,7 +197,7 @@ export function AuthPage() {
                 <select
                   value={requestedRole}
                   onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="participant">{t.auth.roleParticipant}</option>
                   <option value="organizer">{t.auth.roleOrganizer}</option>
@@ -222,7 +222,7 @@ export function AuthPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
           </div>
@@ -240,7 +240,7 @@ export function AuthPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   minLength={6}
                   required
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -249,7 +249,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 transition-all"
+            className="w-full min-h-[46px] rounded-xl ml-theme-gradient bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 transition-all"
           >
             {busy
               ? t.common.loading
@@ -273,7 +273,7 @@ export function AuthPage() {
           type="button"
           disabled={busy}
           onClick={() => void handleGoogle()}
-          className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+          className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white ml-theme-field dark:bg-[#070B14] px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
         >
           {t.auth.googleBtn}
         </button>
