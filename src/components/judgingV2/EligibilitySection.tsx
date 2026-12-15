@@ -1,5 +1,6 @@
 import { CheckCircle2, HelpCircle, MinusCircle, XCircle } from 'lucide-react';
 import type { EligibilityReport, EligibilityStatus } from '../../services/judgingV2/types';
+import { CARD_CLS } from '../common/SaaSUi';
 
 interface Props {
   locale: 'en' | 'ar';
@@ -39,15 +40,15 @@ export function EligibilitySection({ locale, report }: Props) {
   const isAr = locale === 'ar';
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <section className={`${CARD_CLS} p-5 space-y-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
             {isAr
               ? 'فحص الأهلية والامتثال (منفصل تماماً عن التقييم)'
               : 'Eligibility & Compliance Checks (Separated from Judging Score)'}
           </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-0.5">
             {isAr
               ? 'تعتمد النتائج فقط على قواعد الهاكاثون المصرّح بها في السجل ولا تؤثر إطلاقاً على درجات التحكيم.'
               : 'Evaluated strictly from accessible hackathon metadata. Eligibility checks never alter judging weights or weighted scores.'}
@@ -76,7 +77,7 @@ export function EligibilitySection({ locale, report }: Props) {
       <div className="overflow-x-auto">
         <table className="w-full text-start text-xs">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+            <tr className="border-b border-slate-200 dark:border-[#3B82F6]/20 text-slate-500 dark:text-[#94A3B8]">
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'المعيار' : 'Check'}</th>
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'القيمة الفعلية' : 'Observed Value'}</th>
@@ -84,13 +85,13 @@ export function EligibilitySection({ locale, report }: Props) {
               <th className="py-2 text-start font-medium">{isAr ? 'ملاحظة' : 'Note'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+          <tbody className="divide-y divide-slate-200 dark:divide-[#3B82F6]/15">
             {report.checks.map((item) => {
               const st = renderStatusText(item.status, isAr);
               const Icon = st.Icon;
               return (
-                <tr key={item.id} className="align-top">
-                  <td className="py-2.5 pe-4 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                <tr key={item.id} className="align-top hover:bg-slate-50/70 dark:hover:bg-[#070E1C]/60 transition-colors">
+                  <td className="py-2.5 pe-4 font-medium text-slate-900 dark:text-[#F8FAFC] whitespace-nowrap">
                     {isAr ? item.labelAr : item.label}
                   </td>
                   <td className="py-2.5 pe-4 whitespace-nowrap">
@@ -102,8 +103,8 @@ export function EligibilitySection({ locale, report }: Props) {
                   <td className="py-2.5 pe-4 font-mono text-slate-700 dark:text-slate-300">
                     {item.actualValue}
                   </td>
-                  <td className="py-2.5 pe-4 text-slate-600 dark:text-slate-400">
-                    <div className="font-mono text-[11px] text-slate-500">{item.ruleSource}</div>
+                  <td className="py-2.5 pe-4 text-slate-600 dark:text-[#94A3B8]">
+                    <div className="font-mono text-[11px] text-slate-500 dark:text-[#94A3B8]">{item.ruleSource}</div>
                     <div>{item.expectedRule}</div>
                   </td>
                   <td className="py-2.5 text-slate-600 dark:text-slate-300">{item.note}</td>

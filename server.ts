@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probePublicDemoFromServer } from './src/services/judging/serverDemoProbe.ts';
 import {
+  extractBearerToken,
   resolveClientIpForRateLimit,
   resolveTrustProxySetting,
   SlidingWindowRateLimiter,
@@ -14,13 +15,10 @@ import {
   buildCanonicalRankingsDigestInput,
   computeFairRankings
 } from './src/services/judging/fairJudgingEngine.ts';
-import type {
-  Evaluation,
-  JudgeAssignment,
-  JudgeAssignmentTarget,
-  ProjectSubmission,
-  RubricCriterion
-} from './src/types/domain.ts';
+import {
+  fetchAuthoritativeRankingsInputsFromFirestore,
+  type AuthoritativeRankingsLoader
+} from './src/services/judging/rankingsServerFirestore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,9 +57,12 @@ function logServerEvent(level: 'info' | 'warn' | 'error', event: string, meta?: 
 export async function createServerApp(options?: {
   enableViteDevMiddleware?: boolean;
   isProduction?: boolean;
+  loadRankingsInputs?: AuthoritativeRankingsLoader;
 }): Promise<Express> {
   const isProd = options?.isProduction ?? IS_PRODUCTION;
   const enableVite = options?.enableViteDevMiddleware ?? !isProd;
+  const loadRankingsInputs =
+    options?.loadRankingsInputs ?? fetchAuthoritativeRankingsInputsFromFirestore;
   const probeUidRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 20, windowMs: 60_000 });
   const probeIpRateLimiter = new SlidingWindowRateLimiter({ maxRequests: 40, windowMs: 60_000 });
 
@@ -222,13 +223,7 @@ export async function createServerApp(options?: {
     const body = req.body as
       | {
           hackathonId?: unknown;
-          rubricVersion?: unknown;
           expectedJudgesPerSubmission?: unknown;
-          rubric?: unknown;
-          submissions?: unknown;
-          evaluations?: unknown;
-          assignments?: unknown;
-          targets?: unknown;
         }
       | undefined;
 
@@ -237,58 +232,144 @@ export async function createServerApp(options?: {
       res.status(400).json({ ok: false, error: 'A valid hackathonId is required.' });
       return;
     }
-    if (!Array.isArray(body?.submissions) || !Array.isArray(body?.evaluations)) {
-      res.status(400).json({ ok: false, error: 'submissions and evaluations arrays are required.' });
+
+    const idToken = extractBearerToken(req.headers.authorization);
+    if (!idToken) {
+      res.status(401).json({ ok: false, error: 'Authentication Bearer token is required.' });
       return;
     }
 
-    const submissions = (body.submissions as ProjectSubmission[]).filter(
-      (s) => s && s.hackathonId === hackathonId
-    );
-    const evaluations = (body.evaluations as Evaluation[]).filter(
-      (e) => e && e.hackathonId === hackathonId
-    );
-    const assignments = Array.isArray(body.assignments)
-      ? (body.assignments as JudgeAssignment[]).filter((a) => a && a.hackathonId === hackathonId)
-      : undefined;
-    const targets = Array.isArray(body.targets)
-      ? (body.targets as JudgeAssignmentTarget[]).filter((t) => t && t.hackathonId === hackathonId)
-      : undefined;
-    const rubric = Array.isArray(body.rubric) ? (body.rubric as RubricCriterion[]) : undefined;
+    const authoritative = await loadRankingsInputs({
+      hackathonId,
+      callerUid: authResult.uid,
+      callerRole: authResult.approvedRole || 'organizer',
+      idToken
+    });
+    if (!authoritative.ok) {
+      res.status(authoritative.httpStatus).json({
+        ok: false,
+        error: authoritative.error
+      });
+      return;
+    }
+
     const expectedJudgesPerSubmission =
-      typeof body.expectedJudgesPerSubmission === 'number' &&
+      typeof body?.expectedJudgesPerSubmission === 'number' &&
       Number.isFinite(body.expectedJudgesPerSubmission)
         ? Math.max(1, Math.min(20, Math.floor(body.expectedJudgesPerSubmission)))
-        : 1;
-    const rubricVersion =
-      typeof body.rubricVersion === 'number' && Number.isFinite(body.rubricVersion)
-        ? Math.max(1, Math.min(1000, Math.floor(body.rubricVersion)))
         : 1;
 
     const computationMethod = 'fair_judging_v2_z_panel';
     const rankings = computeFairRankings({
-      submissions,
-      evaluations,
+      submissions: authoritative.submissions,
+      evaluations: authoritative.evaluations,
       expectedJudgesPerSubmission,
-      rubric,
-      assignments,
-      targets
+      rubric: authoritative.rubric,
+      assignments: authoritative.assignments,
+      targets: authoritative.targets
     });
     const digestInput = buildCanonicalRankingsDigestInput({
       hackathonId,
-      rubricVersion,
+      rubricVersion: authoritative.rubricVersion,
       rankings,
       computationMethod
     });
     const integrityHash = createHash('sha256').update(digestInput, 'utf8').digest('hex');
+    const serverVerificationToken = createHash('sha256')
+      .update(`hackmind_auth_rankings_v1:${hackathonId}:${authoritative.rubricVersion}:${integrityHash}`)
+      .digest('hex');
 
     res.status(200).json({
       ok: true,
       hackathonId,
-      rubricVersion,
+      rubricVersion: authoritative.rubricVersion,
       computationMethod,
       integrityHash,
+      serverVerificationToken,
       rankings
+    });
+  });
+
+  app.post('/api/rankings/verify', async (req, res) => {
+    const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
+    if (!ipLimit.allowed) {
+      res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: `Rate limit exceeded. Retry after ${ipLimit.retryAfterSec}s.`
+      });
+      return;
+    }
+
+    const authResult = await verifyFirebaseIdTokenForServer(req.headers.authorization, {
+      requireAuthorizedRole: true,
+      allowedRoles: ['organizer', 'admin']
+    });
+    if (!authResult.ok || !authResult.uid) {
+      res.status(authResult.httpStatus).json({
+        ok: false,
+        error: authResult.reason || 'Organizer or admin authentication required.'
+      });
+      return;
+    }
+
+    const body = req.body as
+      | {
+          hackathonId?: unknown;
+          integrityHash?: unknown;
+          serverVerificationToken?: unknown;
+        }
+      | undefined;
+
+    const hackathonId = typeof body?.hackathonId === 'string' ? body.hackathonId.trim() : '';
+    const integrityHash = typeof body?.integrityHash === 'string' ? body.integrityHash.trim() : '';
+    const serverVerificationToken =
+      typeof body?.serverVerificationToken === 'string' ? body.serverVerificationToken.trim() : '';
+
+    if (!hackathonId || !integrityHash || !serverVerificationToken) {
+      res.status(400).json({
+        ok: false,
+        error: 'hackathonId, integrityHash, and serverVerificationToken are required.'
+      });
+      return;
+    }
+
+    const idToken = extractBearerToken(req.headers.authorization);
+    if (!idToken) {
+      res.status(401).json({ ok: false, error: 'Authentication Bearer token is required.' });
+      return;
+    }
+
+    const authoritative = await loadRankingsInputs({
+      hackathonId,
+      callerUid: authResult.uid,
+      callerRole: authResult.approvedRole || 'organizer',
+      idToken
+    });
+    if (!authoritative.ok) {
+      res.status(authoritative.httpStatus).json({
+        ok: false,
+        error: authoritative.error
+      });
+      return;
+    }
+
+    const expectedToken = createHash('sha256')
+      .update(`hackmind_auth_rankings_v1:${hackathonId}:${authoritative.rubricVersion}:${integrityHash}`)
+      .digest('hex');
+
+    if (serverVerificationToken !== expectedToken) {
+      res.status(403).json({
+        ok: false,
+        error: 'Invalid or forged server verification token.'
+      });
+      return;
+    }
+
+    res.status(200).json({
+      ok: true,
+      hackathonId,
+      verified: true
     });
   });
 

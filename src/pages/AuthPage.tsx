@@ -7,7 +7,14 @@ import { getFirebaseConfigStatus } from '../services/firebase/config';
 import type { AccountRole } from '../types/domain';
 import { formatFirebaseAuthError } from '../utils/firebaseErrors';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { StatusAlert } from '../components/common/SaaSUi';
+import {
+  BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
+  CARD_CLS,
+  INPUT_CLS,
+  SELECT_CLS,
+  StatusAlert
+} from '../components/common/SaaSUi';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
@@ -114,9 +121,9 @@ export function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+    <div className="relative min-h-screen bg-[#F8FAFC] dark:bg-[#081020] ml-ambient-canvas flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
       {/* Ambient Atmospheric Neon Glow */}
-      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-72 bg-gradient-to-b from-blue-600/15 via-purple-600/10 to-transparent blur-3xl opacity-70 dark:opacity-90" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-72 bg-gradient-to-b from-[#8B5CF6]/20 via-[#3B82F6]/12 to-transparent blur-3xl opacity-75 dark:opacity-95" />
 
       <div className="mx-auto max-w-6xl w-full flex items-center justify-between relative z-10">
         <Link to="/">
@@ -125,190 +132,190 @@ export function AuthPage() {
         <button
           type="button"
           onClick={toggleLocale}
-          className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 backdrop-blur px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500/40"
+          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white/85 dark:bg-[#0D1629]/85 backdrop-blur px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:border-[#06B6DA]/50 transition-colors"
         >
-          <Globe className="h-3.5 w-3.5" />
+          <Globe className="h-3.5 w-3.5 text-[#06B6DA]" />
           <span>{locale === 'en' ? 'العربية' : 'English'}</span>
         </button>
       </div>
 
-      <div className="relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] shadow-sm overflow-hidden">
+      <div className={`relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 ${CARD_CLS} shadow-xl overflow-hidden`}>
         {/* Top Accent Rim */}
-        <div className="h-1 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#06B6DA]" />
 
         <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
           <div className="space-y-1">
-            <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+            <h1 className="font-display text-xl font-bold text-slate-900 dark:text-[#F8FAFC]">
               {mode === 'signin'
                 ? t.auth.titleSignIn
                 : mode === 'signup'
                   ? t.auth.titleSignUp
                   : t.auth.titleReset}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
               {locale === 'ar' ? 'ابتكر · تعاون · ابنِ بذكاء' : 'Innovate · Collaborate · Build Smarter'}
             </p>
           </div>
 
-        {!configStatus.configured && (
-          <StatusAlert tone="warning">
-            <div className="space-y-1">
-              <div className="font-semibold">
-                {locale === 'ar'
-                  ? `متغيرات Firebase Web غير مضبوطة (${configStatus.projectId})`
-                  : `Firebase Web Env Setup Required (${configStatus.projectId})`}
-              </div>
-              <p className="text-[11px]">
-                {locale === 'ar'
-                  ? `أضف المتغيرات التالية في .env.local من إعدادات تطبيق الويب في Firebase Console: ${configStatus.missingKeys.join('، ')}`
-                  : `Add these public client values to .env.local from Firebase Console → Project Settings → Web App: ${configStatus.missingKeys.join(', ')}`}
-              </p>
-            </div>
-          </StatusAlert>
-        )}
-
-        {error && <StatusAlert tone="error">{error}</StatusAlert>}
-        {message && <StatusAlert tone="success">{message}</StatusAlert>}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          {mode === 'signup' && (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  {t.auth.fullName}
-                </label>
-                <div className="relative">
-                  <User className="h-4 w-4 text-slate-400 absolute top-2.5 start-3" />
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    maxLength={80}
-                    required
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
-                  />
+          {!configStatus.configured && (
+            <StatusAlert tone="warning">
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  {locale === 'ar'
+                    ? `متغيرات Firebase Web غير مضبوطة (${configStatus.projectId})`
+                    : `Firebase Web Env Setup Required (${configStatus.projectId})`}
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  {t.auth.roleLabel}
-                </label>
-                <select
-                  value={requestedRole}
-                  onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="participant">{t.auth.roleParticipant}</option>
-                  <option value="organizer">{t.auth.roleOrganizer}</option>
-                  <option value="judge">{t.auth.roleJudge}</option>
-                  <option value="sponsor">{t.auth.roleSponsor}</option>
-                </select>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {t.auth.roleApprovalNote}
+                <p className="text-[11px]">
+                  {locale === 'ar'
+                    ? `أضف المتغيرات التالية في .env.local من إعدادات تطبيق الويب في Firebase Console: ${configStatus.missingKeys.join('، ')}`
+                    : `Add these public client values to .env.local from Firebase Console → Project Settings → Web App: ${configStatus.missingKeys.join(', ')}`}
                 </p>
               </div>
-            </>
+            </StatusAlert>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              {t.auth.email}
-            </label>
-            <div className="relative">
-              <Mail className="h-4 w-4 text-slate-400 absolute top-3.5 start-3" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-          </div>
+          {error && <StatusAlert tone="error">{error}</StatusAlert>}
+          {message && <StatusAlert tone="success">{message}</StatusAlert>}
 
-          {mode !== 'reset' && (
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            {mode === 'signup' && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-[#F8FAFC] mb-1.5">
+                    {t.auth.fullName}
+                  </label>
+                  <div className="relative">
+                    <User className="h-4 w-4 text-slate-400 dark:text-[#94A3B8] absolute top-3.5 start-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      maxLength={80}
+                      required
+                      className={`${INPUT_CLS} ps-9`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-[#F8FAFC] mb-1.5">
+                    {t.auth.roleLabel}
+                  </label>
+                  <select
+                    value={requestedRole}
+                    onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
+                    className={`${SELECT_CLS} w-full`}
+                  >
+                    <option value="participant">{t.auth.roleParticipant}</option>
+                    <option value="organizer">{t.auth.roleOrganizer}</option>
+                    <option value="judge">{t.auth.roleJudge}</option>
+                    <option value="sponsor">{t.auth.roleSponsor}</option>
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                    {t.auth.roleApprovalNote}
+                  </p>
+                </div>
+              </>
+            )}
+
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                {t.auth.password}
+              <label className="block text-xs font-medium text-slate-700 dark:text-[#F8FAFC] mb-1.5">
+                {t.auth.email}
               </label>
               <div className="relative">
-                <Lock className="h-4 w-4 text-slate-400 absolute top-3.5 start-3" />
+                <Mail className="h-4 w-4 text-slate-400 dark:text-[#94A3B8] absolute top-3.5 start-3 pointer-events-none" />
                 <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={6}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] ps-9 pe-3 py-2 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                  className={`${INPUT_CLS} ps-9`}
                 />
               </div>
             </div>
-          )}
+
+            {mode !== 'reset' && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-[#F8FAFC] mb-1.5">
+                  {t.auth.password}
+                </label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-slate-400 dark:text-[#94A3B8] absolute top-3.5 start-3 pointer-events-none" />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={6}
+                    required
+                    className={`${INPUT_CLS} ps-9`}
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className={`${BTN_PRIMARY_CLS} w-full min-h-[46px]`}
+            >
+              {busy
+                ? t.common.loading
+                : mode === 'signin'
+                  ? t.auth.signInBtn
+                  : mode === 'signup'
+                    ? t.auth.signUpBtn
+                    : t.auth.resetBtn}
+            </button>
+          </form>
+
+          <div className="relative flex py-1 items-center">
+            <div className="flex-grow border-t border-slate-200 dark:border-[#3B82F6]/15" />
+            <span className="shrink mx-3 text-xs text-slate-400 dark:text-[#94A3B8]">
+              {locale === 'ar' ? 'أو' : 'or'}
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-[#3B82F6]/15" />
+          </div>
 
           <button
-            type="submit"
+            type="button"
             disabled={busy}
-            className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 transition-all"
+            onClick={() => void handleGoogle()}
+            className={`${BTN_SECONDARY_CLS} w-full min-h-[46px]`}
           >
-            {busy
-              ? t.common.loading
-              : mode === 'signin'
-                ? t.auth.signInBtn
-                : mode === 'signup'
-                  ? t.auth.signUpBtn
-                  : t.auth.resetBtn}
+            {t.auth.googleBtn}
           </button>
-        </form>
 
-        <div className="relative flex py-1 items-center">
-          <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-          <span className="shrink mx-3 text-xs text-slate-400">
-            {locale === 'ar' ? 'أو' : 'or'}
-          </span>
-          <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-        </div>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleGoogle()}
-          className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-        >
-          {t.auth.googleBtn}
-        </button>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-          {mode === 'signin' && (
-            <>
-              <button type="button" onClick={() => setMode('signup')} className="min-h-[36px] hover:text-indigo-500 font-medium">
-                {t.auth.switchToSignUp}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-[#94A3B8]">
+            {mode === 'signin' && (
+              <>
+                <button type="button" onClick={() => setMode('signup')} className="min-h-[36px] hover:text-[#06B6DA] font-medium">
+                  {t.auth.switchToSignUp}
+                </button>
+                <button type="button" onClick={() => setMode('reset')} className="min-h-[36px] hover:text-[#06B6DA] font-medium">
+                  {t.auth.forgotPassword}
+                </button>
+              </>
+            )}
+            {mode === 'signup' && (
+              <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-[#06B6DA] font-medium">
+                {t.auth.switchToSignIn}
               </button>
-              <button type="button" onClick={() => setMode('reset')} className="min-h-[36px] hover:text-indigo-500 font-medium">
-                {t.auth.forgotPassword}
+            )}
+            {mode === 'reset' && (
+              <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-[#06B6DA] font-medium">
+                {t.auth.backToSignIn}
               </button>
-            </>
-          )}
-          {mode === 'signup' && (
-            <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-indigo-500 font-medium">
-              {t.auth.switchToSignIn}
-            </button>
-          )}
-          {mode === 'reset' && (
-            <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-indigo-500 font-medium">
-              {t.auth.backToSignIn}
-            </button>
-          )}
-        </div>
+            )}
+          </div>
 
-        <div className="flex items-start gap-2 rounded-xl bg-slate-100 dark:bg-slate-900/70 p-3 text-[11px] text-slate-600 dark:text-slate-400">
-          <Info className="h-4 w-4 shrink-0 text-indigo-500 mt-0.5" />
-          <span>{t.auth.emailProviderHint}</span>
+          <div className="flex items-start gap-2 rounded-xl border border-[#3B82F6]/20 bg-slate-100/80 dark:bg-[#070E1C] p-3 text-[11px] text-slate-600 dark:text-[#94A3B8]">
+            <Info className="h-4 w-4 shrink-0 text-[#06B6DA] mt-0.5" />
+            <span>{t.auth.emailProviderHint}</span>
+          </div>
         </div>
       </div>
-    </div>
 
-      <div className="text-center text-xs text-slate-500">
+      <div className="text-center text-xs text-slate-500 dark:text-[#94A3B8]">
         {locale === 'ar'
           ? `HACKMIND AI PRO · مصادقة Firebase (${configStatus.projectId})`
           : `HACKMIND AI PRO · Firebase Authentication (${configStatus.projectId})`}

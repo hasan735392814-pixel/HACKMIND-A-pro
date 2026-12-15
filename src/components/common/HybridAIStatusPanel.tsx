@@ -248,14 +248,14 @@ export function HybridAIStatusPanel({
   return (
     <section
       aria-label={t.ai.statusPanelTitle}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-5"
+      className="ml-card rounded-2xl border p-5 sm:p-6 space-y-5"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            <ShieldCheck className="h-4 w-4 text-[#3B82F6] dark:text-[#06B6DA] shrink-0" />
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {t.ai.statusPanelTitle}
             </h2>
           </div>
@@ -277,7 +277,7 @@ export function HybridAIStatusPanel({
                   disabled={checkingCapability}
                   aria-busy={checkingCapability}
                   onClick={() => void onInitializeLocalModel()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-[#06B6DA] px-3.5 py-2 text-xs font-semibold text-[#F8FAFC] hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${checkingCapability ? 'animate-spin' : ''}`} />
                   <span>
@@ -293,7 +293,7 @@ export function HybridAIStatusPanel({
                 disabled={checkingCapability}
                 aria-busy={checkingCapability}
                 onClick={() => void onRecheckCapability()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-[#3B82F6]/30 bg-white dark:bg-[#081020] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${checkingCapability ? 'animate-spin' : ''}`} />
                 <span>
@@ -467,7 +467,7 @@ export function HybridAIStatusPanel({
                 type="button"
                 disabled={consentBusy}
                 onClick={() => void handleToggleConsent(!cloudConsent)}
-                className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#13203B] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {cloudConsent ? t.ai.revokeConsentBtn : t.ai.consentGrantBtn}
               </button>
@@ -491,7 +491,7 @@ export function HybridAIStatusPanel({
       </div>
 
       {/* Mode Selector */}
-      <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-2">
+      <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 space-y-2">
         <InferenceModeSelector
           mode={effectivePreferredMode}
           onChange={(nextMode) => {
@@ -512,31 +512,31 @@ export function HybridAIStatusPanel({
       </div>
 
       {/* Explicit Single-Request Interactive Test */}
-      <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
+      <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-0.5">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {t.ai.testActionTitle}
             </h3>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">{t.ai.testActionDesc}</p>
+            <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">{t.ai.testActionDesc}</p>
           </div>
           <button
             type="button"
             disabled={runningTest || !testInput.trim()}
             onClick={() => void handleRunTest()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-[#F8FAFC] shadow-[0_8px_20px_-6px_rgba(99,102,241,0.55)] hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Play className="h-3.5 w-3.5" />
             <span>{runningTest ? t.ai.runningTestBtn : t.ai.runTestBtn}</span>
           </button>
         </div>
 
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-[11px] font-mono text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3.5 py-2.5 text-[11px] font-mono text-slate-700 dark:text-[#94A3B8] flex flex-wrap items-center justify-between gap-2">
           <span>
             {isAr ? 'النموذج المحدد:' : 'Selected model:'}{' '}
-            <strong className="text-slate-900 dark:text-white">{selectedModelIdentifier}</strong>
+            <strong className="text-slate-900 dark:text-[#F8FAFC]">{selectedModelIdentifier}</strong>
           </span>
-          <span className="text-slate-500">
+          <span className="text-slate-500 dark:text-[#94A3B8]">
             mode={effectivePreferredMode}
             {isHeavySelected ? ' · retries=0 · fallback=disabled' : ''}
           </span>
@@ -546,7 +546,7 @@ export function HybridAIStatusPanel({
           <div className="space-y-1">
             <label
               htmlFor="hybrid-test-model-select"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-[#94A3B8]"
             >
               {isAr ? 'نموذج الاختبار' : 'Test Model'}
             </label>
@@ -554,7 +554,7 @@ export function HybridAIStatusPanel({
               id="hybrid-test-model-select"
               value={modelTier}
               onChange={(e) => handleModelTierChange(e.target.value as 'standard' | 'heavy')}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+              className="w-full rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3 py-2 text-xs text-slate-900 dark:text-[#F8FAFC] font-mono focus:border-[#3B82F6] focus:outline-none"
             >
               <option value="standard">Standard: {configuredModels.standard}</option>
               <option value="heavy">Heavy: {configuredModels.heavy}</option>
@@ -564,7 +564,7 @@ export function HybridAIStatusPanel({
           <div className="space-y-1">
             <label
               htmlFor="hybrid-test-task-select"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-[#94A3B8]"
             >
               {t.ai.testTaskLabel}
             </label>
@@ -572,7 +572,7 @@ export function HybridAIStatusPanel({
               id="hybrid-test-task-select"
               value={selectedTask}
               onChange={(e) => setSelectedTask(e.target.value as HybridTestTaskKey)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              className="w-full rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3 py-2 text-xs text-slate-900 dark:text-[#F8FAFC] focus:border-[#3B82F6] focus:outline-none"
             >
               {taskOptions.map((opt) => (
                 <option key={opt.key} value={opt.key}>
@@ -585,7 +585,7 @@ export function HybridAIStatusPanel({
           <div className="md:col-span-2 space-y-1">
             <label
               htmlFor="hybrid-test-input"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-[#94A3B8]"
             >
               {t.ai.testInputLabel}
             </label>
@@ -594,7 +594,7 @@ export function HybridAIStatusPanel({
               rows={2}
               value={testInput}
               onChange={(e) => setTestInput(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+              className="w-full rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3 py-2 text-xs text-slate-900 dark:text-[#F8FAFC] font-mono focus:border-[#3B82F6] focus:outline-none"
             />
           </div>
         </div>
@@ -602,7 +602,7 @@ export function HybridAIStatusPanel({
         {testResult && (
           <div className="space-y-2">
             <InferenceResultBanner result={testResult} />
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-[#94A3B8] flex flex-wrap gap-x-4 gap-y-1">
               <span>requestedMode={testResult.requestedMode}</span>
               <span>effectiveSdkMode={testResult.effectiveSdkMode ?? testResult.requestedMode}</span>
               <span>sdkInferenceSource={testResult.sdkInferenceSource ?? 'unset'}</span>
@@ -615,21 +615,21 @@ export function HybridAIStatusPanel({
 
       {/* Last Output & Error Summary */}
       {(displayedLastOutput || displayedLastError) && (
-        <div className="border-t border-slate-200 dark:border-slate-800 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="space-y-1">
-            <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8]">
               {t.ai.lastResultLabel}
             </div>
-            <pre className="max-h-40 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 font-mono text-[11px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+            <pre className="max-h-40 overflow-auto rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-3 font-mono text-[11px] text-slate-800 dark:text-[#F8FAFC] whitespace-pre-wrap">
               {displayedLastOutput || t.ai.noResultYet}
             </pre>
           </div>
 
           <div className="space-y-1">
-            <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8]">
               {t.ai.lastErrorLabel}
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 text-[11px] text-slate-700 dark:text-slate-300 space-y-1.5">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-3 text-[11px] text-slate-700 dark:text-[#F8FAFC] space-y-1.5">
               {displayedLastError ? (
                 <>
                   <div className="flex items-start gap-2">

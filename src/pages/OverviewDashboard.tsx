@@ -2,24 +2,32 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   Award,
   BarChart3,
   CheckCircle2,
   Compass,
+  Crown,
   FolderGit2,
+  Layers,
   RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
   Trophy,
+  UserCheck,
   Users
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  adminListAllAuditLogs,
+  adminListAllHackathons,
+  adminListAllUsers,
   listJudgeAssignmentsByJudge,
   listOrganizerHackathons,
+  listPendingRoleRequestsForAdmin,
   listPublishedHackathons,
   listPublishedResults,
   listUserProjects,
@@ -33,9 +41,17 @@ import {
   resolveOverviewStats,
   type ResolvedOverviewStats
 } from '../utils/dashboardMetrics';
+import type {
+  AuditLogEntry,
+  Hackathon,
+  JudgeAssignment,
+  Team,
+  UserProfile
+} from '../types/domain';
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   DashboardSkeleton,
   EmptyStateCard,
   HorizontalBarChart,
@@ -44,7 +60,12 @@ import {
   StatusChip,
   type BarChartDatum
 } from '../components/common/SaaSUi';
-import { formatAccountRole } from '../i18n/statusLabels';
+import {
+  formatAccountRole,
+  formatAssignmentStatus,
+  formatHackathonStatus,
+  formatTeamStatus
+} from '../i18n/statusLabels';
 
 const EMPTY_STATS: ResolvedOverviewStats = {
   publishedHackathons: [],
@@ -59,12 +80,33 @@ const EMPTY_STATS: ResolvedOverviewStats = {
   queryErrors: []
 };
 
+interface RoleExtras {
+  ownedHackathons: Hackathon[];
+  userTeams: Team[];
+  judgeAssignments: JudgeAssignment[];
+  adminUsersCount: number | null;
+  pendingRoleRequests: UserProfile[];
+  allHackathonsCount: number | null;
+  recentAuditCount: number | null;
+}
+
+const EMPTY_EXTRAS: RoleExtras = {
+  ownedHackathons: [],
+  userTeams: [],
+  judgeAssignments: [],
+  adminUsersCount: null,
+  pendingRoleRequests: [],
+  allHackathonsCount: null,
+  recentAuditCount: null
+};
+
 export function OverviewDashboard() {
   const { user, profile, isAdmin } = useAuth();
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<ResolvedOverviewStats>(EMPTY_STATS);
+  const [extras, setExtras] = useState<RoleExtras>(EMPTY_EXTRAS);
 
   const effectiveRole = resolveEffectiveRole({
     isAdmin,
@@ -73,21 +115,66 @@ export function OverviewDashboard() {
 
   const runRoleScopedQueries = useCallback(async () => {
     if (!user) return null;
-    const isAdminOrOrg = effectiveRole === 'admin' || effectiveRole === 'organizer';
+    const isAdminRole = effectiveRole === 'admin';
+    const isAdminOrOrg = isAdminRole || effectiveRole === 'organizer';
     const canJudge = effectiveRole === 'judge' || isAdminOrOrg;
-    const canParticipate = effectiveRole === 'participant' || isAdminOrOrg;
-    const canViewSubs = canParticipate || effectiveRole === 'sponsor';
+    const canParticipate = effectiveRole === 'participant';
 
-    return Promise.allSettled([
+    const [
+      pub,
+      org,
+      regs,
+      tms,
+      projs,
+      subs,
+      assigns,
+      pubRes,
+      adminUsers,
+      pendingRoles,
+      adminHacks,
+      auditLogs
+    ] = await Promise.allSettled([
       listPublishedHackathons(),
       isAdminOrOrg ? listOrganizerHackathons(user.uid) : Promise.resolve([]),
       canParticipate ? listUserRegistrations(user.uid) : Promise.resolve([]),
       canParticipate ? listUserTeams(user.uid) : Promise.resolve([]),
       canParticipate ? listUserProjects(user.uid) : Promise.resolve([]),
-      canViewSubs ? listUserSubmissions(user.uid) : Promise.resolve([]),
+      canParticipate ? listUserSubmissions(user.uid) : Promise.resolve([]),
       canJudge ? listJudgeAssignmentsByJudge(user.uid) : Promise.resolve([]),
-      listPublishedResults()
+      listPublishedResults(),
+      isAdminRole ? adminListAllUsers() : Promise.resolve([]),
+      isAdminRole ? listPendingRoleRequestsForAdmin() : Promise.resolve([]),
+      isAdminRole ? adminListAllHackathons() : Promise.resolve([]),
+      isAdminRole ? adminListAllAuditLogs() : Promise.resolve([])
     ]);
+
+    return {
+      resolvedStats: resolveOverviewStats({
+        publishedHackathons: pub,
+        organizerHackathons: org,
+        registrations: regs,
+        teams: tms,
+        projects: projs,
+        submissions: subs,
+        assignments: assigns,
+        publishedResults: pubRes
+      }),
+      roleExtras: {
+        ownedHackathons: org.status === 'fulfilled' ? org.value : [],
+        userTeams: tms.status === 'fulfilled' ? tms.value : [],
+        judgeAssignments: assigns.status === 'fulfilled' ? assigns.value : [],
+        adminUsersCount:
+          isAdminRole && adminUsers.status === 'fulfilled' ? adminUsers.value.length : null,
+        pendingRoleRequests:
+          isAdminRole && pendingRoles.status === 'fulfilled' ? pendingRoles.value : [],
+        allHackathonsCount:
+          isAdminRole && adminHacks.status === 'fulfilled' ? adminHacks.value.length : null,
+        recentAuditCount:
+          isAdminRole && auditLogs.status === 'fulfilled'
+            ? (auditLogs.value as AuditLogEntry[]).length
+            : null
+      } satisfies RoleExtras
+    };
   }, [effectiveRole, user]);
 
   const fetchDashboardStats = useCallback(async () => {
@@ -104,28 +191,17 @@ export function OverviewDashboard() {
         publishedResults: [],
         queryErrors: []
       });
+      setExtras(EMPTY_EXTRAS);
       setLoading(false);
       return;
     }
 
     setLoading(true);
     try {
-      const results = await runRoleScopedQueries();
-      if (!results) return;
-      const [pub, org, regs, tms, projs, subs, assigns, pubRes] = results;
-
-      setStats(
-        resolveOverviewStats({
-          publishedHackathons: pub,
-          organizerHackathons: org,
-          registrations: regs,
-          teams: tms,
-          projects: projs,
-          submissions: subs,
-          assignments: assigns,
-          publishedResults: pubRes
-        })
-      );
+      const outcome = await runRoleScopedQueries();
+      if (!outcome) return;
+      setStats(outcome.resolvedStats);
+      setExtras(outcome.roleExtras);
     } finally {
       setLoading(false);
     }
@@ -138,21 +214,10 @@ export function OverviewDashboard() {
     }
     void (async () => {
       try {
-        const results = await runRoleScopedQueries();
-        if (!active || !results) return;
-        const [pub, org, regs, tms, projs, subs, assigns, pubRes] = results;
-        setStats(
-          resolveOverviewStats({
-            publishedHackathons: pub,
-            organizerHackathons: org,
-            registrations: regs,
-            teams: tms,
-            projects: projs,
-            submissions: subs,
-            assignments: assigns,
-            publishedResults: pubRes
-          })
-        );
+        const outcome = await runRoleScopedQueries();
+        if (!active || !outcome) return;
+        setStats(outcome.resolvedStats);
+        setExtras(outcome.roleExtras);
       } finally {
         if (active) setLoading(false);
       }
@@ -164,70 +229,10 @@ export function OverviewDashboard() {
   }, [runRoleScopedQueries, user]);
 
   const isLoading = Boolean(user) && loading;
-
   const aiSummary = getAIActivitySummary({ userId: user?.uid ?? null });
 
   const formatSingleMetric = (val: number | null) =>
     val === null ? (isAr ? 'تعذر التحميل' : 'Error') : val;
-
-  const allMetrics = {
-    published: {
-      label: isAr ? 'الهاكاثونات المنشورة' : 'Published Hackathons',
-      value: formatSingleMetric(stats.publishedHackathonsCount),
-      hasError: stats.publishedHackathonsCount === null,
-      icon: <Compass className="h-3.5 w-3.5" />
-    },
-    registrations: {
-      label: isAr ? 'تسجيلاتي' : 'My Registrations',
-      value: formatSingleMetric(stats.registrationsCount),
-      hasError: stats.registrationsCount === null,
-      icon: <CheckCircle2 className="h-3.5 w-3.5" />
-    },
-    teamsProjects: {
-      label: isAr ? 'فرقي ومشاريعي' : 'Teams / Projects',
-      value:
-        stats.teamsCount === null || stats.projectsCount === null
-          ? `${stats.teamsCount ?? '!'} / ${stats.projectsCount ?? '!'}`
-          : `${stats.teamsCount} / ${stats.projectsCount}`,
-      hasError: stats.teamsCount === null || stats.projectsCount === null,
-      icon: <Users className="h-3.5 w-3.5" />
-    },
-    submissions: {
-      label: isAr ? 'تسليماتي' : 'My Submissions',
-      value: formatSingleMetric(stats.submissionsCount),
-      hasError: stats.submissionsCount === null,
-      icon: <Send className="h-3.5 w-3.5" />
-    },
-    organized: {
-      label: isAr ? 'الهاكاثونات التي أنظمها' : 'Organized Events',
-      value: formatSingleMetric(stats.organizerHackathonsCount),
-      hasError: stats.organizerHackathonsCount === null,
-      icon: <FolderGit2 className="h-3.5 w-3.5" />
-    },
-    assignments: {
-      label: isAr ? 'مهام التحكيم' : 'Judge Assignments',
-      value: formatSingleMetric(stats.assignmentsCount),
-      hasError: stats.assignmentsCount === null,
-      icon: <Award className="h-3.5 w-3.5" />
-    },
-    results: {
-      label: isAr ? 'نتائج منشورة' : 'Published Rankings',
-      value: stats.publishedResults.length,
-      hasError: false,
-      icon: <Trophy className="h-3.5 w-3.5" />
-    }
-  };
-
-  const metrics =
-    effectiveRole === 'judge'
-      ? [allMetrics.assignments, allMetrics.published, allMetrics.results, allMetrics.registrations]
-      : effectiveRole === 'organizer'
-        ? [allMetrics.organized, allMetrics.published, allMetrics.results, allMetrics.assignments]
-        : effectiveRole === 'sponsor'
-          ? [allMetrics.published, allMetrics.results, allMetrics.submissions, allMetrics.registrations]
-          : effectiveRole === 'admin'
-            ? [allMetrics.published, allMetrics.organized, allMetrics.assignments, allMetrics.results]
-            : [allMetrics.published, allMetrics.registrations, allMetrics.teamsProjects, allMetrics.submissions];
 
   const publishedHackathons = stats.publishedHackathons;
   const publishedResults = stats.publishedResults;
@@ -238,6 +243,7 @@ export function OverviewDashboard() {
 
   // Compute ecosystem chart data from real published hackathons
   const trackCounts = new Map<string, number>();
+  const techCounts = new Set<string>();
   const modeCounts = { online: 0, hybrid: 0, in_person: 0 };
   for (const h of publishedHackathons) {
     if (h.mode === 'online' || h.mode === 'hybrid' || h.mode === 'in_person') {
@@ -245,6 +251,9 @@ export function OverviewDashboard() {
     }
     for (const tr of h.tracks || []) {
       trackCounts.set(tr, (trackCounts.get(tr) ?? 0) + 1);
+    }
+    for (const tc of h.technologies || []) {
+      techCounts.add(tc);
     }
   }
   const topTracksBars: BarChartDatum[] = Array.from(trackCounts.entries())
@@ -281,6 +290,155 @@ export function OverviewDashboard() {
       tone: 'emerald'
     }
   ];
+
+  // Role-dedicated 4-KPI cards
+  const acceptedAssignmentsCount = extras.judgeAssignments.filter((a) => a.status === 'accepted').length;
+  const pendingAssignmentsCount = extras.judgeAssignments.filter((a) => a.status === 'invited').length;
+  const coiAssignmentsCount = extras.judgeAssignments.filter((a) => Boolean(a.conflictDeclared)).length;
+  const ownedJudgingCount = extras.ownedHackathons.filter((h) => h.status === 'judging').length;
+
+  const metrics = (() => {
+    switch (effectiveRole) {
+      case 'admin':
+        return [
+          {
+            label: isAr ? 'الهاكاثونات المنشورة' : 'Published Hackathons',
+            value: formatSingleMetric(stats.publishedHackathonsCount),
+            hasError: stats.publishedHackathonsCount === null,
+            icon: <Compass className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'مستخدمو المنصة' : 'Platform Users',
+            value: extras.adminUsersCount ?? 0,
+            hasError: false,
+            icon: <Users className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'طلبات ترقية الأدوار' : 'Pending Role Approvals',
+            value: extras.pendingRoleRequests.length,
+            hasError: false,
+            icon: <UserCheck className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'إجمالي المنافسات' : 'Total Platform Events',
+            value: extras.allHackathonsCount ?? publishedHackathons.length,
+            hasError: false,
+            icon: <ShieldCheck className="h-4 w-4" />
+          }
+        ];
+      case 'organizer':
+        return [
+          {
+            label: isAr ? 'الهاكاثونات التي أنظمها' : 'Organized Events',
+            value: formatSingleMetric(stats.organizerHackathonsCount),
+            hasError: stats.organizerHackathonsCount === null,
+            icon: <FolderGit2 className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'الهاكاثونات المنشورة' : 'Published Hackathons',
+            value: formatSingleMetric(stats.publishedHackathonsCount),
+            hasError: stats.publishedHackathonsCount === null,
+            icon: <Compass className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'قيد التحكيم حالياً' : 'Active Judging Events',
+            value: ownedJudgingCount,
+            hasError: false,
+            icon: <Award className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'نتائج منشورة' : 'Published Rankings',
+            value: publishedResults.length,
+            hasError: false,
+            icon: <Trophy className="h-4 w-4" />
+          }
+        ];
+      case 'judge':
+        return [
+          {
+            label: isAr ? 'مهام التحكيم' : 'Judge Assignments',
+            value: formatSingleMetric(stats.assignmentsCount),
+            hasError: stats.assignmentsCount === null,
+            icon: <Award className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'تكليفات مقبولة' : 'Accepted Panels',
+            value: acceptedAssignmentsCount,
+            hasError: false,
+            icon: <CheckCircle2 className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'دعوات بانتظار الرد' : 'Pending Invitations',
+            value: pendingAssignmentsCount,
+            hasError: false,
+            icon: <Compass className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'إعلانات تعارض المصالح' : 'Declared COI',
+            value: coiAssignmentsCount,
+            hasError: false,
+            icon: <AlertTriangle className="h-4 w-4" />
+          }
+        ];
+      case 'sponsor':
+        return [
+          {
+            label: isAr ? 'الهاكاثونات المنشورة' : 'Published Hackathons',
+            value: formatSingleMetric(stats.publishedHackathonsCount),
+            hasError: stats.publishedHackathonsCount === null,
+            icon: <Compass className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'نتائج منشورة' : 'Published Rankings',
+            value: publishedResults.length,
+            hasError: false,
+            icon: <Trophy className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'المسارات النشطة' : 'Active Tracks',
+            value: trackCounts.size,
+            hasError: false,
+            icon: <Layers className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'التقنيات المعتمدة' : 'Featured Technologies',
+            value: techCounts.size,
+            hasError: false,
+            icon: <BarChart3 className="h-4 w-4" />
+          }
+        ];
+      default:
+        return [
+          {
+            label: isAr ? 'الهاكاثونات المنشورة' : 'Published Hackathons',
+            value: formatSingleMetric(stats.publishedHackathonsCount),
+            hasError: stats.publishedHackathonsCount === null,
+            icon: <Compass className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'تسجيلاتي' : 'My Registrations',
+            value: formatSingleMetric(stats.registrationsCount),
+            hasError: stats.registrationsCount === null,
+            icon: <CheckCircle2 className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'فرقي ومشاريعي' : 'Teams / Projects',
+            value:
+              stats.teamsCount === null || stats.projectsCount === null
+                ? `${stats.teamsCount ?? '!'} / ${stats.projectsCount ?? '!'}`
+                : `${stats.teamsCount} / ${stats.projectsCount}`,
+            hasError: stats.teamsCount === null || stats.projectsCount === null,
+            icon: <Users className="h-4 w-4" />
+          },
+          {
+            label: isAr ? 'تسليماتي' : 'My Submissions',
+            value: formatSingleMetric(stats.submissionsCount),
+            hasError: stats.submissionsCount === null,
+            icon: <Send className="h-4 w-4" />
+          }
+        ];
+    }
+  })();
 
   const needsParticipantOnboarding =
     !isLoading &&
@@ -360,61 +518,76 @@ export function OverviewDashboard() {
     }
   ];
 
+  const ledTeamsCount = extras.userTeams.filter((tm) => tm.leaderId === user?.uid).length;
+
   return (
     <div className="space-y-6">
-      {/* Role-Aware Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 dark:border-indigo-500/25 bg-gradient-to-br from-indigo-50/90 via-white to-blue-50/70 dark:from-indigo-950/30 dark:via-[#0B1120] dark:to-slate-900/80 p-5 sm:p-6 shadow-sm">
-        <div className="pointer-events-none absolute -top-12 -end-12 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-12 -start-12 w-48 h-48 bg-blue-500/10 rounded-full blur-2xl" />
+      {/* Midnight Luxury Role-Aware Hero Banner */}
+      <div className="relative overflow-hidden rounded-3xl border border-[#3B82F6]/25 bg-gradient-to-br from-[#0F1B35] via-[#0B1427] to-[#17123B] p-6 sm:p-8 shadow-[0_24px_60px_-28px_rgba(99,102,241,0.55)]">
+        <div className="pointer-events-none absolute -top-20 -end-16 w-64 h-64 bg-[#8B5CF6]/20 rounded-full blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -start-16 w-64 h-64 bg-[#06B6DA]/15 rounded-full blur-3xl" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mb-2.5">
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <div className="inline-flex items-center gap-2 rounded-lg border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-3 py-1 text-[11px] font-semibold text-[#C4B5FD] mb-3">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#06B6DA]" />
               <span>{roleHeaderCopy.kicker}</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F8FAFC]">
               {isAr
                 ? `مرحباً، ${profile?.displayName || user?.displayName || 'مبتكر'}`
                 : `Welcome, ${profile?.displayName || user?.displayName || 'Builder'}`}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+            <p className="mt-2 text-sm text-[#94A3B8] leading-relaxed max-w-2xl">
               {roleHeaderCopy.subtitle}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">
             <Link to="/app/discover" className={BTN_PRIMARY_CLS}>
-              {isAr ? 'استكشاف الهاكاثونات' : 'Discover Hackathons'}
+              <span>{isAr ? 'استكشاف الهاكاثونات' : 'Discover Hackathons'}</span>
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
             </Link>
             {effectiveRole === 'admin' && (
-              <Link to="/app/admin" className={BTN_SECONDARY_CLS}>
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>{isAr ? 'لوحة الإدارة' : 'Admin Console'}</span>
-              </Link>
+              <>
+                <Link to="/app/admin" className={BTN_SECONDARY_CLS}>
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#06B6DA]" />
+                  <span>{isAr ? 'لوحة الإدارة' : 'Admin Console'}</span>
+                </Link>
+                <Link to="/app/diagnostics" className={BTN_SECONDARY_CLS}>
+                  <Activity className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                  <span>{isAr ? 'صحة النظام' : 'Runtime Health'}</span>
+                </Link>
+              </>
             )}
             {effectiveRole === 'judge' && (
               <Link to="/app/judging-v2" className={BTN_SECONDARY_CLS}>
-                <Award className="h-3.5 w-3.5" />
+                <Award className="h-3.5 w-3.5 text-[#06B6DA]" />
                 <span>{isAr ? 'مساحة التحكيم' : 'Judging Workspace'}</span>
               </Link>
             )}
             {effectiveRole === 'sponsor' && (
               <Link to="/app/sponsors" className={BTN_SECONDARY_CLS}>
-                <BarChart3 className="h-3.5 w-3.5" />
+                <BarChart3 className="h-3.5 w-3.5 text-[#06B6DA]" />
                 <span>{isAr ? 'تحليلات الرعاة' : 'Sponsor Analytics'}</span>
               </Link>
             )}
             {(effectiveRole === 'organizer' || effectiveRole === 'admin') && (
               <Link to="/app/organizer" className={BTN_SECONDARY_CLS}>
-                <FolderGit2 className="h-3.5 w-3.5" />
+                <FolderGit2 className="h-3.5 w-3.5 text-[#8B5CF6]" />
                 <span>{isAr ? 'استوديو المنظمين' : 'Organizer Studio'}</span>
               </Link>
             )}
             {effectiveRole === 'participant' && (
-              <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
-                <FolderGit2 className="h-3.5 w-3.5" />
-                <span>{isAr ? 'مساحة المشاركين' : 'Builder Workspace'}</span>
-              </Link>
+              <>
+                <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
+                  <FolderGit2 className="h-3.5 w-3.5 text-[#06B6DA]" />
+                  <span>{isAr ? 'مساحة المشاركين' : 'Builder Workspace'}</span>
+                </Link>
+                <Link to="/app/mentor" className={BTN_SECONDARY_CLS}>
+                  <Sparkles className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                  <span>{isAr ? 'المرشد الذكي' : 'AI Mentor'}</span>
+                </Link>
+              </>
             )}
           </div>
         </div>
@@ -427,7 +600,7 @@ export function OverviewDashboard() {
             <button
               type="button"
               onClick={() => void fetchDashboardStats()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 transition-colors"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 transition-colors"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -517,7 +690,7 @@ export function OverviewDashboard() {
         <DashboardSkeleton />
       ) : (
         <>
-          {/* Metrics Grid */}
+          {/* Dedicated 4-KPI Grid per Role */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {metrics.map((m) => (
               <KpiStatCard
@@ -530,85 +703,295 @@ export function OverviewDashboard() {
             ))}
           </div>
 
-          {/* Role-Specific Action & Analytics Strip */}
+          {/* PARTICIPANT + TEAM LEADER DEDICATED WORKSPACE */}
           {effectiveRole === 'participant' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                  {isAr ? 'مسار جاهزية المشارك' : 'Builder Readiness Checklist'}
-                </h2>
-                <Link to="/app/mentor" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                  {isAr ? 'فتح الموجّه الذكي' : 'Open AI Mentor'}
-                </Link>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {participantSteps.map((step, idx) => (
+            <div className="space-y-6">
+              <section className={`${CARD_CLS} p-5 sm:p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {isAr ? 'مسار جاهزية المشارك' : 'Builder Readiness Checklist'}
+                  </h2>
                   <Link
-                    key={step.key}
-                    to={step.to}
-                    className={`rounded-xl border p-3.5 text-xs transition-colors flex items-center justify-between gap-2 ${
-                      step.done
-                        ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/60 text-slate-700 dark:text-slate-200'
-                    }`}
+                    to="/app/mentor"
+                    className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
                   >
-                    <span className="font-semibold">
-                      <span className="font-mono text-[11px] opacity-60 me-1.5">0{idx + 1}</span>
-                      {step.label}
-                    </span>
-                    <StatusChip tone={step.done ? 'success' : 'neutral'}>
-                      {step.done ? (isAr ? 'مكتمل' : 'Done') : isAr ? 'الخطوة' : 'Next'}
-                    </StatusChip>
+                    {isAr ? 'فتح الموجّه الذكي' : 'Open AI Mentor'}
                   </Link>
-                ))}
-              </div>
-            </section>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {participantSteps.map((step, idx) => (
+                    <Link
+                      key={step.key}
+                      to={step.to}
+                      className={`rounded-xl border p-3.5 text-xs transition-all flex items-center justify-between gap-2 ${
+                        step.done
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-[#3B82F6]/20 hover:bg-slate-50 dark:hover:bg-[#13203B] text-slate-700 dark:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <span className="font-semibold">
+                        <span className="font-mono text-[11px] opacity-60 me-1.5">0{idx + 1}</span>
+                        {step.label}
+                      </span>
+                      <StatusChip tone={step.done ? 'success' : 'neutral'}>
+                        {step.done ? (isAr ? 'مكتمل' : 'Done') : isAr ? 'الخطوة' : 'Next'}
+                      </StatusChip>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+
+              {extras.userTeams.length > 0 && (
+                <section className={`${CARD_CLS} p-5 sm:p-6 space-y-3`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Crown className="h-4 w-4 text-[#8B5CF6]" />
+                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                        {isAr ? 'الفرق النشطة وصلاحيات القيادة' : 'Active Teams & Leadership'}
+                      </h2>
+                      {ledTeamsCount > 0 && (
+                        <StatusChip tone="accent">
+                          {isAr ? `قائد ${ledTeamsCount} فريق` : `Team Leader (${ledTeamsCount})`}
+                        </StatusChip>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
+                        {isAr ? 'إدارة الفريق' : 'Manage Teams'}
+                      </Link>
+                      <Link to="/app/teams" className={BTN_SECONDARY_CLS}>
+                        {isAr ? 'دعوة أعضاء' : 'Find Teammates'}
+                      </Link>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {extras.userTeams.slice(0, 4).map((tm) => {
+                      const isTeamLeader = tm.leaderId === user?.uid;
+                      return (
+                        <div
+                          key={tm.id}
+                          className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                                {tm.name}
+                              </span>
+                              <StatusChip tone={isTeamLeader ? 'accent' : 'info'}>
+                                {isTeamLeader
+                                  ? isAr
+                                    ? 'قائد الفريق'
+                                    : 'Team Leader'
+                                  : isAr
+                                    ? 'عضو فريق'
+                                    : 'Team Member'}
+                              </StatusChip>
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                              {tm.track || 'General'} ·{' '}
+                              <span className="font-mono tabular-nums">{tm.memberIds.length}</span>{' '}
+                              {isAr ? 'أعضاء' : 'members'}
+                            </div>
+                          </div>
+                          <StatusChip tone={tm.status === 'submitted' ? 'success' : tm.status === 'locked' ? 'warning' : 'neutral'}>
+                            {formatTeamStatus(tm.status, locale)}
+                          </StatusChip>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
 
+          {/* JUDGE DEDICATED WORKSPACE */}
           {effectiveRole === 'judge' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-sm text-xs">
-              <div className="space-y-1">
-                <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
-                  <span>{isAr ? 'استبعاد الفيديو وتعارض المصالح' : 'Video-Free & COI Enforced'}</span>
-                </div>
-                <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {isAr
-                    ? 'يتم تقييم المشاريع استناداً إلى الشيفرة المصدرية والأدلة الموثقة مع إمكانية الإبلاغ الفوري عن تعارض المصالح.'
-                    : 'Submissions are scored strictly on source code & verified artifacts with mandatory COI declaration controls.'}
-                </p>
-              </div>
-              <div className="space-y-1">
-                <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <Award className="h-4 w-4 text-indigo-500 shrink-0" />
-                  <span>{isAr ? 'الدرجات البشرية مستقلة' : 'Human Score Authority'}</span>
-                </div>
-                <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {isAr
-                    ? 'توصيات الذكاء الاصطناعي استشارية فقط ولا تعدّل أو تعتمد درجات المحكم البشري.'
-                    : 'Gemini AI advice remains strictly advisory and never initializes or overrides human judge scores.'}
-                </p>
-              </div>
-              <div className="flex items-center md:justify-end">
+            <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
+                  <Award className="h-4 w-4 text-[#06B6DA]" />
+                  <span>{isAr ? 'قائمة تكليفات التحكيم المستقلة' : 'Independent Judging Assignments'}</span>
+                </h2>
                 <Link to="/app/judging-v2" className={BTN_PRIMARY_CLS}>
                   <span>{isAr ? 'الانتقال لمحطة التحكيم' : 'Open Judging Workbench'}</span>
                   <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                 </Link>
               </div>
+
+              {extras.judgeAssignments.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {extras.judgeAssignments.slice(0, 6).map((asgn) => (
+                    <div
+                      key={asgn.id}
+                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                          {hackathonTitleById.get(asgn.hackathonId) || asgn.hackathonId}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-[#94A3B8]">
+                          {isAr ? 'المشاريع المسندة:' : 'Assigned submissions:'}{' '}
+                          <span className="tabular-nums">{asgn.assignedSubmissionIds?.length || 0}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {asgn.conflictDeclared && (
+                          <StatusChip tone="danger">{isAr ? 'تعارض مصالح' : 'COI'}</StatusChip>
+                        )}
+                        <StatusChip
+                          tone={
+                            asgn.status === 'accepted'
+                              ? 'success'
+                              : asgn.status === 'declined'
+                                ? 'danger'
+                                : 'warning'
+                          }
+                        >
+                          {formatAssignmentStatus(asgn.status, locale)}
+                        </StatusChip>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-1.5">
+                    <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>{isAr ? 'استبعاد الفيديو وتعارض المصالح' : 'Video-Free & COI Enforced'}</span>
+                    </div>
+                    <p className="text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+                      {isAr
+                        ? 'يتم تقييم المشاريع استناداً إلى الشيفرة المصدرية والأدلة الموثقة مع إمكانية الإبلاغ الفوري عن تعارض المصالح.'
+                        : 'Submissions are scored strictly on source code & verified artifacts with mandatory COI declaration controls.'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-1.5">
+                    <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
+                      <Award className="h-4 w-4 text-[#8B5CF6] shrink-0" />
+                      <span>{isAr ? 'الدرجات البشرية مستقلة' : 'Human Score Authority'}</span>
+                    </div>
+                    <p className="text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+                      {isAr
+                        ? 'توصيات الذكاء الاصطناعي استشارية فقط ولا تعدّل أو تعتمد درجات المحكم البشري.'
+                        : 'Gemini AI advice remains strictly advisory and never initializes or overrides human judge scores.'}
+                    </p>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
+          {/* ADMIN GOVERNANCE PANEL */}
+          {effectiveRole === 'admin' && (
+            <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#06B6DA]" />
+                  <span>{isAr ? 'قائمة الحوكمة وطلبات ترقية الأدوار' : 'Governance & Role Approval Queue'}</span>
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  <Link to="/app/admin" className={BTN_PRIMARY_CLS}>
+                    {isAr ? 'فتح لوحة الإدارة' : 'Open Admin Console'}
+                  </Link>
+                  <Link to="/app/diagnostics" className={BTN_SECONDARY_CLS}>
+                    {isAr ? 'حالة الذكاء الهجين' : 'Hybrid AI Health'}
+                  </Link>
+                </div>
+              </div>
+              {extras.pendingRoleRequests.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  {isAr
+                    ? `لا توجد طلبات ترقية معلقة حالياً · سجلات التدقيق المسجلة: ${extras.recentAuditCount ?? 0}.`
+                    : `No pending role upgrade requests · Recorded platform audit entries: ${extras.recentAuditCount ?? 0}.`}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {extras.pendingRoleRequests.slice(0, 4).map((reqUser) => (
+                    <div
+                      key={reqUser.uid}
+                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                          {reqUser.displayName}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                          {isAr ? 'يطلب دور:' : 'Requested:'}{' '}
+                          {formatAccountRole(reqUser.requestedRole, locale)}
+                        </div>
+                      </div>
+                      <Link to="/app/admin" className={BTN_SECONDARY_CLS}>
+                        {isAr ? 'مراجعة' : 'Review'}
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ORGANIZER OPERATIONS PANEL */}
+          {effectiveRole === 'organizer' && extras.ownedHackathons.length > 0 && (
+            <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
+                  <FolderGit2 className="h-4 w-4 text-[#8B5CF6]" />
+                  <span>{isAr ? 'منافساتي قيد التشغيل' : 'My Active Competitions'}</span>
+                </h2>
+                <Link to="/app/organizer" className={BTN_PRIMARY_CLS}>
+                  {isAr ? 'إدارة في استوديو المنظمين' : 'Manage in Organizer Studio'}
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                {extras.ownedHackathons.slice(0, 4).map((h) => (
+                  <div
+                    key={h.id}
+                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <Link
+                        to={`/app/hackathons/${h.id}`}
+                        className="font-semibold text-slate-900 dark:text-[#F8FAFC] hover:text-[#3B82F6] dark:hover:text-[#06B6DA] truncate block"
+                      >
+                        {h.title}
+                      </Link>
+                      <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                        {h.tracks.slice(0, 2).join(' · ') || 'General'}
+                      </div>
+                    </div>
+                    <StatusChip
+                      tone={
+                        h.status === 'published'
+                          ? 'success'
+                          : h.status === 'judging'
+                            ? 'warning'
+                            : h.status === 'completed'
+                              ? 'info'
+                              : 'neutral'
+                      }
+                    >
+                      {formatHackathonStatus(h.status, locale)}
+                    </StatusChip>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ECOSYSTEM ANALYTICS (ADMIN, ORGANIZER, SPONSOR) */}
           {(effectiveRole === 'admin' || effectiveRole === 'organizer' || effectiveRole === 'sponsor') && (
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+              <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     {isAr ? 'أبرز مسارات المنصة المنشورة' : 'Top Competition Tracks'}
                   </h2>
                   {effectiveRole === 'admin' && (
                     <Link
                       to="/app/admin"
-                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline inline-flex items-center gap-1"
                     >
                       <Activity className="h-3.5 w-3.5" />
                       <span>{isAr ? 'حوكمة المنصة' : 'Governance'}</span>
@@ -621,18 +1004,18 @@ export function OverviewDashboard() {
                 />
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+              <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     {isAr ? 'أنماط انعقاد الفعاليات' : 'Event Delivery Modes'}
                   </h2>
                   <Link
                     to={effectiveRole === 'sponsor' ? '/app/sponsors' : '/app/organizer'}
-                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
                   >
                     {effectiveRole === 'sponsor'
                       ? isAr
-                        ? 'لوحة الرعاة'
+                        ? 'بوابة الرعاة'
                         : 'Sponsor Portal'
                       : isAr
                         ? 'إدارة الفعاليات'
@@ -651,9 +1034,9 @@ export function OverviewDashboard() {
 
       {/* Published Rankings & Hybrid AI Status */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className={`lg:col-span-7 ${CARD_CLS} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isAr ? 'النتائج الرسمية المنشورة' : 'Published Competition Rankings'}
             </h2>
           </div>
@@ -673,19 +1056,19 @@ export function OverviewDashboard() {
               {publishedResults.map((res) => (
                 <div
                   key={res.hackathonId}
-                  className="border-t border-slate-200 dark:border-slate-800 pt-4 first:border-t-0 first:pt-0 space-y-2.5"
+                  className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 first:border-t-0 first:pt-0 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     <Link
                       to={`/app/hackathons/${res.hackathonId}`}
-                      className="flex items-center gap-2 min-w-0 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                      className="flex items-center gap-2 min-w-0 hover:text-[#3B82F6] dark:hover:text-[#06B6DA] transition-colors"
                     >
-                      <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
+                      <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
                       <span className="truncate">{hackathonTitleById.get(res.hackathonId) || res.hackathonId}</span>
                     </Link>
                     <Link
                       to={`/app/hackathons/${res.hackathonId}`}
-                      className="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      className="shrink-0 text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
                     >
                       {isAr ? 'الترتيب الكامل' : 'Full Leaderboard'}
                     </Link>
@@ -693,7 +1076,7 @@ export function OverviewDashboard() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                        <tr className="text-slate-500 dark:text-[#94A3B8] border-b border-slate-200 dark:border-[#3B82F6]/20">
                           <th className="py-2 text-start w-10">#</th>
                           <th className="py-2 text-start">{isAr ? 'المشروع' : 'Project'}</th>
                           <th className="py-2 text-start hidden sm:table-cell">{isAr ? 'الفريق' : 'Team'}</th>
@@ -709,19 +1092,21 @@ export function OverviewDashboard() {
                           .map((r) => (
                             <tr
                               key={r.submissionId}
-                              className="border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
+                              className="border-b border-slate-100 dark:border-[#3B82F6]/10 last:border-b-0"
                             >
-                              <td className="py-2.5 font-mono tabular-nums font-semibold text-slate-500">#{r.rank}</td>
+                              <td className="py-2.5 font-mono tabular-nums font-semibold text-slate-500 dark:text-[#94A3B8]">
+                                #{r.rank}
+                              </td>
                               <td className="py-2.5">
-                                <div className="font-medium text-slate-900 dark:text-white">{r.projectTitle}</div>
-                                <div className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                <div className="font-medium text-slate-900 dark:text-[#F8FAFC]">{r.projectTitle}</div>
+                                <div className="sm:hidden text-[11px] text-slate-500 dark:text-[#94A3B8] mt-0.5">
                                   {r.teamName}
                                 </div>
                               </td>
-                              <td className="py-2.5 hidden sm:table-cell text-slate-600 dark:text-slate-300">
+                              <td className="py-2.5 hidden sm:table-cell text-slate-600 dark:text-[#94A3B8]">
                                 {r.teamName}
                               </td>
-                              <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-indigo-600 dark:text-indigo-400">
+                              <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-[#6366F1] dark:text-[#06B6DA]">
                                 {r.averageScore.toFixed(1)}
                               </td>
                             </tr>
@@ -735,67 +1120,67 @@ export function OverviewDashboard() {
           )}
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className={`lg:col-span-5 ${CARD_CLS} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isAr ? 'نشاط الذكاء الهجين' : 'Hybrid AI Activity'}
             </h2>
             {isAdmin && (
               <Link
                 to="/app/diagnostics"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
               >
-                {isAr ? 'التفاصيل' : 'Diagnostics'}
+                {isAr ? 'التشخيص' : 'Diagnostics'}
               </Link>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-              <div className="text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'محلي (على الجهاز)' : 'On-Device'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
                 {aiSummary.totalLocalExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-              <div className="text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'سحابي (Gemini)' : 'Cloud'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
                 {aiSummary.totalCloudExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-              <div className="text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'متوسط الزمن' : 'Avg Latency'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
                 {aiSummary.averageResponseMs} ms
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-              <div className="text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'آخر مصدر' : 'Last Source'}
               </div>
-              <div className="mt-1 font-mono text-xs font-semibold truncate text-slate-900 dark:text-white">
+              <div className="mt-1 font-mono text-xs font-semibold truncate text-slate-900 dark:text-[#06B6DA]">
                 {aiSummary.lastInferenceStatus}
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-            <div className="font-semibold text-slate-900 dark:text-white">
+          <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/20 space-y-2 text-xs">
+            <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isAr ? 'حالة الدور والوصول' : 'Active Workspace Role'}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-[#94A3B8]">
               <div className="flex items-center gap-2">
                 <span>{isAr ? 'الدور المعتمد:' : 'Approved Role:'}</span>
                 <StatusChip tone="accent">{formatAccountRole(effectiveRole, locale)}</StatusChip>
               </div>
               <Link
                 to="/app/profile"
-                className="inline-flex min-h-[36px] items-center font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="inline-flex min-h-[36px] items-center font-medium text-[#6366F1] dark:text-[#06B6DA] hover:underline"
               >
                 {isAr ? 'إدارة الملف والخصوصية' : 'Profile & Privacy'}
               </Link>

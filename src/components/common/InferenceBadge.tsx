@@ -41,7 +41,7 @@ export function InferenceStatusBadge({
       labelAr: 'على الجهاز (ON-DEVICE)'
     },
     CLOUD: {
-      classes: 'border-blue-600/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+      classes: 'border-[#06B6DA]/35 bg-[#06B6DA]/10 text-cyan-800 dark:text-[#67E8F9]',
       Icon: Cloud,
       labelAr: 'السحابة (CLOUD)'
     },
@@ -56,7 +56,7 @@ export function InferenceStatusBadge({
       labelAr: 'النموذج المحلي غير متاح (LOCAL MODEL UNAVAILABLE)'
     },
     FAILED: {
-      classes: 'border-red-600/30 bg-red-500/10 text-red-700 dark:text-red-300',
+      classes: 'border-rose-600/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
       Icon: XCircle,
       labelAr: 'فشل التنفيذ (FAILED)'
     }
@@ -67,7 +67,7 @@ export function InferenceStatusBadge({
   if (compact) {
     return (
       <span
-        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-xs font-medium whitespace-nowrap ${classes}`}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap ${classes}`}
       >
         <Icon className="h-3.5 w-3.5 shrink-0" />
         <span>{locale === 'ar' ? labelAr : status}</span>
@@ -79,7 +79,7 @@ export function InferenceStatusBadge({
   }
 
   return (
-    <div className={`rounded-lg border p-3 text-xs ${classes}`}>
+    <div className={`rounded-xl border p-3.5 text-xs ${classes}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-mono font-semibold">
           <Icon className="h-4 w-4 shrink-0" />

@@ -59,7 +59,8 @@ import {
   deleteProject,
   registerForHackathon,
   saveProject,
-  saveSubmission
+  saveSubmission,
+  setActorAuthorizationContext
 } from '../../src/services/firebase/firestoreService';
 
 describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
@@ -67,6 +68,12 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     vi.clearAllMocks();
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDocs.mockResolvedValue({ docs: [] });
+    setActorAuthorizationContext({
+      uid: 'user_actor_1',
+      isAdmin: false,
+      approvedRole: 'participant',
+      emailVerified: true
+    });
   });
 
   it('blocks hackathon organizers and active assigned judges from registering as participants, while allowing declined judges', async () => {
@@ -85,7 +92,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
         preferredTrack: 'AI',
         motivation: 'Build'
       })
-    ).rejects.toThrow(/organizers cannot register as participants/i);
+    ).rejects.toThrow(/Hackathon organizers cannot register or compete/i);
 
     // 2. Active assigned judge registering -> rejected
     mockGetDoc.mockResolvedValueOnce({
@@ -138,6 +145,12 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   });
 
   it('blocks assigning an already-approved participant as a judge in the same hackathon', async () => {
+    setActorAuthorizationContext({
+      uid: 'org_1',
+      isAdmin: false,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
     mockGetDoc
       .mockResolvedValueOnce({ exists: () => false })
       .mockResolvedValueOnce({
@@ -173,6 +186,12 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   });
 
   it('blocks assigning a judge when COI exists on the 5th submission via linked team leaderId/ownerId/memberIds or project owner', async () => {
+    setActorAuthorizationContext({
+      uid: 'org_1',
+      isAdmin: false,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
     mockGetDoc.mockImplementation(async (ref: { col?: string; id?: string }) => {
       if (ref?.col === 'judgeAssignments') return { exists: () => false };
       if (ref?.col === 'hackathons') return { exists: () => true, data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false }) };

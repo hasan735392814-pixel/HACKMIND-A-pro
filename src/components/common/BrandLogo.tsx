@@ -4,99 +4,79 @@ interface BrandLogoProps {
   showText?: boolean;
 }
 
-export function BrandLogo({ className = '', iconSize = 28, showText = true }: BrandLogoProps) {
+export function BrandLogo({ className = '', iconSize = 30, showText = true }: BrandLogoProps) {
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
-      {/* Official HACKMIND AI Brain-Circuit Emblem */}
+      {/* HACKMIND AI PRO Neural Brain Emblem (Royal Purple #8B5CF6 -> Electric Blue #3B82F6 -> Tech Cyan #06B6DA) */}
       <svg
         width={iconSize}
         height={iconSize}
-        viewBox="0 0 40 40"
+        viewBox="0 0 44 44"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0 drop-shadow-[0_0_8px_rgba(56,189,248,0.4)]"
+        className="shrink-0 drop-shadow-[0_0_12px_rgba(59,130,246,0.45)]"
       >
         <defs>
-          <linearGradient id="hm-circuit-grad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="50%" stopColor="#6366F1" />
-            <stop offset="100%" stopColor="#A855F7" />
+          <linearGradient id="hm-brain-grad" x1="6" y1="22" x2="38" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#8B5CF6" />
+            <stop offset="50%" stopColor="#3B82F6" />
+            <stop offset="100%" stopColor="#06B6DA" />
           </linearGradient>
-          <linearGradient id="hm-orbit-grad" x1="2" y1="32" x2="38" y2="10" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#F59E0B" />
-            <stop offset="60%" stopColor="#FBBF24" />
-            <stop offset="100%" stopColor="#FDE68A" />
-          </linearGradient>
-          <radialGradient id="hm-glow" cx="20" cy="20" r="18" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+          <radialGradient id="hm-brain-glow" cx="22" cy="22" r="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#6366F1" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#081020" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        {/* Subtle Ambient Glow */}
-        <circle cx="20" cy="20" r="18" fill="url(#hm-glow)" />
+        <circle cx="22" cy="22" r="20" fill="url(#hm-brain-glow)" />
 
-        {/* Left Brain Hemisphere Circuit Traces */}
+        {/* Left Hemisphere Outer Shell */}
         <path
-          d="M14 10C11 10 9 12 9 15C9 16.5 9.8 17.8 11 18.5C9.5 19.3 8.5 21 8.5 23C8.5 25.5 10.5 27.5 13 27.5C13.5 27.5 14 27.4 14.5 27.2"
-          stroke="url(#hm-circuit-grad)"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M12 14.5H14.5M10.5 22H14"
-          stroke="url(#hm-circuit-grad)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <circle cx="10.5" cy="14.5" r="1" fill="#38BDF8" />
-        <circle cx="9" cy="22" r="1" fill="#38BDF8" />
-
-        {/* Right Brain Hemisphere Circuit Traces */}
-        <path
-          d="M26 10C29 10 31 12 31 15C31 16.5 30.2 17.8 29 18.5C30.5 19.3 31.5 21 31.5 23C31.5 25.5 29.5 27.5 27 27.5C26.5 27.5 26 27.4 25.5 27.2"
-          stroke="url(#hm-circuit-grad)"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M28 14.5H25.5M29.5 22H26"
-          stroke="url(#hm-circuit-grad)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <circle cx="29.5" cy="14.5" r="1" fill="#A855F7" />
-        <circle cx="31" cy="22" r="1" fill="#A855F7" />
-
-        {/* Central Bold 'H' Motif */}
-        <path
-          d="M16 13V27M24 13V27M16 20H24"
-          stroke="white"
-          strokeWidth="2.8"
+          d="M20.5 8.5C16.2 8.5 13 11.4 12.6 15C10.3 15.8 8.8 18 8.8 20.6C8.8 22.8 9.9 24.7 11.6 25.8C11.4 29.4 14.3 33.2 18.8 33.2C19.8 33.2 20.5 32.5 20.5 31.4V8.5Z"
+          stroke="url(#hm-brain-grad)"
+          strokeWidth="2.1"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
         />
-
-        {/* Official Golden Orbit Loop */}
+        {/* Left Neural Circuit Traces */}
         <path
-          d="M6 29C10 34 26 35 34 23C36 19 36 14 33 11"
-          stroke="url(#hm-orbit-grad)"
-          strokeWidth="2"
+          d="M20.5 14H16.5L14.5 16M20.5 21H14M20.5 27H16L14.5 28.5"
+          stroke="#8B5CF6"
+          strokeWidth="1.7"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <circle cx="33" cy="11" r="1.5" fill="#FBBF24" />
+        <circle cx="14.5" cy="16" r="1.4" fill="#8B5CF6" />
+        <circle cx="13.5" cy="21" r="1.4" fill="#6366F1" />
+        <circle cx="14.5" cy="28.5" r="1.4" fill="#8B5CF6" />
+
+        {/* Right Hemisphere Outer Shell */}
+        <path
+          d="M23.5 8.5C27.8 8.5 31 11.4 31.4 15C33.7 15.8 35.2 18 35.2 20.6C35.2 22.8 34.1 24.7 32.4 25.8C32.6 29.4 29.7 33.2 25.2 33.2C24.2 33.2 23.5 32.5 23.5 31.4V8.5Z"
+          stroke="url(#hm-brain-grad)"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Right Neural Circuit Traces */}
+        <path
+          d="M23.5 14H27.5L29.5 16M23.5 21H30M23.5 27H28L29.5 28.5"
+          stroke="#06B6DA"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="29.5" cy="16" r="1.4" fill="#06B6DA" />
+        <circle cx="30.5" cy="21" r="1.4" fill="#3B82F6" />
+        <circle cx="29.5" cy="28.5" r="1.4" fill="#06B6DA" />
       </svg>
 
       {showText && (
-        <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
+        <span className="font-display text-base font-extrabold tracking-tight text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
           <span>HACKMIND</span>
-          <span className="bg-gradient-to-r from-blue-500 via-indigo-400 to-purple-500 bg-clip-text text-transparent font-extrabold">
-            AI
-          </span>
-          <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-bold tracking-widest uppercase text-indigo-600 dark:text-indigo-300">
-            PRO
+          <span className="bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] bg-clip-text text-transparent">
+            AI PRO
           </span>
         </span>
       )}

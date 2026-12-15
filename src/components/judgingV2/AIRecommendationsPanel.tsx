@@ -1,4 +1,5 @@
 import { AlertCircle, Shield, Sparkles } from 'lucide-react';
+import { CARD_CLS } from '../common/SaaSUi';
 import { OFFICIAL_JUDGING_CRITERIA, roundScoreTwoDecimals } from '../../services/judgingV2/criteria';
 import type {
   ActiveCriterionDefinition,
@@ -71,18 +72,18 @@ export function AIRecommendationsPanel({
       : null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <section className={`${CARD_CLS} p-5 space-y-4`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            <Sparkles className="h-4 w-4 text-[#8B5CF6] dark:text-[#06B6DA] shrink-0" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isAr
                 ? 'توصيات الذكاء الاصطناعي الاستشارية (غير ملزمة)'
                 : 'Advisory AI Recommendations (Non-Binding)'}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
             {isAr
               ? 'هذا القسم استشاري فقط للمحكم البشري. لا يكتب الذكاء الاصطناعي الدرجات الرسمية ولا يعتمد التقييم مطلقاً.'
               : 'Strictly advisory context for the human judge. AI never overwrites, initializes, or approves official scores.'}
@@ -90,10 +91,10 @@ export function AIRecommendationsPanel({
         </div>
 
         {recommendation && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600 dark:text-[#94A3B8]">
             <span>
               {isAr ? 'الدرجة الاستشارية:' : 'Advisory Score:'}{' '}
-              <strong className="text-blue-700 dark:text-blue-300">
+              <strong className="text-[#3B82F6] dark:text-[#06B6DA]">
                 {recommendation.advisoryWeightedScore.toFixed(2)}/100
               </strong>
             </span>
@@ -151,7 +152,7 @@ export function AIRecommendationsPanel({
             {recommendation.overallSummary}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 divide-slate-200 dark:divide-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 divide-slate-200 dark:divide-[#3B82F6]/20">
             {criteriaToRender.map((def) => {
               const item = recommendation.criteriaRecommendations[def.id];
               const humanScore = humanEvaluation?.criteria?.[def.id]?.score;
@@ -159,12 +160,12 @@ export function AIRecommendationsPanel({
                 return (
                   <div
                     key={def.id}
-                    className="pt-3 md:pt-0 space-y-1.5 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-slate-800 md:even:ps-4"
+                    className="pt-3 md:pt-0 space-y-1.5 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-[#3B82F6]/20 md:even:ps-4"
                   >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
                       {isAr ? def.nameAr : def.name} ({def.weightPercent}%)
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                       {isAr
                         ? 'لم تُولد توصية استشارية لهذا المعيار في النسخة المخزنة. أعد تشغيل تحليل Gemini لمطابقة نموذج التحكيم الحالي.'
                         : 'No AI advisory entry stored for this criterion in the cached run. Run a fresh analysis to align with the updated rubric.'}
@@ -175,7 +176,7 @@ export function AIRecommendationsPanel({
               return (
                 <div
                   key={def.id}
-                  className="pt-3 md:pt-0 space-y-2 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-slate-800 md:even:ps-4"
+                  className="pt-3 md:pt-0 space-y-2 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-[#3B82F6]/20 md:even:ps-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>

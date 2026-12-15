@@ -31,14 +31,14 @@ export function SafeImage({
       <div
         role="img"
         aria-label={alt}
-        className="flex h-full w-full min-h-[220px] flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-[#0B1120] to-blue-950/60 p-6 text-center text-slate-300"
+        className="flex h-full w-full min-h-[220px] flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#081020] via-[#0D1629] to-[#13203B] p-6 text-center text-[#94A3B8]"
       >
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/80 text-blue-400">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#3B82F6]/25 bg-[#081020]/90 text-[#06B6DA]">
           {fallbackIcon || <ImageOff className="h-5 w-5" />}
         </div>
-        <div className="text-sm font-semibold text-white">{fallbackTitle || alt}</div>
+        <div className="text-sm font-semibold text-[#F8FAFC]">{fallbackTitle || alt}</div>
         {fallbackSubtitle && (
-          <div className="max-w-xs text-xs text-slate-400">{fallbackSubtitle}</div>
+          <div className="max-w-xs text-xs text-[#94A3B8]">{fallbackSubtitle}</div>
         )}
       </div>
     );

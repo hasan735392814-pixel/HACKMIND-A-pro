@@ -29,6 +29,7 @@ import {
 import type { AIActivitySummary, DeviceCapabilityReport } from '../services/hybridAI/types';
 import { HybridAIStatusPanel } from '../components/common/HybridAIStatusPanel';
 import { InferenceStatusBadge } from '../components/common/InferenceBadge';
+import { BTN_SECONDARY_CLS, CARD_CLS, PageHeader } from '../components/common/SaaSUi';
 
 function formatCapabilityFeedback(
   report: DeviceCapabilityReport,
@@ -517,12 +518,10 @@ export function DiagnosticsPage() {
 
   return (
     <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
-      <div className="space-y-1">
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-          {t.ai.diagnosticsTitle}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{t.ai.desktopNote}</p>
-      </div>
+      <PageHeader
+        title={t.ai.diagnosticsTitle}
+        description={t.ai.desktopNote}
+      />
 
       {/* Unified Hybrid AI Status Panel & Manual Single-Request Test */}
       <HybridAIStatusPanel
@@ -550,11 +549,11 @@ export function DiagnosticsPage() {
         aria-label={isAr ? 'تشخيصات النظام ووقت التشغيل' : 'System-Wide Runtime Diagnostics'}
         className="space-y-4"
       >
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-          <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+        <div className="border-b border-slate-200 dark:border-[#3B82F6]/20 pb-2">
+          <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-slate-700 dark:text-[#F8FAFC]">
             {isAr ? 'أولاً: تشخيصات النظام ووقت التشغيل (عامة للبيئة)' : 'System-Wide Runtime Diagnostics'}
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {isAr
               ? 'تعكس هذه المؤشرات إعدادات Firebase الحالية، وحالة App Check، وتوافق هذا المتصفح، ولا تعتمد على حساب مستخدم محدد.'
               : 'Reflects active Firebase config, App Check initialization, browser capability, and public Firestore status regardless of active account.'}
@@ -562,12 +561,12 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Firebase Migration & Environment Readiness */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className={`${CARD_CLS} p-4 flex flex-wrap items-center justify-between gap-4 text-xs`}>
           <div className="space-y-1">
-            <div className="text-slate-500">
+            <div className="text-slate-500 dark:text-[#94A3B8]">
               {isAr ? 'هدف مشروع Firebase وقاعدة البيانات' : 'Firebase Target Project & Firestore'}
             </div>
-            <div className="font-mono font-semibold text-slate-900 dark:text-white break-all">
+            <div className="font-mono font-semibold text-slate-900 dark:text-[#F8FAFC] break-all">
               projectId={fbConfig.projectId} · database={fbConfig.firestoreDatabaseId} · appId=
               {fbConfig.appId || 'unset'}
             </div>
@@ -612,12 +611,12 @@ export function DiagnosticsPage() {
 
         {/* Capability & Runtime Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-1">
-            <div className="text-xs text-slate-500">{t.ai.localAvailability}</div>
-            <div className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-4 space-y-1`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.localAvailability}</div>
+            <div className="font-mono text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
               {capability ? capability.localAvailability : isAr ? 'جارٍ الفحص...' : 'Checking...'}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
               {capability?.localModelIdentityLabel || t.ai.desktopNote}
             </p>
             {capability?.checkedAt && (
@@ -627,9 +626,9 @@ export function DiagnosticsPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-1">
-            <div className="text-xs text-slate-500">{t.ai.browserCompat}</div>
-            <div className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-4 space-y-1`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.browserCompat}</div>
+            <div className="font-mono text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
               {capability
                 ? `${capability.isDesktopEnvironment ? 'Desktop' : 'Mobile'} · ${
                     capability.isChromePromptApiSupported ? 'Prompt API Present' : 'Prompt API Absent'
@@ -638,14 +637,14 @@ export function DiagnosticsPage() {
                   ? 'جارٍ الفحص...'
                   : 'Checking...'}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
               {capability?.details || t.ai.desktopNote}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-1">
-            <div className="text-xs text-slate-500">{t.ai.cloudConnectivity}</div>
-            <div className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-4 space-y-1`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.cloudConnectivity}</div>
+            <div className="font-mono text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
               {capability
                 ? capability.cloudOnline
                   ? isAr
@@ -658,20 +657,20 @@ export function DiagnosticsPage() {
                   ? 'جارٍ الفحص...'
                   : 'Checking...'}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
               Models: {remoteCfg.cloudModelName} / {remoteCfg.heavyCloudModelName}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-1.5">
+          <div className={`${CARD_CLS} p-4 space-y-1.5`}>
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs text-slate-500">Firebase App Check</div>
+              <div className="text-xs text-slate-500 dark:text-[#94A3B8]">Firebase App Check</div>
               <button
                 type="button"
                 disabled={appCheckProbing}
                 aria-busy={appCheckProbing}
                 onClick={() => void runLiveAppCheckProbe()}
-                className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                className="rounded-lg border border-slate-300 dark:border-[#3B82F6]/30 bg-slate-50 dark:bg-[#070E1C] px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-100 dark:hover:bg-[#13203B] disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 {appCheckProbing
                   ? isAr
@@ -682,13 +681,13 @@ export function DiagnosticsPage() {
                     : 'Verify Token'}
               </button>
             </div>
-            <div className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+            <div className="font-mono text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
               {appCheckEffectiveStatus.initialized ? appCheckEffectiveStatus.provider : 'unconfigured'}
             </div>
             <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
               {appCheckTruthLabel}
             </p>
-            <p className="text-[11px] text-slate-500">{appCheckEffectiveStatus.reason}</p>
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">{appCheckEffectiveStatus.reason}</p>
             <p className="font-mono text-[10px] text-slate-400 break-all">
               Source: {appCheckEffectiveStatus.siteKeySource} · Host:{' '}
               {appCheckEffectiveStatus.hostname || 'unknown'} · AppId:{' '}
@@ -713,9 +712,9 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Live Desktop Chrome Gemini Nano Verification Protocol */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 text-xs">
+        <div className={`${CARD_CLS} p-5 space-y-3 text-xs`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isAr
                 ? 'بروتوكول التحقق الحقيقي من Gemini Nano على Desktop Chrome'
                 : 'Live Desktop Chrome Gemini Nano Verification Protocol'}
@@ -747,15 +746,15 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Firestore Discovery Probe */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
+        <div className={`${CARD_CLS} p-5 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {isAr
                   ? 'فحص استعلامات Firestore العامة'
                   : 'Firestore Public Query Diagnostics'}
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {isAr
                   ? 'يعرض حالة استعلام الهاكاثونات العام دون كشف أي رموز سرية أو بيانات شخصية.'
                   : 'Live non-sensitive runtime diagnostics for public hackathon collection queries.'}
@@ -766,7 +765,7 @@ export function DiagnosticsPage() {
               disabled={diagLoading}
               aria-busy={diagLoading}
               onClick={() => void refreshFirestoreDiagnostics()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+              className={`${BTN_SECONDARY_CLS} px-3 py-1.5 text-xs`}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${diagLoading ? 'animate-spin' : ''}`} />
               <span>{isAr ? 'تحديث الفحص' : 'Run Live Probe'}</span>
@@ -774,11 +773,11 @@ export function DiagnosticsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-              <div className="text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'المشروع والمسار' : 'Project & Collection Path'}
               </div>
-              <div className="font-mono font-semibold text-slate-900 dark:text-white">
+              <div className="font-mono font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {fbConfig.projectId} ({fbConfig.firestoreDatabaseId}) /{' '}
                 {firestoreDiag?.collectionPath || 'hackathons'}
               </div>
@@ -790,11 +789,11 @@ export function DiagnosticsPage() {
               )}
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-              <div className="text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
+              <div className="text-slate-500 dark:text-[#94A3B8]">
                 {isAr ? 'عدد المستندات وتوزيع الحالات' : 'Retrieved Docs & Status Distribution'}
               </div>
-              <div className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+              <div className="font-mono font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
                 {diagLoading
                   ? '...'
                   : `total=${firestoreDiag?.retrievedCount ?? 0} (published=${firestoreDiag?.statusDistribution.published ?? 0}, judging=${firestoreDiag?.statusDistribution.judging ?? 0}, completed=${firestoreDiag?.statusDistribution.completed ?? 0})`}
@@ -802,8 +801,8 @@ export function DiagnosticsPage() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
-            <div className="text-slate-500 font-semibold">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 text-xs space-y-1">
+            <div className="text-slate-500 dark:text-[#94A3B8] font-semibold">
               {isAr ? 'أخطاء تنفيذ الاستعلامات' : 'Query Execution Errors'}
             </div>
             {diagLoading ? (
@@ -832,13 +831,13 @@ export function DiagnosticsPage() {
         }
         className="space-y-4"
       >
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-          <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+        <div className="border-b border-slate-200 dark:border-[#3B82F6]/20 pb-2">
+          <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-slate-700 dark:text-[#F8FAFC]">
             {isAr
               ? 'ثانياً: تشخيصات الحساب الحالي وسجلاته التاريخية'
               : 'User-Specific Diagnostics & Historical Records'}
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {isAr
               ? 'مقيدة بمعرّف المستخدم الحالي والمشروع في تخزين هذا المتصفح (localStorage) فقط، ولا تتم مزامنتها بين الأجهزة المختلفة.'
               : 'Scoped to the active authenticated UID + project + app in this browser’s localStorage only (does not sync across devices).'}
@@ -846,15 +845,15 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Active Account & Consent Snapshot */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className={`${CARD_CLS} p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs`}>
           <div className="space-y-1">
-            <div className="text-slate-500">
+            <div className="text-slate-500 dark:text-[#94A3B8]">
               {isAr ? 'المصادقة والدور الحالي' : 'Authentication State & User Role'}
             </div>
-            <div className="font-mono font-semibold text-slate-900 dark:text-white">
+            <div className="font-mono font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {authStateLabel} · role={user ? effectiveRole : 'guest'}
             </div>
-            <div className="font-mono text-[11px] text-slate-500 break-all">
+            <div className="font-mono text-[11px] text-slate-500 dark:text-[#94A3B8] break-all">
               {user
                 ? `uid=${user.uid} · approved=${profile?.approvedRole || 'participant'} · requested=${profile?.requestedRole || 'participant'}${authProviderIds.length > 0 ? ` · provider=${authProviderIds.join(',')}` : ''}`
                 : isAr
@@ -864,11 +863,11 @@ export function DiagnosticsPage() {
           </div>
 
           <div className="space-y-1">
-            <div className="text-slate-500">{t.ai.consentStateLabel}</div>
-            <div className="font-mono font-semibold text-slate-900 dark:text-white">
+            <div className="text-slate-500 dark:text-[#94A3B8]">{t.ai.consentStateLabel}</div>
+            <div className="font-mono font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {user && privateInfo?.aiCloudConsent ? t.ai.consentGranted : t.ai.consentNotGranted}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
               {isAr
                 ? 'تُقرأ الموافقة السحابية حصرياً من ملف المستخدم الخاص المصادق عليه.'
                 : 'Cloud consent is strictly bound to the authenticated user’s private profile.'}
@@ -878,15 +877,15 @@ export function DiagnosticsPage() {
 
         {/* Telemetry Counters */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
-            <div className="text-xs text-slate-500">{t.ai.localCount}</div>
-            <div className="mt-1 font-mono text-2xl font-bold tabular-nums">
+          <div className={`${CARD_CLS} p-4`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.localCount}</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
               {summary.totalLocalExecutions}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
-            <div className="text-xs text-slate-500">{t.ai.cloudCount}</div>
-            <div className="mt-1 font-mono text-2xl font-bold tabular-nums">
+          <div className={`${CARD_CLS} p-4`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.cloudCount}</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
               {summary.totalCloudExecutions}
             </div>
             {summary.totalFallbacks > 0 && (
@@ -897,21 +896,21 @@ export function DiagnosticsPage() {
               </div>
             )}
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
-            <div className="text-xs text-slate-500">{t.ai.failedCount}</div>
-            <div className="mt-1 font-mono text-2xl font-bold tabular-nums">
+          <div className={`${CARD_CLS} p-4`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.failedCount}</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
               {summary.failedRequests}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
-            <div className="text-xs text-slate-500">{t.ai.avgLatency}</div>
-            <div className="mt-1 font-mono text-2xl font-bold tabular-nums">
+          <div className={`${CARD_CLS} p-4`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.avgLatency}</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
               {summary.averageResponseMs} ms
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4">
-            <div className="text-xs text-slate-500">{t.ai.lastSource}</div>
-            <div className="mt-2 font-mono text-xs font-semibold truncate">
+          <div className={`${CARD_CLS} p-4`}>
+            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.ai.lastSource}</div>
+            <div className="mt-2 font-mono text-xs font-semibold truncate text-slate-900 dark:text-[#F8FAFC]">
               {summary.lastInferenceStatus}
             </div>
             {summary.lastExecutedAt && (
@@ -923,15 +922,15 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Execution Audit Log */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4">
+        <div className={`${CARD_CLS} p-6 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-display text-base font-semibold">
+              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {isAr
                   ? `سجل تنفيذ الاستدلال الموثق (${summary.recentLogs.length})`
                   : `Verified Inference Execution Log (${summary.recentLogs.length})`}
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                 {isAr
                   ? 'تُحفظ السجلات التاريخية المحلية حسب المستخدم ولا تؤثر على الحسابات الأخرى أو الأجهزة الأخرى.'
                   : 'Local execution history is isolated per user in this browser and does not sync across devices.'}
@@ -944,7 +943,7 @@ export function DiagnosticsPage() {
                   setClearFeedback(null);
                   setClearConfirmOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:border-red-300 hover:text-red-600 dark:hover:text-red-400"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:border-red-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>{isAr ? 'مسح سجلي المحلي' : 'Clear My Local History'}</span>
@@ -974,7 +973,7 @@ export function DiagnosticsPage() {
                 <button
                   type="button"
                   onClick={() => setClearConfirmOpen(false)}
-                  className="rounded-md border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="rounded-md border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#13203B]"
                 >
                   {isAr ? 'إلغاء' : 'Cancel'}
                 </button>
@@ -1024,7 +1023,7 @@ export function DiagnosticsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <tr className="border-b border-slate-200 dark:border-[#3B82F6]/20 text-slate-500 dark:text-[#94A3B8]">
                     <th className="py-2 text-start">{isAr ? 'الوقت' : 'Time'}</th>
                     <th className="py-2 text-start">{isAr ? 'المهمة' : 'Task'}</th>
                     <th className="py-2 text-start">{isAr ? 'الوضع المطلوب' : 'Requested Mode'}</th>
@@ -1035,7 +1034,7 @@ export function DiagnosticsPage() {
                 </thead>
                 <tbody>
                   {summary.recentLogs.map((log) => (
-                    <tr key={log.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <tr key={log.id} className="border-b border-slate-100 dark:border-[#3B82F6]/15 hover:bg-slate-50/70 dark:hover:bg-[#070E1C]/60 transition-colors">
                       <td className="py-2 font-mono tabular-nums text-slate-500">
                         {new Date(log.executedAt).toLocaleTimeString()}
                       </td>

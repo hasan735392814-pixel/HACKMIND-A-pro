@@ -46,7 +46,7 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
   return {
     ...actual,
     db: {},
-    auth: { currentUser: null }
+    auth: { currentUser: { uid: 'org_1', emailVerified: true } }
   };
 });
 
@@ -57,7 +57,8 @@ import {
   listPublishedHackathons,
   saveEvaluation,
   saveHackathon,
-  saveHackathonResults
+  saveHackathonResults,
+  setActorAuthorizationContext
 } from '../../src/services/firebase/firestoreService';
 
 describe('First-Time Nonexistent Document Get -> Create/Update & Permission Error Workflows', () => {
@@ -78,6 +79,12 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     mockDeleteDoc.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValue({ exists: () => false });
     mockGetDocs.mockResolvedValue({ docs: [] });
+    setActorAuthorizationContext({
+      uid: 'org_1',
+      isAdmin: true,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
   });
 
   it('assignJudgeToHackathon reads judgeAssignments/{hid}_{jid}, creates when missing, updates when existing, and marks submitted submissions under_review', async () => {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Calendar, RefreshCw, Search } from 'lucide-react';
 import type { Hackathon } from '../../types/domain';
-import { INPUT_CLS, SELECT_CLS, StatusAlert } from '../common/SaaSUi';
+import { BTN_PRIMARY_CLS, INPUT_CLS, SELECT_CLS, StatusAlert } from '../common/SaaSUi';
 import { formatHackathonStatus } from '../../i18n/statusLabels';
 
 interface OrganizerHackathonSelectorProps {
@@ -109,7 +109,7 @@ export function OrganizerHackathonSelector({
               <button
                 type="button"
                 onClick={onRetry}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-500/30 bg-white/80 dark:bg-slate-900/60 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/10"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-500/30 bg-white/80 dark:bg-[#0B1528]/80 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/10"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -123,15 +123,15 @@ export function OrganizerHackathonSelector({
         <div
           role="status"
           aria-live="polite"
-          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070B14] px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300"
+          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3.5 py-2.5 text-xs text-slate-600 dark:text-[#F8FAFC]"
         >
-          <RefreshCw className="h-4 w-4 animate-spin text-indigo-500 shrink-0" />
+          <RefreshCw className="h-4 w-4 animate-spin text-[#06B6DA] shrink-0" />
           <span>{locale === 'ar' ? 'جاري تحميل قائمة الهاكاثونات...' : 'Loading hackathons...'}</span>
         </div>
       ) : hackathons.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#070B14] p-3.5 space-y-2.5">
-          <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-            <Calendar className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#3B82F6]/25 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-[#94A3B8]">
+            <Calendar className="h-4 w-4 text-[#06B6DA] shrink-0 mt-0.5" />
             <span>
               {locale === 'ar'
                 ? 'لا توجد هاكاثونات متاحة للاختيار حالياً. أنشئ هاكاثوناً جديداً من تبويب الفعاليات للبدء.'
@@ -142,7 +142,7 @@ export function OrganizerHackathonSelector({
             <button
               type="button"
               onClick={onCreateHackathon}
-              className="inline-flex min-h-[40px] items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
+              className={BTN_PRIMARY_CLS}
             >
               {locale === 'ar' ? 'إنشاء هاكاثون الآن' : 'Create Hackathon'}
             </button>
@@ -153,7 +153,7 @@ export function OrganizerHackathonSelector({
           <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 h-3.5 w-3.5 text-slate-400"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 h-3.5 w-3.5 text-slate-400 dark:text-[#94A3B8]"
             />
             <input
               type="search"
@@ -172,7 +172,7 @@ export function OrganizerHackathonSelector({
             value={selectValue}
             disabled={loading}
             onChange={(e) => onSelectHackathon(e.target.value)}
-            className={`${SELECT_CLS} w-full min-h-[44px] text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-[#070B14]`}
+            className={`${SELECT_CLS} w-full min-h-[44px] text-sm font-medium`}
           >
             <option value="">
               {locale === 'ar' ? 'اختر هاكاثوناً...' : 'Select hackathon...'}
@@ -212,7 +212,7 @@ export function OrganizerHackathonSelector({
           )}
 
           {showOwnerBadge && selectedHackathon && (
-            <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
+            <p className="text-[11px] text-[#6366F1] dark:text-[#06B6DA]">
               {locale === 'ar'
                 ? `المنظّم المالك: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`
                 : `Managed on behalf of organizer: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`}

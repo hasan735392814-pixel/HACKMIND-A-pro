@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import {
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   ConfirmDialog,
   EmptyStateCard,
   HorizontalBarChart,
@@ -356,20 +357,20 @@ export function AdminConsolePage() {
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Tabs */}
-      <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-slate-800 -mx-1 px-1">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-[#3B82F6]/20 -mx-1 px-1">
         <button
           type="button"
           onClick={() => setActiveTab('users')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'users'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'border-[#6366F1] text-[#6366F1] dark:border-[#06B6DA] dark:text-[#06B6DA]'
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
           }`}
         >
           <Users className="h-4 w-4" />
           <span>{isRtl ? 'إدارة المستخدمين والأدوار' : 'Users & Roles'}</span>
           {pendingRequests.length > 0 && (
-            <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-bold tabular-nums text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
+            <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-bold tabular-nums text-amber-600 dark:bg-amber-500/20 dark:text-amber-300">
               {pendingRequests.length}
             </span>
           )}
@@ -380,8 +381,8 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('hackathons')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'hackathons'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'border-[#6366F1] text-[#6366F1] dark:border-[#06B6DA] dark:text-[#06B6DA]'
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
           }`}
         >
           <Calendar className="h-4 w-4" />
@@ -393,8 +394,8 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('audit')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'audit'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'border-[#6366F1] text-[#6366F1] dark:border-[#06B6DA] dark:text-[#06B6DA]'
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
           }`}
         >
           <FileText className="h-4 w-4" />
@@ -406,8 +407,8 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('system')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'system'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'border-[#6366F1] text-[#6366F1] dark:border-[#06B6DA] dark:text-[#06B6DA]'
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
           }`}
         >
           <Activity className="h-4 w-4" />
@@ -420,7 +421,7 @@ export function AdminConsolePage() {
         <div className="space-y-6">
           {/* Pending Role Requests Queue */}
           {pendingRequests.length > 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-50/70 p-4 sm:p-5 dark:border-amber-400/30 dark:bg-[#161522]">
               <div className="flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300">
                 <UserCheck className="h-4 w-4 shrink-0" />
                 <span>
@@ -429,13 +430,13 @@ export function AdminConsolePage() {
                     : `Pending Role Upgrade Requests (${pendingRequests.length})`}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-amber-800/80 dark:text-amber-300/80">
+              <p className="mt-1 text-xs text-amber-800/80 dark:text-amber-200/80">
                 {isRtl
                   ? 'مستخدمون سجلوا وطلبوا دور منظم أو محكم أو راعٍ، وفي انتظار موافقة الإدارة الرسمية.'
                   : 'Users registered with a requested organizer, judge, or sponsor role awaiting administrative confirmation.'}
               </p>
 
-              <div className="mt-4 divide-y divide-amber-200/60 overflow-hidden rounded-xl border border-amber-200/80 bg-white dark:divide-amber-900/30 dark:border-amber-900/40 dark:bg-slate-900">
+              <div className="mt-4 divide-y divide-amber-200/60 overflow-hidden rounded-xl border border-amber-500/25 bg-white dark:divide-[#3B82F6]/15 dark:border-[#3B82F6]/20 dark:bg-[#070E1C]">
                 {pendingRequests.map((u) => (
                   <div key={u.uid} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4">
                     <div className="min-w-0">
@@ -529,9 +530,9 @@ export function AdminConsolePage() {
               }
             />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+            <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 font-semibold">
+                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-[#3B82F6]/15 dark:bg-[#070E1C] dark:text-[#94A3B8] font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start">{isRtl ? 'المستخدم' : 'User'}</th>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'الدور المعتمد' : 'Approved Role'}</th>
@@ -540,7 +541,7 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-end">{isRtl ? 'إجراء التعديل' : 'Role Action'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#3B82F6]/10">
                   {filteredUsers.map((u) => {
                     const currentRole = u.approvedRole || 'participant';
                     const roleTone =
@@ -552,12 +553,12 @@ export function AdminConsolePage() {
                             ? 'info'
                             : 'neutral';
                     return (
-                      <tr key={u.uid} className="transition hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                      <tr key={u.uid} className="transition hover:bg-slate-50/60 dark:hover:bg-[#13203B]/45">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 dark:text-white">
+                          <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                             {u.displayName || (isRtl ? 'مستخدم بدون اسم' : 'Unnamed User')}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-400 truncate max-w-[180px] sm:max-w-[240px]">
+                          <div className="font-mono text-[11px] text-slate-400 dark:text-[#94A3B8] truncate max-w-[180px] sm:max-w-[240px]">
                             {u.uid}
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
@@ -572,10 +573,10 @@ export function AdminConsolePage() {
                         <td className="px-4 py-3 hidden md:table-cell">
                           <StatusChip tone={roleTone}>{formatAccountRole(currentRole, locale)}</StatusChip>
                         </td>
-                        <td className="px-4 py-3 hidden lg:table-cell text-slate-600 dark:text-slate-400">
+                        <td className="px-4 py-3 hidden lg:table-cell text-slate-600 dark:text-[#94A3B8]">
                           {formatAccountRole(u.requestedRole || 'participant', locale)}
                         </td>
-                        <td className="px-4 py-3 hidden lg:table-cell text-slate-500 dark:text-slate-400">
+                        <td className="px-4 py-3 hidden lg:table-cell text-slate-500 dark:text-[#94A3B8]">
                           {formatTeamPreference(u.teamPreference, locale)}
                         </td>
                         <td className="px-4 py-3 text-end">
@@ -589,7 +590,7 @@ export function AdminConsolePage() {
                                 setPendingRoleChange({ user: u, nextRole });
                               }
                             }}
-                            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            className={`${SELECT_CLS} text-xs`}
                           >
                             <option value="participant">{formatAccountRole('participant', locale)}</option>
                             <option value="organizer">{formatAccountRole('organizer', locale)}</option>
@@ -652,9 +653,9 @@ export function AdminConsolePage() {
               }
             />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+            <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 font-semibold">
+                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-[#3B82F6]/15 dark:bg-[#070E1C] dark:text-[#94A3B8] font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start">{isRtl ? 'الهاكاثون' : 'Hackathon'}</th>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'المنظم' : 'Organizer'}</th>
@@ -663,7 +664,7 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-end">{isRtl ? 'تغيير الحالة' : 'Moderate Status'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#3B82F6]/10">
                   {filteredHackathons.map((h) => {
                     const hClosedLocked = isHackathonJudgingLocked(h);
                     const allowedStatuses = getAllowedHackathonStatusOptions(
@@ -680,10 +681,10 @@ export function AdminConsolePage() {
                             ? 'info'
                             : 'neutral';
                     return (
-                      <tr key={h.id} className="transition hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                      <tr key={h.id} className="transition hover:bg-slate-50/60 dark:hover:bg-[#13203B]/45">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 dark:text-white">{h.title}</div>
-                          <div className="text-[11px] text-slate-400 font-mono truncate max-w-[180px] sm:max-w-[240px]">
+                          <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{h.title}</div>
+                          <div className="text-[11px] text-slate-400 dark:text-[#94A3B8] font-mono truncate max-w-[180px] sm:max-w-[240px]">
                             {h.id}
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
@@ -696,11 +697,11 @@ export function AdminConsolePage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 hidden md:table-cell text-slate-600 dark:text-slate-400">
+                        <td className="px-4 py-3 hidden md:table-cell text-slate-600 dark:text-[#94A3B8]">
                           <div>{h.organizerName}</div>
                           <div className="text-[10px] text-slate-400 font-mono">{h.organizerId}</div>
                         </td>
-                        <td className="px-4 py-3 hidden lg:table-cell text-slate-600 dark:text-slate-400">
+                        <td className="px-4 py-3 hidden lg:table-cell text-slate-600 dark:text-[#94A3B8]">
                           {formatHackathonMode(h.mode, locale)}
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell">
@@ -721,7 +722,7 @@ export function AdminConsolePage() {
                             onChange={(e) =>
                               void handleUpdateHackathonStatus(h, e.target.value as HackathonStatus)
                             }
-                            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            className={`${SELECT_CLS} text-xs disabled:cursor-not-allowed`}
                           >
                             {allowedStatuses.map((st) => (
                               <option key={st} value={st}>
@@ -776,9 +777,9 @@ export function AdminConsolePage() {
               }
             />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
+            <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs font-mono">
-                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 font-sans font-semibold">
+                <thead className="border-b border-slate-200 bg-slate-50/75 text-slate-500 dark:border-[#3B82F6]/15 dark:bg-[#070E1C] dark:text-[#94A3B8] font-sans font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'الوقت' : 'Timestamp'}</th>
                     <th className="px-4 py-3 text-start">{isRtl ? 'الفاعل والإجراء' : 'Actor & Action'}</th>
@@ -786,14 +787,14 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-start font-sans">{isRtl ? 'التفاصيل' : 'Details'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#3B82F6]/10">
                   {filteredAuditLogs.slice(0, 100).map((log) => (
-                    <tr key={log.id} className="transition hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                      <td className="px-4 py-3 hidden md:table-cell text-slate-400 whitespace-nowrap text-[11px] tabular-nums">
+                    <tr key={log.id} className="transition hover:bg-slate-50/60 dark:hover:bg-[#13203B]/45">
+                      <td className="px-4 py-3 hidden md:table-cell text-slate-400 dark:text-[#94A3B8] whitespace-nowrap text-[11px] tabular-nums">
                         {formatTimestampDateTime(log.createdAt, locale)}
                       </td>
                       <td className="px-4 py-3 font-sans">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        <div className="font-semibold text-slate-800 dark:text-[#F8FAFC]">
                           {log.actorName || log.actorId}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -803,10 +804,10 @@ export function AdminConsolePage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 hidden lg:table-cell text-slate-500 dark:text-slate-400 text-[11px]">
+                      <td className="px-4 py-3 hidden lg:table-cell text-slate-500 dark:text-[#94A3B8] text-[11px]">
                         {log.targetCollection}/{log.targetId}
                       </td>
-                      <td className="px-4 py-3 font-sans text-slate-600 dark:text-slate-300 text-xs leading-relaxed">
+                      <td className="px-4 py-3 font-sans text-slate-600 dark:text-[#94A3B8] text-xs leading-relaxed">
                         <div>{log.details}</div>
                         <div className="lg:hidden mt-1 font-mono text-[10px] text-slate-400">
                           {log.targetCollection}/{log.targetId}
@@ -824,8 +825,8 @@ export function AdminConsolePage() {
       {/* Tab 4: System Overview */}
       {activeTab === 'system' && (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120] space-y-4">
-            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+          <div className={`${CARD_CLS} p-5 space-y-4`}>
+            <h3 className="font-semibold text-slate-900 dark:text-[#F8FAFC] font-display">
               {isRtl ? 'توزيع الأدوار المعتمدة' : 'Approved Role Distribution'}
             </h3>
             <HorizontalBarChart
@@ -862,8 +863,8 @@ export function AdminConsolePage() {
             />
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120] space-y-4">
-            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+          <div className={`${CARD_CLS} p-5 space-y-4`}>
+            <h3 className="font-semibold text-slate-900 dark:text-[#F8FAFC] font-display">
               {isRtl ? 'دورة حياة الهاكاثونات' : 'Hackathon Lifecycle Breakdown'}
             </h3>
             <HorizontalBarChart
@@ -900,32 +901,32 @@ export function AdminConsolePage() {
             />
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+          <div className={`${CARD_CLS} p-5`}>
+            <h3 className="font-semibold text-slate-900 dark:text-[#F8FAFC] font-display">
               {isRtl ? 'تكوين بيئة المنصة' : 'Platform Environment Config'}
             </h3>
             <div className="mt-4 space-y-2.5 text-xs font-mono">
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-[#3B82F6]/15">
                 <span className="text-slate-400 font-sans">Project ID:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">{firebaseConfig.projectId}</span>
+                <span className="font-bold text-slate-800 dark:text-[#F8FAFC]">{firebaseConfig.projectId}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-[#3B82F6]/15">
                 <span className="text-slate-400 font-sans">Database ID:</span>
-                <span className="text-slate-800 dark:text-slate-200">{firebaseConfig.firestoreDatabaseId}</span>
+                <span className="text-slate-800 dark:text-[#F8FAFC]">{firebaseConfig.firestoreDatabaseId}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-[#3B82F6]/15">
                 <span className="text-slate-400 font-sans">Storage Bucket:</span>
-                <span className="text-slate-800 dark:text-slate-200">{firebaseConfig.storageBucket}</span>
+                <span className="text-slate-800 dark:text-[#F8FAFC]">{firebaseConfig.storageBucket}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-[#3B82F6]/15">
                 <span className="text-slate-400 font-sans">Auth Providers:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-sans">Email/Password, Google OAuth</span>
+                <span className="text-slate-800 dark:text-[#F8FAFC] font-sans">Email/Password, Google OAuth</span>
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0B1120]">
-            <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+          <div className={`${CARD_CLS} p-5`}>
+            <h3 className="font-semibold text-slate-900 dark:text-[#F8FAFC] font-display">
               {isRtl ? 'حالة الأمان والتحكم' : 'Security Governance'}
             </h3>
             <div className="mt-4 space-y-3 text-xs text-slate-600 dark:text-slate-300">

@@ -28,6 +28,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   EmptyStateCard,
   INPUT_CLS,
   PageHeader,
@@ -36,6 +37,7 @@ import {
   StatusChip
 } from '../components/common/SaaSUi';
 import { formatSubmissionStatus } from '../i18n/statusLabels';
+import { resolveEffectiveRole } from '../services/auth/rbac';
 
 interface SubmissionDraftPayload {
   title?: string;
@@ -57,9 +59,14 @@ export function SubmissionsPage() {
 }
 
 function SubmissionsPageInner() {
-  const { user, emailVerified } = useAuth();
+  const { user, profile, isAdmin, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
   const ownerUid = user?.uid || '';
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+  const isSupervisory = effectiveRole === 'admin' || effectiveRole === 'organizer';
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -467,6 +474,27 @@ function SubmissionsPageInner() {
         icon={<FolderGit2 className="h-5 w-5" />}
       />
 
+      {isSupervisory && (
+        <StatusAlert
+          tone="info"
+          action={
+            <Link to={effectiveRole === 'admin' ? '/app/admin' : '/app/organizer'} className={BTN_SECONDARY_CLS}>
+              {effectiveRole === 'admin'
+                ? locale === 'ar'
+                  ? 'لوحة الإدارة'
+                  : 'Admin Console'
+                : locale === 'ar'
+                  ? 'استوديو المنظمين'
+                  : 'Organizer Studio'}
+            </Link>
+          }
+        >
+          {locale === 'ar'
+            ? 'وضع الإشراف الإداري/التنظيمي: تسليم المشاريع مخصص للمشاركين؛ لمراجعة تسليمات المنافسات أو توزيع المحكمين انتقل إلى استوديو المنظمين.'
+            : 'Supervisory oversight mode: authoring submissions is reserved for participant teams. Review event submissions and assign judges in Organizer Studio.'}
+        </StatusAlert>
+      )}
+
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
@@ -517,10 +545,10 @@ function SubmissionsPageInner() {
                   key={sub.id}
                   type="button"
                   onClick={() => loadSubmissionForEdit(sub)}
-                  className={`w-full text-start rounded-2xl border p-4 space-y-1.5 min-h-[44px] transition-colors ${
+                  className={`w-full text-start rounded-2xl border p-4 space-y-1.5 min-h-[44px] transition-all ${
                     editingSub?.id === sub.id
-                      ? 'border-indigo-500 bg-indigo-500/5 shadow-sm'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-[#8B5CF6]/60 bg-[#8B5CF6]/10 shadow-sm shadow-[#8B5CF6]/15'
+                      : `${CARD_CLS} hover:border-[#3B82F6]/45`
                   }`}
                 >
                   <StatusChip tone={subTone}>
@@ -540,12 +568,12 @@ function SubmissionsPageInner() {
 
         <form
           onSubmit={(e) => void handleSaveSubmission(e, false)}
-          className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm"
+          className={`lg:col-span-8 ${CARD_CLS} p-5 sm:p-6 space-y-4`}
         >
           {selectedHackObj && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070B14] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-900 dark:text-white">{selectedHackObj.title}</span>
-              <span className="font-mono text-slate-500 tabular-nums">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{selectedHackObj.title}</span>
+              <span className="font-mono text-slate-500 dark:text-[#94A3B8] tabular-nums">
                 {locale === 'ar' ? 'موعد التسليم:' : 'Due:'}{' '}
                 {selectedHackObj.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
               </span>
@@ -623,7 +651,7 @@ function SubmissionsPageInner() {
               rows={4}
               value={fullDescription}
               onChange={(e) => setFullDescription(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+              className={INPUT_CLS}
             />
           </div>
 
@@ -636,7 +664,7 @@ function SubmissionsPageInner() {
                 rows={2}
                 value={problemStatement}
                 onChange={(e) => setProblemStatement(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                className={`${INPUT_CLS} text-xs`}
               />
             </div>
             <div>
@@ -647,7 +675,7 @@ function SubmissionsPageInner() {
                 rows={2}
                 value={proposedSolution}
                 onChange={(e) => setProposedSolution(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                className={`${INPUT_CLS} text-xs`}
               />
             </div>
           </div>
@@ -716,7 +744,7 @@ function SubmissionsPageInner() {
                 value={screenshotUrlsText}
                 onChange={(e) => setScreenshotUrlsText(e.target.value)}
                 placeholder="https://..."
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                className={`${INPUT_CLS} text-xs`}
               />
             </div>
           </div>

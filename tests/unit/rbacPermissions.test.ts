@@ -34,8 +34,57 @@ describe('Centralized RBAC Policy & Multi-Role Isolation', () => {
     expect(
       hasRolePermission({ isAdmin: true, approvedRole: 'participant', permission: 'ai:diagnostics' })
     ).toBe(true);
+    expect(getRolePermissions('organizer')).not.toContain('team:participate');
+    expect(getRolePermissions('organizer')).not.toContain('submission:author');
     expect(getRolePermissions('admin')).not.toContain('team:participate');
     expect(getRolePermissions('admin')).not.toContain('submission:author');
+
+    expect(
+      authorizeResourceAction('competition:register', {
+        actorUid: 'part_1',
+        isAdmin: false,
+        approvedRole: 'participant',
+        emailVerified: true,
+        organizerId: 'org_1',
+        hackathonStatus: 'published',
+        resultsPublished: false
+      }).allowed
+    ).toBe(true);
+    for (const deniedRole of ['organizer', 'judge', 'sponsor'] as const) {
+      expect(
+        authorizeResourceAction('competition:register', {
+          actorUid: 'u_denied',
+          isAdmin: false,
+          approvedRole: deniedRole,
+          emailVerified: true,
+          organizerId: 'org_1',
+          hackathonStatus: 'published',
+          resultsPublished: false
+        }).allowed
+      ).toBe(false);
+    }
+    expect(
+      authorizeResourceAction('competition:register', {
+        actorUid: 'admin_1',
+        isAdmin: true,
+        approvedRole: 'participant',
+        emailVerified: true,
+        organizerId: 'org_1',
+        hackathonStatus: 'published',
+        resultsPublished: false
+      }).allowed
+    ).toBe(false);
+    expect(
+      authorizeResourceAction('competition:register', {
+        actorUid: 'org_1',
+        isAdmin: false,
+        approvedRole: 'participant',
+        emailVerified: true,
+        organizerId: 'org_1',
+        hackathonStatus: 'published',
+        resultsPublished: false
+      }).allowed
+    ).toBe(false);
   });
 
   it('gates route access and navigation capabilities strictly by role', () => {

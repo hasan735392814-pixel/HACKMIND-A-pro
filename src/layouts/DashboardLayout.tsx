@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Search,
   Send,
   ShieldCheck,
   Sparkles,
@@ -36,6 +37,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState('');
   const [unreadState, setUnreadState] = useState<{ uid: string; count: number }>({
     uid: '',
     count: 0
@@ -127,11 +129,76 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     navigate('/');
   };
 
+  const handleQuickSearch = (e: FormEvent) => {
+    e.preventDefault();
+    const q = quickSearch.trim();
+    if (!q) {
+      navigate('/app/discover');
+      return;
+    }
+    navigate(`/app/discover?q=${encodeURIComponent(q)}`);
+  };
+
+  const displayName = profile?.displayName || user?.displayName || user?.email || 'User';
+  const avatarInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'HM';
+
+  const roleBadgeClass = isAdmin
+    ? 'bg-[#8B5CF6]/20 text-violet-700 dark:text-[#C4B5FD] border border-[#8B5CF6]/35'
+    : approvedRole === 'organizer'
+      ? 'bg-[#6366F1]/20 text-indigo-700 dark:text-indigo-300 border border-[#6366F1]/35'
+      : approvedRole === 'judge'
+        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35'
+        : approvedRole === 'sponsor'
+          ? 'bg-[#06B6DA]/15 text-cyan-800 dark:text-[#67E8F9] border border-[#06B6DA]/35'
+          : 'bg-[#3B82F6]/15 text-blue-800 dark:text-blue-300 border border-[#3B82F6]/35';
+
+  const renderSidebarProfileFooter = (mobile = false) => (
+    <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 p-3 space-y-2">
+      <Link
+        to="/app/profile"
+        onClick={mobile ? () => setMobileOpen(false) : undefined}
+        className="flex items-center gap-3 rounded-xl border border-slate-200/80 dark:border-[#3B82F6]/20 bg-slate-50/80 dark:bg-[#0B1427] p-2.5 transition-colors hover:border-[#8B5CF6]/50"
+      >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] via-[#6366F1] to-[#06B6DA] text-xs font-bold text-[#F8FAFC] shadow-[0_4px_12px_-2px_rgba(99,102,241,0.5)]">
+          {avatarInitials}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-xs font-bold truncate text-slate-900 dark:text-[#F8FAFC]">
+              {displayName}
+            </p>
+            <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${roleBadgeClass}`}>
+              {formatAccountRole(effectiveRole, locale)}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#94A3B8] font-mono truncate">
+            {user?.email}
+          </p>
+        </div>
+      </Link>
+      <button
+        type="button"
+        onClick={() => void handleSignOut()}
+        className={`flex w-full items-center gap-2 rounded-xl px-3 ${
+          mobile ? 'py-2.5 min-h-[44px] text-sm' : 'py-2 text-xs'
+        } font-semibold text-slate-600 dark:text-[#94A3B8] hover:bg-slate-100 dark:hover:bg-[#13203B] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition`}
+      >
+        <LogOut className="h-4 w-4 shrink-0 text-slate-400 dark:text-[#94A3B8]" />
+        <span>{t.nav.signOut}</span>
+      </button>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#070B14] dark:text-slate-100 flex">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#081020] dark:text-[#F8FAFC] dark:ml-ambient-canvas flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] z-20">
-        <div className="flex h-16 items-center px-5 border-b border-slate-200 dark:border-slate-800/80">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#091224]/95 backdrop-blur-xl z-20">
+        <div className="flex h-16 items-center px-5 border-b border-slate-200 dark:border-[#3B82F6]/20">
           <Link to="/" className="focus:outline-none">
             <BrandLogo />
           </Link>
@@ -146,10 +213,10 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                  `flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-[#F8FAFC] shadow-[0_8px_22px_-6px_rgba(139,92,246,0.55)]'
+                      : 'text-slate-600 dark:text-[#94A3B8] hover:bg-slate-100 dark:hover:bg-[#111D38] hover:text-slate-900 dark:hover:text-[#F8FAFC]'
                   }`
                 }
               >
@@ -158,7 +225,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                   <span className="truncate">{item.label}</span>
                 </span>
                 {typeof item.badge === 'number' && item.badge > 0 && (
-                  <span className="font-mono text-[11px] font-bold tabular-nums rounded-md px-1.5 py-0.5 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                  <span className="font-mono text-[11px] font-bold tabular-nums rounded-md px-1.5 py-0.5 bg-[#06B6DA]/20 text-cyan-800 dark:text-[#67E8F9]">
                     {item.badge}
                   </span>
                 )}
@@ -167,58 +234,24 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-slate-200 dark:border-slate-800/80 p-3 space-y-2">
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-slate-900/60">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
-                {profile?.displayName || user?.displayName || user?.email}
-              </p>
-              <span
-                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold shrink-0 ${
-                  isAdmin
-                    ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300'
-                    : approvedRole === 'organizer'
-                      ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                      : approvedRole === 'judge'
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                        : approvedRole === 'sponsor'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                }`}
-              >
-                {formatAccountRole(effectiveRole, locale)}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
-              {user?.email}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition"
-          >
-            <LogOut className="h-4 w-4 shrink-0 text-slate-400" />
-            <span>{t.nav.signOut}</span>
-          </button>
-        </div>
+        {renderSidebarProfileFooter(false)}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#081020]/75 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0B1120] border-e border-slate-200 dark:border-slate-800 shadow-2xl">
-            <div className="flex h-16 items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#091224] border-e border-slate-200 dark:border-[#3B82F6]/25 shadow-2xl">
+            <div className="flex h-16 items-center justify-between px-4 border-b border-slate-200 dark:border-[#3B82F6]/20">
               <BrandLogo />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 dark:text-[#94A3B8] hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-[#13203B] dark:hover:text-[#F8FAFC]"
                 aria-label={t.common.close}
               >
                 <X className="h-5 w-5" />
@@ -234,10 +267,10 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                     end={item.end}
                     onClick={() => setMobileOpen(false)}
                     className={({ isActive }) =>
-                      `flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 min-h-[44px] text-sm font-semibold transition ${
+                      `flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-semibold transition-all ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                          ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-[#F8FAFC] shadow-[0_8px_20px_-6px_rgba(139,92,246,0.5)]'
+                          : 'text-slate-700 dark:text-[#94A3B8] hover:bg-slate-100 dark:hover:bg-[#111D38] dark:hover:text-[#F8FAFC]'
                       }`
                     }
                   >
@@ -246,7 +279,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                       <span className="truncate">{item.label}</span>
                     </span>
                     {typeof item.badge === 'number' && item.badge > 0 && (
-                      <span className="font-mono text-xs tabular-nums rounded-md px-1.5 py-0.5 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                      <span className="font-mono text-xs tabular-nums rounded-md px-1.5 py-0.5 bg-[#06B6DA]/20 text-cyan-800 dark:text-[#67E8F9]">
                         {item.badge}
                       </span>
                     )}
@@ -254,46 +287,25 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 );
               })}
             </nav>
-            <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
-                    {profile?.displayName || user?.displayName || user?.email}
-                  </p>
-                  <span className="inline-flex items-center rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
-                    {formatAccountRole(effectiveRole, locale)}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
-                  {user?.email}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 min-h-[44px] text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60"
-              >
-                <LogOut className="h-4 w-4 shrink-0" />
-                <span>{t.nav.signOut}</span>
-              </button>
-            </div>
+            {renderSidebarProfileFooter(true)}
           </div>
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="flex-1 lg:ps-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#070B14]/90 backdrop-blur px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#081020]/85 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#13203B] shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+
+            <span className="text-sm font-bold text-slate-800 dark:text-[#F8FAFC] truncate">
               {location.pathname.startsWith('/app/hackathons/')
                 ? t.sidebar.discover
                 : navItems.find((i) =>
@@ -302,17 +314,32 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                       : location.pathname === i.to || location.pathname.startsWith(`${i.to}/`)
                   )?.label || t.sidebar.overview}
             </span>
+
+            <form
+              onSubmit={handleQuickSearch}
+              className="hidden md:flex items-center relative max-w-xs w-full ms-4"
+            >
+              <Search className="pointer-events-none absolute start-3 h-3.5 w-3.5 text-slate-400 dark:text-[#94A3B8]" />
+              <input
+                type="search"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder={locale === 'ar' ? 'ابحث في الهاكاثونات...' : 'Search competitions...'}
+                aria-label={locale === 'ar' ? 'ابحث في الهاكاثونات' : 'Search competitions'}
+                className="w-full rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-50 dark:bg-[#0D1629] ps-9 pe-3 py-1.5 text-xs text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#94A3B8]/70 focus:border-[#3B82F6] focus:outline-none"
+              />
+            </form>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to="/app/notifications"
-              className="relative inline-flex h-11 min-w-[44px] sm:h-9 sm:min-w-[36px] items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 px-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="relative inline-flex h-11 min-w-[44px] sm:h-9 sm:min-w-[36px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] px-2.5 text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
               aria-label={t.sidebar.notifications}
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
-                <span className="ms-1 font-mono text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                <span className="ms-1 font-mono text-[11px] font-bold tabular-nums rounded-full bg-rose-500/15 px-1.5 py-0.5 text-rose-600 dark:text-rose-300">
                   {unreadCount}
                 </span>
               )}
@@ -321,25 +348,25 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={toggleLocale}
-              className="inline-flex h-11 sm:h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex h-11 sm:h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] px-3 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50 whitespace-nowrap"
             >
-              <Globe className="h-3.5 w-3.5" />
+              <Globe className="h-3.5 w-3.5 text-[#3B82F6] dark:text-[#06B6DA]" />
               <span>{locale === 'en' ? 'العربية' : 'English'}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-white dark:bg-[#0D1629] text-slate-600 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/50"
               aria-label="Toggle theme"
             >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
         </header>
 
         {user && !emailVerified && (
-          <div className="mx-3 sm:mx-6 mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="mx-3 sm:mx-6 mt-4 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
                 <Award className="h-4 w-4 shrink-0" />

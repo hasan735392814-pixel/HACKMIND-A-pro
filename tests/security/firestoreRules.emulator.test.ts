@@ -7143,6 +7143,68 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         getDocs(collection(jIsoDb, 'judgeAssignments', 'hack_adv_8_j_adv_iso', 'targets'))
       );
     });
+
+    it('Participant-Only Enforcement: judges, sponsors, organizers, and admins cannot create registrations, teams, joinClaims, or team invitations', async () => {
+      await seedUser({ uid: 'org_po', approvedRole: 'organizer' });
+      await seedUser({ uid: 'org_other_po', approvedRole: 'organizer' });
+      await seedUser({ uid: 'judge_po', approvedRole: 'judge' });
+      await seedUser({ uid: 'sponsor_po', approvedRole: 'sponsor' });
+      await seedUser({ uid: 'admin_po', isAdmin: true });
+      await seedUser({ uid: 'part_leader_po', approvedRole: 'participant' });
+
+      await seedHackathon({ id: 'hack_po', organizerId: 'org_po', status: 'published', regDeadlineFuture: true });
+      await seedRegistration({ hackathonId: 'hack_po', organizerId: 'org_po', userId: 'part_leader_po', status: 'approved' });
+      const { proof } = await seedTeam({
+        teamId: 'team_po',
+        hackathonId: 'hack_po',
+        organizerId: 'org_po',
+        leaderId: 'part_leader_po'
+      });
+
+      const nonParticipants = ['judge_po', 'sponsor_po', 'org_other_po', 'admin_po'] as const;
+      for (const uid of nonParticipants) {
+        const ctxDb = verifiedCtx(uid).firestore();
+        await assertFails(
+          setDoc(doc(ctxDb, 'registrations', `hack_po_${uid}`), {
+            id: `hack_po_${uid}`,
+            hackathonId: 'hack_po',
+            organizerId: 'org_po',
+            userId: uid,
+            userName: `User ${uid}`,
+            preferredTrack: 'Hybrid AI',
+            motivation: 'Unauthorized bypass attempt',
+            status: 'approved',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Even with a pre-existing approved registration, non-participants cannot create teams or join by code
+        await seedRegistration({ hackathonId: 'hack_po', organizerId: 'org_po', userId: uid, status: 'approved' });
+        await assertFails(
+          setDoc(doc(ctxDb, 'teams', `team_${uid}`), {
+            id: `team_${uid}`,
+            hackathonId: 'hack_po',
+            organizerId: 'org_po',
+            name: 'Unauthorized Team',
+            leaderId: uid,
+            memberIds: [uid],
+            memberNames: [`User ${uid}`],
+            status: 'forming',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        const joinBatch = buildJoinByCodeBatch(ctxDb, {
+          teamId: 'team_po',
+          uid,
+          displayName: `User ${uid}`,
+          proof
+        });
+        await assertFails(joinBatch.commit());
+      }
+    });
   });
 });
 

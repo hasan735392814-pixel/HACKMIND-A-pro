@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   ShieldCheck
 } from 'lucide-react';
+import { BTN_SECONDARY_CLS, CARD_CLS, INPUT_CLS } from '../common/SaaSUi';
 import {
   calculateDraftWeightedPreview,
   getDefaultActiveCriteria
@@ -75,16 +76,16 @@ export function HumanScoringPanel({
     .join(' + ');
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 sm:p-5 space-y-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+    <section className={`${CARD_CLS} p-4 sm:p-5 space-y-5`}>
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             {isLocked ? (
               <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
-              <ShieldCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <ShieldCheck className="h-4 w-4 text-[#6366F1] dark:text-[#06B6DA] shrink-0" />
             )}
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {isCustomRubric
                 ? isAr
                   ? `التقييم الرسمي للمحكم البشري (${criteriaDefs.length} معايير مخصصة)`
@@ -94,7 +95,7 @@ export function HumanScoringPanel({
                   : 'Official Human Judge Scoring (Canonical 4 Criteria)'}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
             {isAr
               ? 'تُحفظ التقييمات المعتمدة رسمياً في Cloud Firestore (/evaluations). يُستخدم التخزين المحلي كمسودة مؤقتة عند انقطاع الاتصال فقط.'
               : 'Authoritative evaluations persist in Cloud Firestore (/evaluations). Browser storage acts solely as an offline draft cache.'}
@@ -178,7 +179,7 @@ export function HumanScoringPanel({
       )}
 
       {!canApproveAsJudge && (
-        <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-3 text-xs text-slate-600 dark:text-slate-300">
+        <div className="rounded-xl border border-slate-300 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C]/80 p-3 text-xs text-slate-600 dark:text-[#94A3B8]">
           {isAr
             ? 'للقراءة فقط: يجب قبول تكليف التحكيم لهذا المشروع دون تعارض مصالح قبل إدخال أو اعتماد الدرجات.'
             : 'Read-only preview: an accepted, unconflicted judge assignment covering this submission is required to submit official evaluations.'}
@@ -186,7 +187,7 @@ export function HumanScoringPanel({
       )}
 
       {isHackathonClosed && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
           <Lock className="h-4 w-4 shrink-0" />
           <span>
             {isAr
@@ -209,13 +210,14 @@ export function HumanScoringPanel({
 
       {/* Submission-level Conflict of Interest Declaration */}
       {onToggleCoi && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3.5 space-y-2.5">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer">
+        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C]/70 p-3.5 space-y-2.5">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-[#F8FAFC] cursor-pointer">
             <input
               type="checkbox"
               checked={isCoi}
               disabled={isLocked || !canApproveAsJudge || saving}
               onChange={(e) => onToggleCoi(e.target.checked)}
+              className="accent-amber-500"
             />
             <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0" />
             <span>
@@ -235,14 +237,14 @@ export function HumanScoringPanel({
                   ? 'اشرح سبب تعارض المصالح (مطلوب)...'
                   : 'Describe the conflict of interest reason (required)...'
               }
-              className="w-full rounded-lg border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+              className="w-full rounded-xl border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-[#070E1C] px-3 py-2 text-xs text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:opacity-60"
             />
           )}
         </div>
       )}
 
       {!isCoi && (
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="divide-y divide-slate-200 dark:divide-[#3B82F6]/15">
           {criteriaDefs.map((def) => {
             const entry = evaluation.criteria[def.id] || {
               criterionId: def.id,
@@ -308,14 +310,14 @@ export function HumanScoringPanel({
                               onScoreChange(def.id, Math.max(0, Math.min(100, parsed)));
                             }
                           }}
-                          className="w-24 min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                          className="w-24 min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 bg-white dark:bg-[#070E1C] px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 dark:text-[#F8FAFC] focus:border-[#3B82F6] focus:outline-none disabled:opacity-60"
                         />
                         {!isLocked && canApproveAsJudge && numericVal !== null && (
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() => onScoreChange(def.id, null)}
-                            className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                            className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 text-xs text-slate-600 dark:text-[#94A3B8] hover:bg-slate-100 dark:hover:bg-[#13203B] disabled:opacity-50"
                           >
                             {isAr ? 'مسح' : 'Clear'}
                           </button>
@@ -323,10 +325,10 @@ export function HumanScoringPanel({
                       </div>
                     </div>
                     <div className="space-y-1 text-end">
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                         {isAr ? 'المساهمة الموزونة' : 'Weighted'}
                       </div>
-                      <div className="font-mono text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-200 py-1.5">
+                      <div className="font-mono text-sm font-semibold tabular-nums text-slate-800 dark:text-[#F8FAFC] py-1.5">
                         +{contribution}
                       </div>
                     </div>
@@ -344,7 +346,7 @@ export function HumanScoringPanel({
                         ? 'اكتب مبرر المحكم المبني على الأدلة لهذا المعيار...'
                         : 'Enter human judge evidence-based rationale for this criterion...'
                     }
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                    className={`${INPUT_CLS} text-xs`}
                   />
                 </div>
               </div>
@@ -353,8 +355,8 @@ export function HumanScoringPanel({
         </div>
       )}
 
-      <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-2">
-        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+      <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 space-y-2">
+        <label className="block text-xs font-medium text-slate-700 dark:text-[#94A3B8]">
           {isAr ? 'ملاحظات المحكم العامة' : 'Overall Human Judge Comments'}
         </label>
         <textarea
@@ -367,7 +369,7 @@ export function HumanScoringPanel({
               ? 'ملخص التقييم النهائي والتوصيات...'
               : 'Overall evaluation notes and verification summary...'
           }
-          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+          className={`${INPUT_CLS} text-xs`}
         />
       </div>
 
@@ -388,7 +390,7 @@ export function HumanScoringPanel({
         <button
           type="button"
           onClick={onExportAuditJson}
-          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className={BTN_SECONDARY_CLS}
         >
           <Download className="h-3.5 w-3.5" />
           <span>{isAr ? 'تصدير سجل التحكيم JSON' : 'Export Evidence & Score JSON'}</span>
@@ -399,7 +401,7 @@ export function HumanScoringPanel({
             type="button"
             disabled={isLocked || !canApproveAsJudge || saving || Boolean(rubricError)}
             onClick={onSaveDraft}
-            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+            className={BTN_SECONDARY_CLS}
           >
             <Save className="h-3.5 w-3.5" />
             <span>{saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ المسودة' : 'Save Draft'}</span>
@@ -409,7 +411,7 @@ export function HumanScoringPanel({
             type="button"
             disabled={!canFinalize}
             onClick={onApproveOfficial}
-            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-500 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.5)] disabled:opacity-50 transition-all"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>

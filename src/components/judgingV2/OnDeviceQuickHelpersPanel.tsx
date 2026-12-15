@@ -9,6 +9,7 @@ import { OFFICIAL_CRITERIA_MAP } from '../../services/judgingV2/criteria';
 import type { EvidenceBundle, OfficialCriterionId } from '../../services/judgingV2/types';
 import { InferenceResultBanner } from '../common/InferenceBadge';
 import { InferenceModeSelector } from '../common/InferenceModeSelector';
+import { BTN_PRIMARY_CLS, CARD_CLS, INPUT_CLS } from '../common/SaaSUi';
 
 type QuickHelperTask =
   | 'evidence_excerpt_summary'
@@ -121,16 +122,16 @@ export function OnDeviceQuickHelpersPanel({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <section className={`${CARD_CLS} p-5 space-y-4`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            <Cpu className="h-4 w-4 text-[#06B6DA] shrink-0" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {t.ai.onDeviceHelpersTitle}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+          <p className="text-xs text-slate-600 dark:text-[#94A3B8] max-w-3xl">
             {t.ai.onDeviceHelpersDesc}
           </p>
         </div>
@@ -148,10 +149,10 @@ export function OnDeviceQuickHelpersPanel({
             type="button"
             disabled={running}
             onClick={() => handleSelectTask(def.key)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               selectedTask === def.key
-                ? 'border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300'
-                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'border-[#06B6DA]/60 bg-[#06B6DA]/12 text-[#06B6DA]'
+                : 'border-slate-200 dark:border-[#3B82F6]/20 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#070E1C]'
             }`}
           >
             {def.label}
@@ -162,7 +163,7 @@ export function OnDeviceQuickHelpersPanel({
           type="button"
           disabled={running}
           onClick={() => handleLoadContextSnippet()}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 px-2.5 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#070E1C] whitespace-nowrap shrink-0 transition-colors"
         >
           <FileText className="h-3 w-3" />
           <span>{isAr ? 'تعبئة مقتطف من الأدلة' : 'Load Evidence Snippet'}</span>
@@ -186,18 +187,18 @@ export function OnDeviceQuickHelpersPanel({
               ? 'أدخل مقتطفاً قصيراً من الأدلة أو نصاً لاستخلاص الحقائق...'
               : 'Paste a short evidence excerpt or project text (kept concise for on-device routing)...'
           }
-          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono text-slate-900 dark:text-white"
+          className={`${INPUT_CLS} p-3 text-xs font-mono`}
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[11px] tabular-nums text-slate-500">
+          <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#94A3B8]">
             {inputText.trim().length} / 4500 {isAr ? 'حرف (حد المعالجة المحلية)' : 'chars (on-device budget)'}
           </span>
           <button
             type="button"
             disabled={running || !inputText.trim()}
             onClick={() => void handleRunHelper()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-2 text-xs font-semibold hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 whitespace-nowrap shrink-0"
+            className={`${BTN_PRIMARY_CLS} px-4 py-2 text-xs whitespace-nowrap shrink-0`}
           >
             <Play className="h-3.5 w-3.5" />
             <span>{running ? t.ai.runningTestBtn : t.ai.runHelperBtn}</span>
@@ -206,11 +207,11 @@ export function OnDeviceQuickHelpersPanel({
       </div>
 
       {result && (
-        <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-[#3B82F6]/20">
           <InferenceResultBanner result={result} />
 
           {result.ok && result.data && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 text-xs space-y-2">
+            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-3 text-xs space-y-2">
               {selectedTask === 'evidence_criteria_classify' &&
               Array.isArray(result.data.classifications) ? (
                 <div className="space-y-1.5">
@@ -226,12 +227,12 @@ export function OnDeviceQuickHelpersPanel({
                     return (
                       <div
                         key={`${item.criterionId || 'c'}_${idx}`}
-                        className="flex flex-wrap items-baseline justify-between gap-2 border-b last:border-b-0 border-slate-200 dark:border-slate-800 pb-1.5 last:pb-0"
+                        className="flex flex-wrap items-baseline justify-between gap-2 border-b last:border-b-0 border-slate-200 dark:border-[#3B82F6]/15 pb-1.5 last:pb-0"
                       >
-                        <div className="font-semibold text-slate-900 dark:text-white">
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                           {def ? (isAr ? def.nameAr : `${def.name} (${def.weightPercent}%)`) : item.criterionId}
                         </div>
-                        <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300">
+                        <span className="font-mono text-[11px] text-[#06B6DA]">
                           {item.relevance || 'n/a'}
                         </span>
                         {item.rationale && (

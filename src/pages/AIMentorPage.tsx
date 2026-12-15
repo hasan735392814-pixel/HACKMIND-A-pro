@@ -20,6 +20,8 @@ import { InferenceModeSelector } from '../components/common/InferenceModeSelecto
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
+  INPUT_CLS,
   PageHeader,
   SELECT_CLS,
   StatusAlert
@@ -261,16 +263,16 @@ function AIMentorPageInner() {
         icon={<Sparkles className="h-5 w-5" />}
       />
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+      <div className={`${CARD_CLS} p-5 space-y-4`}>
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div className="flex overflow-x-auto no-scrollbar gap-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1">
+          <div className="flex overflow-x-auto no-scrollbar gap-1 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-100 dark:bg-[#070E1C] p-1">
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_ideation')}
-              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-all ${
                 workflow === 'mentor_ideation'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                  : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '١. الفكرة وملاءمة المشكلة' : '1. Idea & Problem Fit'}
@@ -278,10 +280,10 @@ function AIMentorPageInner() {
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_roadmap')}
-              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-all ${
                 workflow === 'mentor_roadmap'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                  : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '٢. خارطة الطريق والمهام' : '2. Roadmap & Tasks'}
@@ -289,10 +291,10 @@ function AIMentorPageInner() {
             <button
               type="button"
               onClick={() => handleWorkflowChange('mentor_pitch')}
-              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-[34px] text-xs font-semibold whitespace-nowrap transition-all ${
                 workflow === 'mentor_pitch'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                  : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {locale === 'ar' ? '٣. العرض التقديمي والتوثيق' : '3. Pitch & Docs Polish'}
@@ -331,11 +333,11 @@ function AIMentorPageInner() {
               ? 'اوصف فكرة الهاكاثون، الفئة المستهدفة، القيود، أو ما تريد أن ينظمه لك المرشد...'
               : 'Describe your hackathon idea, target users, constraints, or what you want the mentor to structure...'
           }
-          className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+          className={INPUT_CLS}
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {locale === 'ar'
               ? 'يتم حفظ المسودة تلقائياً محلياً في تخزين المتصفح.'
               : 'Draft automatically saved locally in browser storage.'}
@@ -374,22 +376,22 @@ function AIMentorPageInner() {
       {savedNotice && <StatusAlert tone="success">{savedNotice}</StatusAlert>}
 
       {result && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
           <InferenceResultBanner result={result} />
 
           {result.ok && result.data && (
             <div className="space-y-4 text-sm">
               {result.data.title && (
                 <div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {locale === 'ar' ? 'العنوان المقترح' : 'Suggested Title'}
                   </div>
-                  <div className="font-semibold text-slate-900 dark:text-white">{result.data.title}</div>
+                  <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{result.data.title}</div>
                 </div>
               )}
               {result.data.problemStatement && (
                 <div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {locale === 'ar' ? 'بيان المشكلة' : 'Problem Statement'}
                   </div>
                   <p className="text-slate-700 dark:text-slate-300">{result.data.problemStatement}</p>
@@ -397,7 +399,7 @@ function AIMentorPageInner() {
               )}
               {result.data.proposedSolution && (
                 <div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {locale === 'ar' ? 'الحل المقترح' : 'Proposed Solution'}
                   </div>
                   <p className="text-slate-700 dark:text-slate-300">{result.data.proposedSolution}</p>
@@ -405,7 +407,7 @@ function AIMentorPageInner() {
               )}
               {result.data.roadmap && result.data.roadmap.length > 0 && (
                 <div>
-                  <div className="text-xs text-slate-500 mb-1">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8] mb-1">
                     {locale === 'ar' ? 'خارطة طريق التطوير' : 'Development Roadmap'}
                   </div>
                   <ol className="list-decimal ps-5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
@@ -417,13 +419,13 @@ function AIMentorPageInner() {
               )}
               {result.data.tasks && result.data.tasks.length > 0 && (
                 <div>
-                  <div className="text-xs text-slate-500 mb-1">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8] mb-1">
                     {locale === 'ar' ? 'المهام القابلة للتنفيذ' : 'Actionable Tasks'}
                   </div>
                   <ul className="space-y-1.5 text-xs">
                     {result.data.tasks.map((tk) => (
-                      <li key={tk.title} className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2">
-                        <span className="font-semibold text-slate-900 dark:text-white">{tk.title}</span> — {tk.role} ({tk.priority})
+                      <li key={tk.title} className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3 py-2">
+                        <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{tk.title}</span> — {tk.role} ({tk.priority})
                       </li>
                     ))}
                   </ul>
@@ -431,7 +433,7 @@ function AIMentorPageInner() {
               )}
               {result.data.shortPitch && (
                 <div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {locale === 'ar' ? 'العرض الموجز' : 'Short Pitch'}
                   </div>
                   <p className="text-slate-700 dark:text-slate-300">{result.data.shortPitch}</p>
@@ -439,7 +441,7 @@ function AIMentorPageInner() {
               )}
               {result.data.submissionImprovements && result.data.submissionImprovements.length > 0 && (
                 <div>
-                  <div className="text-xs text-slate-500 mb-1">
+                  <div className="text-xs text-slate-500 dark:text-[#94A3B8] mb-1">
                     {locale === 'ar' ? 'قائمة فحص التسليم' : 'Submission Checklist'}
                   </div>
                   <ul className="list-disc ps-5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
@@ -451,7 +453,7 @@ function AIMentorPageInner() {
               )}
 
               {selectedProject && (
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/20 flex justify-end">
                   <button
                     type="button"
                     disabled={busy}

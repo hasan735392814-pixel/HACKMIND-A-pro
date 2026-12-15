@@ -343,6 +343,7 @@ export interface HackathonResults {
   rubricVersion?: number;
   computationMethod?: string;
   integrityHash?: string;
+  serverVerificationToken?: string;
   publishedAt?: unknown;
   updatedAt?: unknown;
 }

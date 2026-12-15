@@ -43,7 +43,7 @@ export function InferenceModeSelector({
             </span>
           )}
         </div>
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/70 p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-100 dark:bg-[#070E1C] p-1">
           {modes.map((m) => {
             const isDisabled = locked && m.value !== mode;
             return (
@@ -57,12 +57,12 @@ export function InferenceModeSelector({
                     onChange(m.value);
                   }
                 }}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   mode === m.value
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-gradient-to-r from-[#8B5CF6] to-[#3B82F6] text-[#F8FAFC] shadow-sm'
                     : isDisabled
                       ? 'text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC]'
                 }`}
               >
                 {m.label}
@@ -73,7 +73,7 @@ export function InferenceModeSelector({
       </div>
 
       {needsConsentWarning && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
           <div className="flex items-start gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{t.ai.consentNotice}</span>
@@ -82,7 +82,7 @@ export function InferenceModeSelector({
             <button
               type="button"
               onClick={() => void onGrantConsent()}
-              className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 whitespace-nowrap shrink-0"
+              className="rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#3B82F6] px-3 py-1.5 text-xs font-semibold text-[#F8FAFC] hover:brightness-110 whitespace-nowrap shrink-0"
             >
               {t.ai.consentGrantBtn}
             </button>

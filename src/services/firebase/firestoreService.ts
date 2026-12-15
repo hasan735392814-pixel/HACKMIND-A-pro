@@ -43,8 +43,15 @@ import {
   type ResolvedRegistrationVerification
 } from '../../utils/registrationResolution';
 import { isHackathonJudgingLocked } from '../../utils/hackathonStatus';
+import {
+  authorizeResourceAction,
+  getActorAuthorizationContext,
+  setActorAuthorizationContext,
+  type ResourceAction,
+  type ResourceScopeContext
+} from '../auth/rbac';
 
-export { isHackathonJudgingLocked };
+export { isHackathonJudgingLocked, setActorAuthorizationContext };
 
 export const DEFAULT_QUERY_LIMIT = 200;
 export const ADMIN_QUERY_LIMIT = 250;
@@ -144,6 +151,137 @@ async function fetchAllDocs(
   return collected;
 }
 
+// --- Centralized RBAC & Resource Authorization Helper ---
+function isLiveFirestoreDb(): boolean {
+  return Boolean(db && typeof db === 'object' && 'type' in db);
+}
+
+interface ResolvedActorRoleContext {
+  actorUid: string | null;
+  hasRoleSnapshot: boolean;
+  isAdmin: boolean;
+  approvedRole?: AccountRole | null;
+  emailVerified?: boolean;
+}
+
+async function resolveActorRoleContext(expectedActorUid?: string): Promise<ResolvedActorRoleContext> {
+  const currentUser = auth?.currentUser;
+  const cached = getActorAuthorizationContext();
+  const actorUid = currentUser?.uid || cached?.uid || expectedActorUid || null;
+  const emailVerified =
+    currentUser !== undefined && currentUser !== null
+      ? currentUser.emailVerified
+      : cached?.emailVerified;
+
+  if (!actorUid) {
+    return {
+      actorUid: null,
+      hasRoleSnapshot: false,
+      isAdmin: false,
+      approvedRole: null,
+      emailVerified: false
+    };
+  }
+
+  if (cached && cached.uid === actorUid) {
+    return {
+      actorUid,
+      hasRoleSnapshot: true,
+      isAdmin: Boolean(cached.isAdmin),
+      approvedRole: cached.approvedRole ?? null,
+      emailVerified: emailVerified ?? cached.emailVerified
+    };
+  }
+
+  if (isLiveFirestoreDb()) {
+    const [adminSnap, userSnap] = await Promise.all([
+      getDoc(doc(db, 'admins', actorUid)).catch(() => null),
+      getDoc(doc(db, 'users', actorUid)).catch(() => null)
+    ]);
+    const isAdmin = Boolean(adminSnap?.exists());
+    const userExists = Boolean(userSnap?.exists());
+    const approvedRole: AccountRole | null = userExists
+      ? ((userSnap?.data() as Partial<UserProfile>)?.approvedRole ?? 'participant')
+      : (isAdmin ? 'participant' : null);
+
+    const hasRoleSnapshot = isAdmin || userExists;
+    if (hasRoleSnapshot) {
+      setActorAuthorizationContext({
+        uid: actorUid,
+        isAdmin,
+        approvedRole,
+        emailVerified
+      });
+    }
+    return {
+      actorUid,
+      hasRoleSnapshot,
+      isAdmin,
+      approvedRole,
+      emailVerified
+    };
+  }
+
+  return {
+    actorUid,
+    hasRoleSnapshot: false,
+    isAdmin: false,
+    approvedRole: null,
+    emailVerified
+  };
+}
+
+function enforceSyncActorAuthorization(
+  actor: ResolvedActorRoleContext,
+  action: ResourceAction,
+  scope: Omit<ResourceScopeContext, 'actorUid' | 'isAdmin' | 'approvedRole' | 'emailVerified'> & {
+    requireSelfWhenNonAdmin?: string;
+  } = {}
+): void {
+  if (!actor.actorUid) {
+    throw new Error('Authentication required: no authenticated actor found for this operation.');
+  }
+  if (!actor.hasRoleSnapshot) {
+    throw new Error('Actor authorization context is incomplete or unhydrated.');
+  }
+  if (actor.emailVerified === false) {
+    throw new Error('Email verification is required before performing this action.');
+  }
+  if (!actor.isAdmin && !actor.approvedRole) {
+    throw new Error('Actor has no verified approved role.');
+  }
+
+  const decision = authorizeResourceAction(action, {
+    ...scope,
+    actorUid: actor.actorUid,
+    isAdmin: actor.isAdmin,
+    approvedRole: actor.approvedRole,
+    emailVerified: actor.emailVerified
+  });
+  if (!decision.allowed) {
+    throw new Error(decision.reason || 'Forbidden: insufficient permissions for this action.');
+  }
+  if (
+    scope.requireSelfWhenNonAdmin &&
+    !actor.isAdmin &&
+    actor.actorUid !== scope.requireSelfWhenNonAdmin
+  ) {
+    throw new Error('Forbidden: cannot perform this action on behalf of another user.');
+  }
+}
+
+async function assertAuthorizedMutation(
+  action: ResourceAction,
+  scope: Omit<ResourceScopeContext, 'actorUid' | 'isAdmin' | 'approvedRole' | 'emailVerified'> & {
+    expectedActorUid?: string;
+    requireSelfWhenNonAdmin?: string;
+  } = {}
+): Promise<ResolvedActorRoleContext> {
+  const actor = await resolveActorRoleContext(scope.expectedActorUid);
+  enforceSyncActorAuthorization(actor, action, scope);
+  return actor;
+}
+
 // --- Admin Check ---
 export async function checkIsAdminUser(uid: string): Promise<boolean> {
   try {
@@ -180,7 +318,13 @@ export async function upsertUserProfile(
   isNew: boolean,
   options?: { ensureParticipantRoleIfMissing?: boolean }
 ): Promise<void> {
-  if (auth?.currentUser?.uid && auth.currentUser.uid !== profile.uid) {
+  const currentUid = auth?.currentUser?.uid;
+  const cachedContext = getActorAuthorizationContext();
+  const actorUid = currentUid || cachedContext?.uid;
+  if (!actorUid) {
+    throw new Error('Authentication required: user must be signed in to create or update a profile.');
+  }
+  if (actorUid !== profile.uid && !cachedContext?.isAdmin) {
     throw new Error('Forbidden: cannot create or modify another user profile.');
   }
   const path = `users/${profile.uid}`;
@@ -284,6 +428,7 @@ export async function adminUpdateUserApprovedRole(
   ) {
     throw new Error('Invalid target account role.');
   }
+  await assertAuthorizedMutation('user:elevate_role', { targetUid });
   const path = `users/${targetUid}`;
   try {
     await updateDoc(doc(db, 'users', targetUid), {
@@ -357,6 +502,15 @@ export async function adminListUsersPage(params: {
 }
 
 export async function upsertUserPrivateInfo(info: Omit<UserPrivateInfo, 'updatedAt'>, isNew: boolean): Promise<void> {
+  const currentUid = auth?.currentUser?.uid;
+  const cachedContext = getActorAuthorizationContext();
+  const actorUid = currentUid || cachedContext?.uid;
+  if (!actorUid) {
+    throw new Error('Authentication required: user must be signed in to modify private info.');
+  }
+  if (actorUid !== info.uid && !cachedContext?.isAdmin) {
+    throw new Error('Forbidden: cannot modify private info for another user.');
+  }
   const path = `users/${info.uid}/private/info`;
   const payload = {
     uid: info.uid,
@@ -651,8 +805,14 @@ export async function adminUpdateHackathonStatus(
 ): Promise<void> {
   const path = `hackathons/${hackathonId}`;
   try {
+    const actor = await assertAuthorizedMutation('hackathon:moderate_status');
     const hackSnap = await getDoc(doc(db, 'hackathons', hackathonId));
-    if (hackSnap?.exists() && isHackathonJudgingLocked(hackSnap.data() as Hackathon)) {
+    const hackData = hackSnap?.exists() ? (hackSnap.data() as Hackathon) : undefined;
+    enforceSyncActorAuthorization(actor, 'hackathon:moderate_status', {
+      hackathonStatus: hackData?.status,
+      resultsPublished: hackData?.resultsPublished
+    });
+    if (hackData && isHackathonJudgingLocked(hackData)) {
       throw new Error(
         'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.'
       );
@@ -755,12 +915,22 @@ export async function saveHackathon(
   let effectiveIsNew = isNew;
 
   try {
+    const actor = await assertAuthorizedMutation('hackathon:mutate', {
+      organizerId: hackathon.organizerId
+    });
     const existingSnap = await getDoc(hackRef).catch(() => null);
     if (effectiveIsNew && existingSnap?.exists()) {
       effectiveIsNew = false;
     }
 
     const existingData = existingSnap?.exists() ? (existingSnap.data() as Partial<Hackathon>) : null;
+    if (existingData) {
+      enforceSyncActorAuthorization(actor, 'hackathon:mutate', {
+        organizerId: existingData.organizerId || hackathon.organizerId,
+        hackathonStatus: existingData.status,
+        resultsPublished: existingData.resultsPublished
+      });
+    }
     if (!effectiveIsNew && existingData) {
       const existingRubricJson = JSON.stringify(
         (existingData.rubric || []).map((c) => ({
@@ -859,6 +1029,18 @@ export async function saveHackathon(
 export async function deleteDraftHackathon(hackathonId: string): Promise<void> {
   const path = `hackathons/${hackathonId}`;
   try {
+    const actor = await assertAuthorizedMutation('hackathon:mutate');
+    if (actor.hasRoleSnapshot && isLiveFirestoreDb()) {
+      const hackSnap = await getDoc(doc(db, 'hackathons', hackathonId)).catch(() => null);
+      if (hackSnap?.exists()) {
+        const hackData = hackSnap.data() as Partial<Hackathon>;
+        enforceSyncActorAuthorization(actor, 'hackathon:mutate', {
+          organizerId: hackData.organizerId,
+          hackathonStatus: hackData.status,
+          resultsPublished: hackData.resultsPublished
+        });
+      }
+    }
     await deleteDoc(doc(db, 'hackathons', hackathonId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -914,6 +1096,11 @@ export async function registerForHackathon(
     throw new Error('Cannot register on behalf of another user.');
   }
   await ensureVerifiedAuthClaimForWrite(reg.userId);
+  const actor = await assertAuthorizedMutation('competition:register', {
+    organizerId: reg.organizerId,
+    expectedActorUid: reg.userId,
+    requireSelfWhenNonAdmin: reg.userId
+  });
 
   const id = `${reg.hackathonId}_${reg.userId}`;
   const path = `registrations/${id}`;
@@ -925,6 +1112,12 @@ export async function registerForHackathon(
     const hackData = hackSnap.data() as Partial<Hackathon> & {
       registrationDeadlineAt?: { toMillis?: () => number };
     };
+    enforceSyncActorAuthorization(actor, 'competition:register', {
+      organizerId: hackData.organizerId || reg.organizerId,
+      hackathonStatus: hackData.status,
+      resultsPublished: hackData.resultsPublished,
+      requireSelfWhenNonAdmin: reg.userId
+    });
     assertHackathonDocEligibleForRegistration(hackData);
     await assertUserNotOrganizerOrJudgeForHackathon({
       hackathonId: reg.hackathonId,
@@ -1405,6 +1598,17 @@ export async function updateRegistrationStatus(
   }
   const path = `registrations/${cleanId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    if (options?.actorRole === 'participant') {
+      if (!actor.isAdmin && actor.approvedRole !== 'participant') {
+        throw new Error('Forbidden: only participant accounts can perform participant registration actions.');
+      }
+    } else {
+      enforceSyncActorAuthorization(actor, 'registration:review');
+    }
     const regRef = doc(db, 'registrations', cleanId);
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(regRef);
@@ -1412,6 +1616,13 @@ export async function updateRegistrationStatus(
         throw new Error(`Registration "${cleanId}" does not exist in Firestore.`);
       }
       const currentData = snap.data() as Partial<HackathonRegistration> | undefined;
+      if (options?.actorRole !== 'participant') {
+        enforceSyncActorAuthorization(actor, 'registration:review', {
+          organizerId: currentData?.organizerId
+        });
+      } else if (!actor.isAdmin && currentData?.userId !== actor.actorUid) {
+        throw new Error('Forbidden: you can only withdraw your own registration.');
+      }
       validateRegistrationStatusTransition({
         currentStatus: currentData?.status,
         nextStatus: status,
@@ -1482,6 +1693,9 @@ export async function approveOwnPendingRegistration(
   if (currentUid) {
     await ensureVerifiedAuthClaimForWrite(currentUid);
   }
+  const actor = await assertAuthorizedMutation('competition:register', {
+    expectedActorUid: currentUid
+  });
   const path = `registrations/${cleanId}`;
   try {
     const regRef = doc(db, 'registrations', cleanId);
@@ -1494,6 +1708,10 @@ export async function approveOwnPendingRegistration(
       if (currentUid && currentData?.userId && currentData.userId !== currentUid) {
         throw new Error('You can only confirm your own registration.');
       }
+      enforceSyncActorAuthorization(actor, 'competition:register', {
+        organizerId: currentData?.organizerId,
+        requireSelfWhenNonAdmin: currentData?.userId
+      });
       validateRegistrationStatusTransition({
         currentStatus: currentData?.status,
         nextStatus: 'approved',
@@ -1552,6 +1770,9 @@ export async function reapplyForHackathon(
   if (currentUid) {
     await ensureVerifiedAuthClaimForWrite(currentUid);
   }
+  const actor = await assertAuthorizedMutation('competition:register', {
+    expectedActorUid: currentUid
+  });
   const path = `registrations/${cleanId}`;
   try {
     const regRef = doc(db, 'registrations', cleanId);
@@ -1564,6 +1785,10 @@ export async function reapplyForHackathon(
       if (currentUid && currentData?.userId && currentData.userId !== currentUid) {
         throw new Error('You can only re-apply with your own registration.');
       }
+      enforceSyncActorAuthorization(actor, 'competition:register', {
+        organizerId: currentData?.organizerId,
+        requireSelfWhenNonAdmin: currentData?.userId
+      });
       let nextStatus: RegistrationStatus = 'approved';
       if (currentData?.hackathonId) {
         const hackSnap = await tx.get(doc(db, 'hackathons', currentData.hackathonId));
@@ -1612,9 +1837,31 @@ export async function reapplyForHackathon(
 }
 
 export async function deleteRegistration(registrationId: string): Promise<void> {
-  const path = `registrations/${registrationId}`;
+  const cleanId = typeof registrationId === 'string' ? registrationId.trim() : '';
+  if (!cleanId) {
+    throw new Error('Registration document ID is required.');
+  }
+  const path = `registrations/${cleanId}`;
   try {
-    await deleteDoc(doc(db, 'registrations', registrationId));
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    const regRef = doc(db, 'registrations', cleanId);
+    const snap = await getDoc(regRef);
+    if (!snap.exists()) {
+      return;
+    }
+    const regData = snap.data() as Partial<HackathonRegistration>;
+    if (!actor.isAdmin) {
+      if (regData.userId !== actor.actorUid) {
+        throw new Error('Forbidden: you can only delete your own registration.');
+      }
+      if (regData.status !== 'pending' && regData.status !== 'withdrawn') {
+        throw new Error('Forbidden: only pending or withdrawn registrations can be deleted.');
+      }
+    }
+    await deleteDoc(regRef);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -1650,6 +1897,11 @@ export async function createTeamWithLeader(
     throw new Error('Cannot create a team on behalf of another user.');
   }
   await ensureVerifiedAuthClaimForWrite(team.leaderId);
+  await assertAuthorizedMutation('competition:register', {
+    organizerId: team.organizerId,
+    expectedActorUid: team.leaderId,
+    requireSelfWhenNonAdmin: team.leaderId
+  });
 
   const cleanTeamName = sanitizeString(team.name || '', 80);
   if (cleanTeamName.length < 2) {
@@ -1758,6 +2010,18 @@ export async function getTeamJoinCodeStatus(
 export async function revokeTeamJoinCode(teamId: string): Promise<void> {
   const path = `teams/${teamId}/private/joinCode`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    const teamSnap = await getDoc(doc(db, 'teams', teamId));
+    if (!teamSnap.exists()) {
+      throw new Error('Team not found.');
+    }
+    const team = teamSnap.data() as Team;
+    if (!actor.isAdmin && team.leaderId !== actor.actorUid) {
+      throw new Error('Forbidden: only the team leader can revoke the join code.');
+    }
     const privateSnap = await getDoc(doc(db, 'teams', teamId, 'private', 'joinCode'));
     if (!privateSnap.exists()) return;
     const privateData = privateSnap.data() as { verifierHash?: string; leaderId?: string };
@@ -1785,6 +2049,18 @@ export async function rotateTeamJoinCode(
 ): Promise<string> {
   const path = `teams/${teamId}/private/joinCode`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    const teamSnap = await getDoc(doc(db, 'teams', teamId));
+    if (!teamSnap.exists()) {
+      throw new Error('Team not found.');
+    }
+    const team = teamSnap.data() as Team;
+    if (!actor.isAdmin && team.leaderId !== actor.actorUid) {
+      throw new Error('Forbidden: only the team leader can rotate the join code.');
+    }
     const expiresAtField =
       options?.expiresAt instanceof Date
         ? (() => {
@@ -1798,11 +2074,6 @@ export async function rotateTeamJoinCode(
           })()
         : {};
 
-    const teamSnap = await getDoc(doc(db, 'teams', teamId));
-    if (!teamSnap.exists()) {
-      throw new Error('Team not found.');
-    }
-    const team = teamSnap.data() as Team;
     const privateSnap = await getDoc(doc(db, 'teams', teamId, 'private', 'joinCode'));
     const previousVerifierHash = privateSnap.exists()
       ? (privateSnap.data() as { verifierHash?: string; active?: boolean })
@@ -1888,6 +2159,10 @@ export async function joinTeamByCode(
       throw new Error('Cannot join a team on behalf of another user.');
     }
     await ensureVerifiedAuthClaimForWrite(userId);
+    await assertAuthorizedMutation('competition:register', {
+      expectedActorUid: userId,
+      requireSelfWhenNonAdmin: userId
+    });
 
     const normalized = normalizeJoinToken(joinCode);
     if (!normalized || normalized.length < 16 || normalized.length > 64) {
@@ -2075,6 +2350,22 @@ export async function updateTeamDetails(
 ): Promise<void> {
   const path = `teams/${teamId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    const teamSnap = await getDoc(doc(db, 'teams', teamId));
+    if (!teamSnap.exists()) {
+      throw new Error('Team not found.');
+    }
+    const team = teamSnap.data() as Team;
+    if (!actor.isAdmin && team.leaderId !== actor.actorUid) {
+      throw new Error('Forbidden: only the team leader can update team details.');
+    }
+    enforceSyncActorAuthorization(actor, 'team:mutate', {
+      ownerId: team.leaderId,
+      memberIds: team.memberIds
+    });
     await updateDoc(doc(db, 'teams', teamId), {
       name: sanitizeString(updates.name, 80),
       description: sanitizeString(updates.description || '', 600),
@@ -2251,7 +2542,12 @@ async function buildReducedRoster(
 export async function removeTeamMember(teamId: string, targetUid: string): Promise<void> {
   const path = `teams/${teamId}`;
   try {
+    const actor = await resolveActorRoleContext();
     const { team, nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, targetUid);
+    enforceSyncActorAuthorization(actor, 'team:mutate', {
+      ownerId: team.leaderId,
+      memberIds: [team.leaderId]
+    });
     const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, team.leaderId);
 
     const resourceUpdates: Array<{
@@ -2310,7 +2606,17 @@ export async function removeTeamMember(teamId: string, targetUid: string): Promi
 export async function leaveTeam(teamId: string, userId: string): Promise<void> {
   const path = `teams/${teamId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    if (!actor.isAdmin && actor.actorUid !== userId) {
+      throw new Error('Forbidden: cannot remove another user from a team.');
+    }
     const { team, nextMemberIds, nextMemberNames } = await buildReducedRoster(teamId, userId);
+    if (team.leaderId === userId && team.memberIds.length > 1) {
+      throw new Error('Team leaders cannot leave a multi-member team without transferring leadership or disbanding.');
+    }
     const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, userId);
     const totalWrites = 2 + projects.length + submissions.length;
     if (totalWrites > 450) {
@@ -2359,7 +2665,12 @@ export async function deleteFormingTeam(teamId: string): Promise<void> {
     ]);
     if (!teamSnap.exists()) return;
 
+    const actor = await resolveActorRoleContext();
     const team = teamSnap.data() as Team;
+    enforceSyncActorAuthorization(actor, 'team:mutate', {
+      ownerId: team.leaderId,
+      memberIds: [team.leaderId]
+    });
     if (team.status !== 'forming') {
       throw new Error('Only forming teams can be deleted.');
     }
@@ -2457,6 +2768,10 @@ export async function sendTeamInvitation(
   inv: Omit<TeamInvitation, 'id' | 'status' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
   await ensureVerifiedAuthClaimForWrite(inv.fromUserId);
+  await assertAuthorizedMutation('competition:register', {
+    expectedActorUid: inv.fromUserId,
+    requireSelfWhenNonAdmin: inv.fromUserId
+  });
   const id = generateFirestoreId('inv');
   const path = `teamInvitations/${id}`;
   try {
@@ -2511,6 +2826,10 @@ export async function respondToTeamInvitation(
   try {
     if (accept) {
       await ensureVerifiedAuthClaimForWrite(invitation.toUserId);
+      await assertAuthorizedMutation('competition:register', {
+        expectedActorUid: invitation.toUserId,
+        requireSelfWhenNonAdmin: invitation.toUserId
+      });
       let verification = await resolveApprovedRegistrationForHackathon(
         invitation.toUserId,
         invitation.hackathonId
@@ -2579,6 +2898,13 @@ export async function respondToTeamInvitation(
         }
       }
     } else {
+      const actor = await resolveActorRoleContext();
+      if (!actor.actorUid) {
+        throw new Error('Authentication required: no authenticated actor found for this operation.');
+      }
+      if (!actor.isAdmin && actor.actorUid !== invitation.toUserId) {
+        throw new Error('Forbidden: only the invited user can reject this invitation.');
+      }
       await updateDoc(doc(db, 'teamInvitations', invitation.id), {
         status: 'rejected',
         updatedAt: serverTimestamp()
@@ -2592,6 +2918,18 @@ export async function respondToTeamInvitation(
 export async function cancelTeamInvitation(invitationId: string): Promise<void> {
   const path = `teamInvitations/${invitationId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
+    const invSnap = await getDoc(doc(db, 'teamInvitations', invitationId)).catch(() => null);
+    if (!invSnap?.exists()) {
+      throw new Error('Team invitation not found.');
+    }
+    const invData = invSnap.data() as Partial<TeamInvitation>;
+    if (!actor.isAdmin && invData.fromUserId !== actor.actorUid) {
+      throw new Error('Forbidden: only the invitation sender can cancel this invitation.');
+    }
     await updateDoc(doc(db, 'teamInvitations', invitationId), {
       status: 'cancelled',
       updatedAt: serverTimestamp()
@@ -2641,6 +2979,18 @@ export async function saveProject(
   };
 
   try {
+    if (isNew) {
+      await assertAuthorizedMutation('competition:register', {
+        organizerId: project.organizerId,
+        expectedActorUid: project.ownerId,
+        requireSelfWhenNonAdmin: project.ownerId
+      });
+    }
+    await assertAuthorizedMutation('submission:mutate', {
+      ownerId: project.ownerId,
+      memberIds: project.memberIds,
+      expectedActorUid: project.ownerId
+    });
     const batch = writeBatch(db);
     const refId = `proj_${project.id}`;
     if (isNew) {
@@ -2696,8 +3046,16 @@ export async function saveProject(
 export async function deleteProject(projectId: string): Promise<void> {
   const path = `projects/${projectId}`;
   try {
+    const actor = await resolveActorRoleContext();
     const snap = await getDoc(doc(db, 'projects', projectId));
-    const teamId = snap.exists() ? (snap.data() as Partial<Project>).teamId : undefined;
+    const projData = snap?.exists() ? (snap.data() as Partial<Project>) : undefined;
+    if (projData) {
+      enforceSyncActorAuthorization(actor, 'submission:mutate', {
+        ownerId: projData.ownerId,
+        memberIds: projData.memberIds
+      });
+    }
+    const teamId = projData?.teamId;
     if (teamId) {
       const teamSnap = await getDoc(doc(db, 'teams', teamId));
       const linkedProjects = teamSnap.exists()
@@ -2842,6 +3200,18 @@ export async function saveSubmission(
   };
 
   try {
+    if (isNew) {
+      await assertAuthorizedMutation('competition:register', {
+        organizerId: submission.organizerId,
+        expectedActorUid: submission.ownerId,
+        requireSelfWhenNonAdmin: submission.ownerId
+      });
+    }
+    await assertAuthorizedMutation('submission:mutate', {
+      ownerId: submission.ownerId,
+      memberIds: submission.memberIds,
+      expectedActorUid: submission.ownerId
+    });
     const batch = writeBatch(db);
     const refId = `sub_${submission.id}`;
     if (isNew) {
@@ -2914,8 +3284,18 @@ export async function assignJudgeToHackathon(params: {
   const id = `${params.hackathonId}_${params.judgeId}`;
   const path = `judgeAssignments/${id}`;
   try {
+    const actor = await assertAuthorizedMutation('judge:assign', {
+      organizerId: params.organizerId,
+      targetUid: params.judgeId
+    });
     const existingSnap = await getDoc(doc(db, 'judgeAssignments', id));
     const hackData = await assertHackathonOpenForJudging(params.hackathonId);
+    enforceSyncActorAuthorization(actor, 'judge:assign', {
+      organizerId: hackData?.organizerId || params.organizerId,
+      targetUid: params.judgeId,
+      hackathonStatus: hackData?.status,
+      resultsPublished: hackData?.resultsPublished
+    });
     if (hackData?.organizerId && hackData.organizerId === params.judgeId) {
       throw new Error(
         'Hackathon organizers cannot be assigned as judges for their own hackathon (conflict of interest).'
@@ -3209,12 +3589,20 @@ export async function updateJudgeAssignmentResponse(params: {
 }): Promise<void> {
   const path = `judgeAssignments/${params.assignmentId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
     const assignSnap = await getDoc(doc(db, 'judgeAssignments', params.assignmentId));
-    if (assignSnap?.exists()) {
-      const assignData = assignSnap.data() as JudgeAssignment | undefined;
-      if (assignData?.hackathonId) {
-        await assertHackathonOpenForJudging(assignData.hackathonId);
-      }
+    if (!assignSnap?.exists()) {
+      throw new Error('Judge assignment not found.');
+    }
+    const assignData = assignSnap.data() as JudgeAssignment;
+    if (!actor.isAdmin && assignData.judgeId !== actor.actorUid) {
+      throw new Error('Forbidden: only the assigned judge can update this assignment response.');
+    }
+    if (assignData.hackathonId) {
+      await assertHackathonOpenForJudging(assignData.hackathonId);
     }
 
     const sanitizedNotes = sanitizeString(params.conflictNotes, 1000);
@@ -3285,9 +3673,21 @@ export async function declareJudgeTargetConflict(params: {
 }): Promise<void> {
   const path = `judgeAssignments/${params.assignmentId}/targets/${params.submissionId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: no authenticated actor found for this operation.');
+    }
     const cleanNotes = sanitizeString(params.conflictNotes, 1000);
     if (!cleanNotes.trim()) {
       throw new Error('Conflict of interest reason is required.');
+    }
+    const assignSnap = await getDoc(doc(db, 'judgeAssignments', params.assignmentId));
+    if (!assignSnap?.exists()) {
+      throw new Error('Judge assignment not found.');
+    }
+    const assignData = assignSnap.data() as JudgeAssignment;
+    if (!actor.isAdmin && assignData.judgeId !== actor.actorUid) {
+      throw new Error('Forbidden: only the assigned judge can declare a conflict on this target.');
     }
     const targetSnap = await getDoc(
       doc(db, 'judgeAssignments', params.assignmentId, 'targets', params.submissionId)
@@ -3316,12 +3716,19 @@ export async function declareJudgeTargetConflict(params: {
 export async function deleteJudgeAssignment(assignmentId: string): Promise<void> {
   const path = `judgeAssignments/${assignmentId}`;
   try {
+    const actor = await assertAuthorizedMutation('judge:assign');
     const assignSnap = await getDoc(doc(db, 'judgeAssignments', assignmentId));
     if (assignSnap?.exists()) {
       const assignData = assignSnap.data() as JudgeAssignment | undefined;
+      let hackData: Hackathon | null = null;
       if (assignData?.hackathonId) {
-        await assertHackathonOpenForJudging(assignData.hackathonId);
+        hackData = await assertHackathonOpenForJudging(assignData.hackathonId);
       }
+      enforceSyncActorAuthorization(actor, 'judge:assign', {
+        organizerId: assignData?.organizerId || hackData?.organizerId,
+        hackathonStatus: hackData?.status,
+        resultsPublished: hackData?.resultsPublished
+      });
     }
     const targetsSnap = await getDocs(
       collection(db, 'judgeAssignments', assignmentId, 'targets')
@@ -3397,7 +3804,14 @@ export async function saveCriterionScoreDraft(params: {
 }): Promise<void> {
   const path = `evaluations/${params.evaluationId}/criteria/${params.criterion.criterionId}`;
   try {
-    await assertHackathonOpenForJudging(params.hackathonId);
+    const hackData = await assertHackathonOpenForJudging(params.hackathonId);
+    await assertAuthorizedMutation('judge:score', {
+      organizerId: hackData?.organizerId,
+      hackathonStatus: hackData?.status,
+      resultsPublished: hackData?.resultsPublished,
+      expectedActorUid: params.judgeId,
+      requireSelfWhenNonAdmin: params.judgeId
+    });
     const ref = doc(db, 'evaluations', params.evaluationId, 'criteria', params.criterion.criterionId);
     const existing = await getDoc(ref);
     const payload = {
@@ -3429,12 +3843,20 @@ export async function deleteCriterionScoreDraft(
 ): Promise<void> {
   const path = `evaluations/${evaluationId}/criteria/${criterionId}`;
   try {
+    const actor = await assertAuthorizedMutation('judge:score');
     const evalSnap = await getDoc(doc(db, 'evaluations', evaluationId));
     if (evalSnap?.exists()) {
       const evalData = evalSnap.data() as Evaluation | undefined;
+      let hackData: Hackathon | null = null;
       if (evalData?.hackathonId) {
-        await assertHackathonOpenForJudging(evalData.hackathonId);
+        hackData = await assertHackathonOpenForJudging(evalData.hackathonId);
       }
+      enforceSyncActorAuthorization(actor, 'judge:score', {
+        organizerId: evalData?.organizerId || hackData?.organizerId,
+        hackathonStatus: hackData?.status,
+        resultsPublished: hackData?.resultsPublished,
+        requireSelfWhenNonAdmin: evalData?.judgeId
+      });
     }
     await deleteDoc(doc(db, 'evaluations', evaluationId, 'criteria', criterionId));
   } catch (err) {
@@ -3452,6 +3874,11 @@ export async function saveEvaluation(
   const id = `${evaluation.submissionId}_${evaluation.judgeId}`;
   const path = `evaluations/${id}`;
   try {
+    const actor = await assertAuthorizedMutation('judge:score', {
+      organizerId: evaluation.organizerId,
+      expectedActorUid: evaluation.judgeId,
+      requireSelfWhenNonAdmin: evaluation.judgeId
+    });
     const parentRef = doc(db, 'evaluations', id);
     const conflict = Boolean(evaluation.conflictOfInterest);
     const submitFinal = evaluation.status === 'submitted';
@@ -3500,13 +3927,19 @@ export async function saveEvaluation(
     }
 
     const existing = await getDoc(parentRef);
-    if (existing.exists()) {
+    if (existing.exists() && typeof existing.data === 'function') {
       const existingData = existing.data() as Evaluation | undefined;
       if (existingData?.status === 'submitted') {
         throw new Error('Final submitted evaluations are immutable and locked by Firestore security rules.');
       }
     }
     const hackData = await assertHackathonOpenForJudging(evaluation.hackathonId);
+    enforceSyncActorAuthorization(actor, 'judge:score', {
+      organizerId: hackData?.organizerId || evaluation.organizerId,
+      hackathonStatus: hackData?.status,
+      resultsPublished: hackData?.resultsPublished,
+      requireSelfWhenNonAdmin: evaluation.judgeId
+    });
     if (hackData?.organizerId && hackData.organizerId === evaluation.judgeId) {
       throw new Error('Hackathon organizers cannot evaluate submissions in their own hackathon.');
     }
@@ -3856,6 +4289,9 @@ export async function saveHackathonResults(
 ): Promise<void> {
   const path = `hackathonResults/${results.hackathonId}`;
   try {
+    const actor = await assertAuthorizedMutation('results:publish', {
+      organizerId: results.organizerId
+    });
     const rawList = Array.isArray(results.rankings) ? results.rankings : [];
     const seenIds = new Set<string>();
     const normalizedList: RankedSubmissionResult[] = [];
@@ -3877,6 +4313,15 @@ export async function saveHackathonResults(
 
     const parentRef = doc(db, 'hackathonResults', results.hackathonId);
     const existing = await getDoc(parentRef);
+    const existingData =
+      existing.exists() && typeof existing.data === 'function'
+        ? (existing.data() as Partial<HackathonResults>)
+        : undefined;
+    enforceSyncActorAuthorization(actor, 'results:publish', {
+      organizerId: existingData?.organizerId || results.organizerId,
+      hackathonStatus: existingData?.published ? 'completed' : undefined,
+      resultsPublished: Boolean(existingData?.published)
+    });
     const existingEntriesDocs = await fetchAllDocs(
       `hackathonResults/${results.hackathonId}/entries`,
       [],
@@ -4099,6 +4544,10 @@ export async function getHackathonResults(hackathonId: string): Promise<Hackatho
 export async function createNotification(
   notif: Omit<AppNotification, 'id' | 'read' | 'createdAt'>
 ): Promise<void> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid) {
+    throw new Error('Authentication required: user must be signed in to create a notification.');
+  }
   const id = generateFirestoreId('ntf');
   const path = `notifications/${id}`;
   const rawLink = sanitizeString(notif.link || '/app', 200);
@@ -4294,6 +4743,16 @@ export function subscribeUserNotifications(
 export async function markNotificationRead(notificationId: string): Promise<void> {
   const path = `notifications/${notificationId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: user must be signed in to modify notifications.');
+    }
+    const notifSnap = await getDoc(doc(db, 'notifications', notificationId));
+    if (!notifSnap.exists()) return;
+    const notif = notifSnap.data() as AppNotification;
+    if (!actor.isAdmin && notif.userId !== actor.actorUid) {
+      throw new Error('Forbidden: you can only modify your own notifications.');
+    }
     await updateDoc(doc(db, 'notifications', notificationId), { read: true });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -4303,6 +4762,16 @@ export async function markNotificationRead(notificationId: string): Promise<void
 export async function deleteNotification(notificationId: string): Promise<void> {
   const path = `notifications/${notificationId}`;
   try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: user must be signed in to delete notifications.');
+    }
+    const notifSnap = await getDoc(doc(db, 'notifications', notificationId));
+    if (!notifSnap.exists()) return;
+    const notif = notifSnap.data() as AppNotification;
+    if (!actor.isAdmin && notif.userId !== actor.actorUid) {
+      throw new Error('Forbidden: you can only delete your own notifications.');
+    }
     await deleteDoc(doc(db, 'notifications', notificationId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -4313,6 +4782,13 @@ export async function deleteNotification(notificationId: string): Promise<void> 
 export async function recordAuditLog(
   entry: Omit<AuditLogEntry, 'id' | 'createdAt'>
 ): Promise<void> {
+  const actor = await resolveActorRoleContext(entry.actorId);
+  if (!actor.actorUid) {
+    throw new Error('Authentication required: user must be signed in to record audit logs.');
+  }
+  if (!actor.isAdmin && entry.actorId !== actor.actorUid) {
+    throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+  }
   const id = generateFirestoreId('aud');
   const path = `auditLogs/${id}`;
   try {
@@ -4399,7 +4875,14 @@ export async function adminListAuditLogsPage(params: {
 export async function recordAIUsageInFirestore(
   usage: Omit<AIUsageRecord, 'createdAt'>
 ): Promise<void> {
-  if (!auth?.currentUser?.emailVerified) {
+  const actor = await resolveActorRoleContext(usage.userId);
+  if (!actor.actorUid) {
+    return;
+  }
+  if (!actor.isAdmin && usage.userId !== actor.actorUid) {
+    throw new Error('Forbidden: AI usage record userId must match the authenticated user.');
+  }
+  if (actor.emailVerified === false) {
     return;
   }
   const path = `aiUsage/${usage.id}`;
@@ -4454,8 +4937,19 @@ export async function saveSponsorRecord(
   const id = sponsor.id || generateFirestoreId('spn');
   const path = `sponsors/${id}`;
   try {
-    const isNew = !sponsor.id;
     const isOrganizer = Boolean(options?.asApprovedOrganizer);
+    if (isOrganizer) {
+      await assertAuthorizedMutation('hackathon:mutate', {
+        organizerId: sponsor.organizerId
+      });
+    } else {
+      await assertAuthorizedMutation('sponsor:request', {
+        organizerId: sponsor.organizerId,
+        expectedActorUid: sponsor.sponsorUserId,
+        requireSelfWhenNonAdmin: sponsor.sponsorUserId
+      });
+    }
+    const isNew = !sponsor.id;
     if (isNew) {
       await setDoc(doc(db, 'sponsors', id), {
         id,
@@ -4492,6 +4986,16 @@ export async function reviewSponsorRequest(params: {
 }): Promise<void> {
   const path = `sponsors/${params.sponsorId}`;
   try {
+    const actor = await assertAuthorizedMutation('registration:review');
+    if (actor.hasRoleSnapshot && isLiveFirestoreDb()) {
+      const spSnap = await getDoc(doc(db, 'sponsors', params.sponsorId)).catch(() => null);
+      if (spSnap?.exists()) {
+        const spData = spSnap.data() as Partial<SponsorRecord>;
+        enforceSyncActorAuthorization(actor, 'registration:review', {
+          organizerId: spData.organizerId
+        });
+      }
+    }
     await updateDoc(doc(db, 'sponsors', params.sponsorId), {
       status: params.status,
       tier: params.tier,

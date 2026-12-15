@@ -15,6 +15,7 @@ import type {
 import { isValidHttpUrl } from '../utils/validation';
 import {
   BTN_PRIMARY_CLS,
+  CARD_CLS,
   INPUT_CLS,
   PageHeader,
   SELECT_CLS,
@@ -192,8 +193,8 @@ export function ProfilePage() {
       {statusMsg && <StatusAlert tone="success">{statusMsg}</StatusAlert>}
 
       <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+        <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
             {locale === 'ar' ? 'الهوية المهنية والمهارات' : 'Builder Identity & Skills'}
           </h2>
 
@@ -322,7 +323,7 @@ export function ProfilePage() {
               maxLength={1000}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+              className={INPUT_CLS}
             />
           </div>
 
@@ -421,11 +422,11 @@ export function ProfilePage() {
         </div>
 
         {/* Private Settings & AI Cloud Consent */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-4 shadow-sm">
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+        <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
             {locale === 'ar' ? 'إعدادات الخصوصية وموافقة الذكاء السحابي' : 'Privacy & Hybrid AI Consent'}
           </h2>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {locale === 'ar' ? 'البريد الإلكتروني الخاص:' : 'Private Email:'}{' '}
             <span className="font-mono text-slate-800 dark:text-slate-200">{user?.email}</span>
           </div>
@@ -435,15 +436,15 @@ export function ProfilePage() {
               type="checkbox"
               checked={aiCloudConsent}
               onChange={(e) => setAiCloudConsent(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 dark:border-[#3B82F6]/30 text-[#8B5CF6] focus:ring-[#8B5CF6]"
             />
             <span>
-              <span className="font-medium text-slate-900 dark:text-white block">
+              <span className="font-medium text-slate-900 dark:text-[#F8FAFC] block">
                 {locale === 'ar'
                   ? 'السماح بإرسال سياق المشروع إلى الذكاء الاصطناعي السحابي عند الحاجة'
                   : 'Allow Cloud Gemini AI processing when on-device inference is unavailable or cloud mode is selected'}
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {locale === 'ar'
                   ? 'عند إلغاء التحديد، ستقتصر طلبات الذكاء الاصطناعي على وضع الجهاز المحلي فقط.'
                   : 'When disabled, cloud-routed AI requests are blocked until you explicitly consent.'}
@@ -456,9 +457,9 @@ export function ProfilePage() {
               type="checkbox"
               checked={notificationsEnabled}
               onChange={(e) => setNotificationsEnabled(e.target.checked)}
-              className="h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="h-5 w-5 shrink-0 rounded border-slate-300 dark:border-[#3B82F6]/30 text-[#8B5CF6] focus:ring-[#8B5CF6]"
             />
-            <span className="font-medium text-slate-900 dark:text-white">
+            <span className="font-medium text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar' ? 'تفعيل الإشعارات داخل التطبيق' : 'Enable in-app Firestore notifications'}
             </span>
           </label>
@@ -470,10 +471,10 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setLocale('en')}
-              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-colors ${
+              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'en'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                  : 'border border-slate-300 dark:border-[#3B82F6]/25 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#070E1C]'
               }`}
             >
               English (LTR)
@@ -481,10 +482,10 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setLocale('ar')}
-              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-colors ${
+              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'ar'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                  : 'border border-slate-300 dark:border-[#3B82F6]/25 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#070E1C]'
               }`}
             >
               العربية (RTL)

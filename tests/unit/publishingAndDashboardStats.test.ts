@@ -35,7 +35,7 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
   return {
     ...actual,
     db: {},
-    auth: { currentUser: { uid: 'org_1', email: 'org@example.com' } }
+    auth: { currentUser: { uid: 'org_1', email: 'org@example.com', emailVerified: true } }
   };
 });
 
@@ -43,7 +43,8 @@ import {
   listPublishedHackathons,
   normalizeHackathonDoc,
   runHackathonsDiagnostics,
-  saveHackathon
+  saveHackathon,
+  setActorAuthorizationContext
 } from '../../src/services/firebase/firestoreService';
 
 function buildDraftInput(overrides: Partial<Omit<Hackathon, 'createdAt' | 'updatedAt'>> = {}) {
@@ -81,6 +82,12 @@ describe('Organizer Publishing Lifecycle, Doc Normalization & Diagnostics (Mocke
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValue({ exists: () => false });
+    setActorAuthorizationContext({
+      uid: 'org_1',
+      isAdmin: false,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
   });
 
   it('creates a draft hackathon with organizerName fallback and transitions draft -> published via updateDoc', async () => {

@@ -53,6 +53,7 @@ import {
   isHackathonJudgingLocked,
   saveCriterionScoreDraft,
   saveEvaluation,
+  setActorAuthorizationContext,
   updateJudgeAssignmentResponse
 } from '../../src/services/firebase/firestoreService';
 
@@ -88,6 +89,12 @@ describe('Judging & Judge Assignment Closure Lock (Strict AND: status === comple
     mockUpdateDoc.mockResolvedValue(undefined);
     mockDeleteDoc.mockResolvedValue(undefined);
     mockGetDocs.mockResolvedValue({ docs: [] });
+    setActorAuthorizationContext({
+      uid: 'actor_1',
+      isAdmin: true,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
   });
 
   it.each(STATE_MATRIX)(

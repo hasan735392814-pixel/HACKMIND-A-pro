@@ -5,6 +5,7 @@ import { Download, ExternalLink, FolderGit2, History, ShieldCheck } from 'lucide
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   EmptyStateCard,
   PageHeader,
   StatusAlert,
@@ -1462,8 +1463,8 @@ function EvidenceJudgingPageInner() {
 
       {/* Judge Assignments Acceptance & Assignment-Level COI */}
       {assignments.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 sm:p-5 space-y-3 text-xs shadow-sm">
-          <div className="font-semibold text-slate-900 dark:text-white">
+        <section className={`${CARD_CLS} p-4 sm:p-5 space-y-3 text-xs`}>
+          <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
             {isAr
               ? `مهام التحكيم (${assignments.length})`
               : `Judging Assignments (${assignments.length})`}
@@ -1475,7 +1476,7 @@ function EvidenceJudgingPageInner() {
             return (
               <div
                 key={a.id}
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/60 first:border-t-0 first:pt-0"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-[#3B82F6]/15 first:border-t-0 first:pt-0"
               >
                 <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
                   <span className="font-semibold text-slate-900 dark:text-white">{hackTitle}</span>
@@ -1578,7 +1579,7 @@ function EvidenceJudgingPageInner() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Submission Selector Sidebar */}
-          <aside className="xl:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3 shadow-sm">
+          <aside className={`xl:col-span-3 ${CARD_CLS} p-4 space-y-3`}>
             {(() => {
               const assignedSet = new Set(assignedSubmissionIds);
               const assignedQueue = submissions.filter((s) => assignedSet.has(s.id));
@@ -1608,19 +1609,19 @@ function EvidenceJudgingPageInner() {
                     onClick={() => handleSelectSubmission(sub)}
                     className={`w-full min-h-[48px] text-start py-3 px-3 rounded-xl transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
                       selected
-                        ? 'bg-indigo-600/10 text-indigo-700 dark:text-indigo-300 border-s-2 border-indigo-600'
-                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+                        ? 'bg-gradient-to-r from-[#8B5CF6]/20 via-[#6366F1]/15 to-[#3B82F6]/10 text-[#6366F1] dark:text-[#F8FAFC] border-s-2 border-[#06B6DA]'
+                        : 'hover:bg-slate-100 dark:hover:bg-[#13203B]/70 text-slate-800 dark:text-[#F8FAFC]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold truncate">{sub.title}</span>
                       {readOnlyOversight && (
-                        <span className="shrink-0 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        <span className="shrink-0 rounded bg-slate-100 dark:bg-[#070E1C] px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {isAr ? 'مراقبة' : 'Oversight'}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-[#94A3B8] font-mono">
                       <span className="truncate">{sub.teamName || sub.teamId}</span>
                       <span>·</span>
                       <span>{sub.track || 'General'}</span>
@@ -1631,7 +1632,7 @@ function EvidenceJudgingPageInner() {
                             className={
                               displayStatus === 'approved'
                                 ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                                : 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                                : 'text-[#6366F1] dark:text-[#06B6DA] font-semibold'
                             }
                           >
                             {displayScore.toFixed(1)}/100 ({displayStatus})
@@ -1645,8 +1646,8 @@ function EvidenceJudgingPageInner() {
 
               return (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                    <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#3B82F6]/20 pb-2.5">
+                    <h2 className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
                       {assignedQueue.length > 0
                         ? isAr
                           ? 'مشاريع التحكيم المسندة'
@@ -1655,17 +1656,17 @@ function EvidenceJudgingPageInner() {
                           ? 'المشاريع المتاحة'
                           : 'Submissions'}
                     </h2>
-                    <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                    <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-[#F8FAFC]">
                       {assignedQueue.length > 0 ? assignedQueue.length : submissions.length}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[260px] xl:max-h-[540px] overflow-y-auto space-y-2">
+                  <div className="divide-y divide-slate-200 dark:divide-[#3B82F6]/15 max-h-[260px] xl:max-h-[540px] overflow-y-auto space-y-2">
                     {assignedQueue.map((sub) => renderSubButton(sub, false))}
                     {oversightQueue.length > 0 && (
                       <div className="pt-2 space-y-1">
                         {assignedQueue.length > 0 && (
-                          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#94A3B8]">
                             {isAr ? 'مراقبة المنظّم (للقراءة فقط)' : 'Organizer Oversight (Read-Only)'}
                           </div>
                         )}
@@ -1682,10 +1683,10 @@ function EvidenceJudgingPageInner() {
           {sanitizedSubmission && activeEvaluation && eligibilityReport && (
             <div className="xl:col-span-9 space-y-5 min-w-0">
               {/* Sanitized Project Summary (Strictly Zero Video URL/Player) */}
-              <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
+              <section className={`${CARD_CLS} p-5 space-y-3`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
-                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-[#F8FAFC]">
                       {sanitizedSubmission.title}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
@@ -1841,11 +1842,11 @@ function EvidenceJudgingPageInner() {
                       ? 'غير محدد'
                       : 'N/A';
                 return (
-                  <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <section className={`${CARD_CLS} p-5 space-y-4`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
                       <div className="flex items-center gap-2">
-                        <History className="h-4 w-4 text-indigo-500" />
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        <History className="h-4 w-4 text-[#8B5CF6] dark:text-[#06B6DA]" />
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                           {isAr
                             ? 'سجل تدقيق التقييم ومصدر الأدلة'
                             : 'Evaluation Audit Trail & Checkpoint Provenance'}
@@ -1862,11 +1863,11 @@ function EvidenceJudgingPageInner() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C]/80 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {isAr ? 'ملف المعايير النشط' : 'Active Rubric Profile'}
                         </div>
-                        <div className="font-semibold text-slate-900 dark:text-white">
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                           {isCustomRubric
                             ? isAr
                               ? 'معايير مخصصة'
@@ -1876,13 +1877,13 @@ function EvidenceJudgingPageInner() {
                               : 'Official 4-Criteria'}{' '}
                           ({activeCriteria.length}/8)
                         </div>
-                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 truncate">
+                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#94A3B8] truncate">
                           {activeCriteriaVersion}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C]/80 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {isAr ? 'حالة الحفظ في Firestore' : 'Firestore Evaluation Lifecycle'}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1897,34 +1898,34 @@ function EvidenceJudgingPageInner() {
                           >
                             {remoteEval?.status || (isAr ? 'غير محفوظ سحابياً' : 'unsaved')}
                           </StatusChip>
-                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-[#94A3B8]">
                             {activeEvaluation.syncState}
                           </span>
                         </div>
-                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 truncate">
+                        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#94A3B8] truncate">
                           {activeEvaluation.approvedAt || activeEvaluation.updatedAt || '—'}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C]/80 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {isAr ? 'مصدر الأدلة ونقطة الاستئناف' : 'Evidence & Checkpoint Provenance'}
                         </div>
-                        <div className="font-semibold text-slate-900 dark:text-white font-mono text-[11px] tabular-nums">
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] font-mono text-[11px] tabular-nums">
                           {commitShaShort} ·{' '}
                           {activeBundle?.evidenceCollectorVersion ||
                             activeCheckpoint?.evidenceCollectorVersion ||
                             EVIDENCE_COLLECTOR_VERSION}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
                           {isAr
                             ? `نقطة الاستئناف: ${activeCheckpoint?.status || 'لا توجد'} · نسخ محفوظة: ${preservedCount}`
                             : `Checkpoint: ${activeCheckpoint?.status || 'NONE'} · ${preservedCount} archived snapshot(s)`}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C]/80 p-3 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {isAr ? 'الامتثال وتعارض المصالح' : 'Integrity & COI Declaration'}
                         </div>
                         <div>

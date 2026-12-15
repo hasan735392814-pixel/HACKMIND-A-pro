@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
-import { Sparkles, UserPlus, Users, XCircle } from 'lucide-react';
+import { Crown, Sparkles, UserPlus, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -14,13 +14,13 @@ import {
   respondToTeamInvitation,
   sendTeamInvitation
 } from '../services/firebase/firestoreService';
-import { executeHybridInference } from '../services/hybridAI/inferenceManager';
-import { buildTaskPrompt } from '../services/hybridAI/promptRegistry';
-import type { HybridExecutionResult } from '../services/hybridAI/types';
 import {
   computeFairTeammateMatches,
   type TeammateMatchRecommendation
 } from '../services/matching/teamMatching';
+import { executeHybridInference } from '../services/hybridAI/inferenceManager';
+import { buildTaskPrompt } from '../services/hybridAI/promptRegistry';
+import type { HybridExecutionResult } from '../services/hybridAI/types';
 import type { Hackathon, Team, TeamInvitation, UserProfile } from '../types/domain';
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
@@ -28,6 +28,7 @@ import { formatActionableError } from '../utils/registrationResolution';
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   EmptyStateCard,
   PageHeader,
   SELECT_CLS,
@@ -35,6 +36,7 @@ import {
   StatusChip
 } from '../components/common/SaaSUi';
 import { formatAvailability, formatInvitationStatus } from '../i18n/statusLabels';
+import { resolveEffectiveRole } from '../services/auth/rbac';
 
 interface AIMatchAnalysis {
   compatibilityScore?: number;
@@ -44,8 +46,13 @@ interface AIMatchAnalysis {
 }
 
 export function TeamsMatchingPage() {
-  const { user, profile, privateInfo, emailVerified, updateCloudConsent } = useAuth();
+  const { user, profile, isAdmin, privateInfo, emailVerified, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+  const isSupervisory = effectiveRole === 'admin' || effectiveRole === 'organizer';
 
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [myTeams, setMyTeams] = useState<Team[]>([]);
@@ -112,6 +119,7 @@ export function TeamsMatchingPage() {
   }, [applyMatchingData, fetchMatchingData, emailVerified]);
 
   const selectedTeam = myTeams.find((tm) => tm.id === selectedTeamId) || myTeams[0] || null;
+  const isSelectedTeamLeader = Boolean(selectedTeam && user && selectedTeam.leaderId === user.uid);
   const matches = useMemo(
     () => (profile ? computeFairTeammateMatches(profile, candidates, selectedTeam) : []),
     [profile, candidates, selectedTeam]
@@ -303,7 +311,28 @@ export function TeamsMatchingPage() {
         icon={<Users className="h-5 w-5" />}
       />
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 shadow-sm">
+      {isSupervisory && (
+        <StatusAlert
+          tone="info"
+          action={
+            <Link to={effectiveRole === 'admin' ? '/app/admin' : '/app/organizer'} className={BTN_SECONDARY_CLS}>
+              {effectiveRole === 'admin'
+                ? locale === 'ar'
+                  ? 'لوحة الإدارة'
+                  : 'Admin Console'
+                : locale === 'ar'
+                  ? 'استوديو المنظمين'
+                  : 'Organizer Studio'}
+            </Link>
+          }
+        >
+          {locale === 'ar'
+            ? 'وضع الإشراف الإداري/التنظيمي: هذه الصفحة مخصصة لتكوين فرق المشاركين، وتتم إدارة فرق الفعاليات من استوديو المنظمين.'
+            : 'Supervisory oversight mode: team formation and invitations apply to participant builders; manage competition teams from Organizer Studio.'}
+        </StatusAlert>
+      )}
+
+      <div className={`${CARD_CLS} p-4`}>
         <InferenceModeSelector
           mode={aiMode}
           onChange={setAiMode}
@@ -316,8 +345,8 @@ export function TeamsMatchingPage() {
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Invitations */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
-        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+      <div className={`${CARD_CLS} p-5 space-y-3`}>
+        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
           {locale === 'ar' ? 'دعوات الفرق' : 'Team Invitations'} ({invitations.length})
         </h2>
         {invitations.length === 0 ? (
@@ -339,7 +368,7 @@ export function TeamsMatchingPage() {
               return (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -406,26 +435,42 @@ export function TeamsMatchingPage() {
             {visibleMatches.length})
           </h2>
           {myTeams.length > 0 ? (
-            <select
-              value={selectedTeamId}
-              onChange={(e) => setSelectedTeamId(e.target.value)}
-              className={SELECT_CLS}
-            >
-              {myTeams.map((tm) => (
-                <option key={tm.id} value={tm.id}>
-                  {locale === 'ar' ? 'دعوة إلى:' : 'Invite for:'} {tm.name} ({tm.memberIds.length}
-                  {selectedTeamHackathon && tm.id === selectedTeam?.id
-                    ? `/${selectedTeamHackathon.maxTeamSize}`
-                    : ''}
-                  )
-                </option>
-              ))}
-            </select>
-          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                className={SELECT_CLS}
+              >
+                {myTeams.map((tm) => (
+                  <option key={tm.id} value={tm.id}>
+                    {locale === 'ar' ? 'دعوة إلى:' : 'Invite for:'} {tm.name} ({tm.memberIds.length}
+                    {selectedTeamHackathon && tm.id === selectedTeam?.id
+                      ? `/${selectedTeamHackathon.maxTeamSize}`
+                      : ''}
+                    )
+                  </option>
+                ))}
+              </select>
+              {selectedTeam && (
+                <StatusChip tone={isSelectedTeamLeader ? 'accent' : 'neutral'}>
+                  <Crown className="h-3 w-3" />
+                  <span>
+                    {isSelectedTeamLeader
+                      ? locale === 'ar'
+                        ? 'قائد الفريق'
+                        : 'Team Leader'
+                      : locale === 'ar'
+                        ? 'عضو فريق'
+                        : 'Team Member'}
+                  </span>
+                </StatusChip>
+              )}
+            </div>
+          ) : !isSupervisory ? (
             <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
               {locale === 'ar' ? 'أنشئ فريقاً في مساحة المشاركين' : 'Create a team in Builder Workspace'}
             </Link>
-          )}
+          ) : null}
         </div>
 
         {visibleMatches.length === 0 ? (
@@ -458,7 +503,7 @@ export function TeamsMatchingPage() {
               return (
                 <div
                   key={m.candidate.uid}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
+                  className={`${CARD_CLS} p-5 space-y-3`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -488,7 +533,7 @@ export function TeamsMatchingPage() {
                   </ul>
 
                   {aiForUid === m.candidate.uid && aiResult && (
-                    <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[#3B82F6]/20">
                       <InferenceResultBanner result={aiResult} />
                       {aiResult.ok && aiResult.data && (
                         <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
@@ -534,7 +579,7 @@ export function TeamsMatchingPage() {
                     <button
                       type="button"
                       onClick={() => setDismissedIds((prev) => [...prev, m.candidate.uid])}
-                      className="inline-flex items-center justify-center rounded-xl px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+                      className="inline-flex items-center justify-center rounded-xl px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-[#13203B] hover:text-slate-900 dark:hover:text-white transition-colors"
                     >
                       {locale === 'ar' ? 'تجاهل' : 'Ignore'}
                     </button>

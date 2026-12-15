@@ -22,7 +22,7 @@ import { listPublishedHackathons } from '../services/firebase/firestoreService';
 import type { Hackathon } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { SafeImage } from '../components/common/SafeImage';
-import { StatusChip } from '../components/common/SaaSUi';
+import { BTN_PRIMARY_CLS, CARD_CLS, StatusChip } from '../components/common/SaaSUi';
 import { formatHackathonMode, formatHackathonStatus } from '../i18n/statusLabels';
 import { formatActionableError } from '../utils/registrationResolution';
 import { formatTimestampDateTime } from '../utils/timestamps';
@@ -165,31 +165,31 @@ export function LandingPage() {
           : t.landing.footerContact;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#070B14] dark:text-slate-100">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#081020] dark:text-[#F8FAFC] ml-ambient-canvas">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#070B14]/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-[#3B82F6]/20 bg-white/90 dark:bg-[#081020]/90 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <Link to="/" className="whitespace-nowrap shrink-0">
             <BrandLogo />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <a href="#discover" className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-[#94A3B8]">
+            <a href="#discover" className="hover:text-slate-950 dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0">
               {t.nav.discover}
             </a>
-            <a href="#hybrid-ai" className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#hybrid-ai" className="hover:text-slate-950 dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0">
               {t.nav.architecture}
             </a>
-            <a href="#roles" className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#roles" className="hover:text-slate-950 dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0">
               {t.nav.roles}
             </a>
-            <a href="#faq" className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#faq" className="hover:text-slate-950 dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0">
               {t.nav.faq}
             </a>
             <button
               type="button"
               onClick={toggleLocale}
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-950 dark:hover:text-[#06B6DA] transition-colors whitespace-nowrap shrink-0"
             >
               {locale === 'en' ? 'العربية' : 'English'}
             </button>
@@ -198,7 +198,7 @@ export function LandingPage() {
           <div className="flex items-center gap-3 shrink-0">
             <Link
               to={user ? '/app' : '/auth'}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-white hover:bg-indigo-500 transition-colors whitespace-nowrap shrink-0"
+              className={BTN_PRIMARY_CLS}
             >
               <span>{user ? t.nav.workspace : t.nav.signIn}</span>
               <ArrowIcon className="h-3.5 w-3.5" />
@@ -209,16 +209,16 @@ export function LandingPage() {
 
       {/* Hero Section */}
       <section className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-10 pb-16 lg:pt-16 lg:pb-20">
-        {/* Ambient Atmospheric Neon Glows (Dark Navy / Electric Blue / Purple) */}
+        {/* Ambient Atmospheric Neon Glows */}
         <div className="pointer-events-none absolute -top-16 inset-x-0 h-96 overflow-hidden -z-10">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[360px] bg-gradient-to-b from-blue-600/15 via-purple-600/10 to-transparent blur-3xl opacity-70 dark:opacity-90" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[360px] bg-gradient-to-b from-[#8B5CF6]/20 via-[#3B82F6]/12 to-transparent blur-3xl opacity-75 dark:opacity-95" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Left Column: Value Proposition & CTAs */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="inline-flex items-center gap-2 self-start rounded-md border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <div className="inline-flex items-center gap-2 self-start rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 px-3.5 py-1.5 text-xs font-semibold text-[#6366F1] dark:text-[#C4B5FD]">
+              <Sparkles className="h-3.5 w-3.5 text-[#06B6DA] shrink-0" />
               <span>
                 {locale === 'ar'
                   ? 'منصة الهاكاثونات التجارية الرائدة · الإصدار الاحترافي'
@@ -226,49 +226,49 @@ export function LandingPage() {
               </span>
             </div>
 
-            <h1 className="font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12] text-[clamp(2.25rem,4.2vw,3.6rem)] text-balance">
+            <h1 className="font-display font-extrabold tracking-tight text-slate-900 dark:text-[#F8FAFC] leading-[1.12] text-[clamp(2.25rem,4.2vw,3.6rem)] text-balance">
               {t.landing.heroTitle}
             </h1>
 
-            <p className="text-base sm:text-lg leading-relaxed text-slate-600 dark:text-slate-300 max-w-xl">
+            <p className="text-base sm:text-lg leading-relaxed text-slate-600 dark:text-[#94A3B8] max-w-xl">
               {t.landing.heroSubtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1">
               <Link
                 to={user ? '/app' : '/auth'}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3.5 min-h-[48px] text-sm font-semibold text-white shadow-lg shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500 transition-all whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] px-6 py-3.5 min-h-[48px] text-sm font-semibold text-[#F8FAFC] shadow-[0_10px_28px_-6px_rgba(99,102,241,0.58)] hover:brightness-110 transition-all whitespace-nowrap"
               >
                 <span>{t.landing.heroPrimaryCta}</span>
                 <ArrowIcon className="h-4 w-4" />
               </Link>
               <a
                 href="#discover"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700/80 bg-white/50 dark:bg-slate-900/40 backdrop-blur px-6 py-3.5 min-h-[48px] text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-[#3B82F6]/35 bg-white/75 dark:bg-[#0D1629]/85 backdrop-blur px-6 py-3.5 min-h-[48px] text-sm font-semibold text-slate-800 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:border-[#8B5CF6]/55 dark:hover:bg-[#13203B] transition-all whitespace-nowrap"
               >
                 {t.landing.heroSecondaryCta}
               </a>
               <button
                 type="button"
                 onClick={toggleLocale}
-                className="md:hidden min-h-[44px] text-xs font-semibold text-indigo-600 dark:text-indigo-400 px-3 py-2"
+                className="md:hidden min-h-[44px] text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] px-3 py-2"
               >
                 {locale === 'en' ? 'التبديل إلى العربية' : 'Switch to English'}
               </button>
             </div>
 
             {/* Platform Powered-By Indicators */}
-            <div className="pt-2 flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                <Cpu className="h-3.5 w-3.5 text-blue-500" />
+            <div className="pt-2 flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-[#94A3B8]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-[#F8FAFC]">
+                <Cpu className="h-3.5 w-3.5 text-[#06B6DA]" />
                 <span>Gemini Nano On-Device AI</span>
               </span>
-              <span aria-hidden="true" className="text-slate-400">·</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                <Cloud className="h-3.5 w-3.5 text-purple-500" />
+              <span aria-hidden="true" className="text-slate-400 dark:text-[#94A3B8]/60">·</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-[#F8FAFC]">
+                <Cloud className="h-3.5 w-3.5 text-[#8B5CF6]" />
                 <span>Firebase AI Logic</span>
               </span>
-              <span aria-hidden="true" className="text-slate-400">·</span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-[#94A3B8]/60">·</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'تحكيم بشري مستند إلى الأدلة' : 'Evidence-Based Human Judging'}</span>
@@ -278,8 +278,8 @@ export function LandingPage() {
 
           {/* Right Column: Official HACKMIND AI PRO Branding Hero Visual */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="relative w-full max-w-2xl rounded-2xl border border-blue-500/30 dark:border-blue-400/25 bg-[#060A14] p-1.5 shadow-[0_0_50px_-15px_rgba(59,130,246,0.35)] dark:shadow-[0_0_60px_-15px_rgba(139,92,246,0.25)] group transition-all duration-300">
-              <div className="relative w-full overflow-hidden rounded-xl aspect-[3/2] bg-[#070B14]">
+            <div className="relative w-full max-w-2xl rounded-2xl border border-[#3B82F6]/30 bg-[#081020] p-1.5 shadow-[0_0_55px_-14px_rgba(59,130,246,0.42)] dark:shadow-[0_0_65px_-14px_rgba(139,92,246,0.34)] group transition-all duration-300">
+              <div className="relative w-full overflow-hidden rounded-xl aspect-[3/2] bg-[#081020]">
                 <SafeImage
                   src={OFFICIAL_HERO_COVER_PNG}
                   webpSrc={OFFICIAL_HERO_COVER_WEBP}
@@ -295,20 +295,20 @@ export function LandingPage() {
                 />
 
                 {/* Subtle Bottom Ambient Gradient Scrim */}
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060A14]/90 via-transparent to-transparent" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#081020]/90 via-transparent to-transparent" />
 
                 {/* Floating Caption & Fullscreen Trigger */}
-                <div className="absolute bottom-3 inset-x-3 sm:bottom-4 sm:inset-x-4 flex items-center justify-between gap-2 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 px-3.5 py-2 text-xs text-slate-200">
+                <div className="absolute bottom-3 inset-x-3 sm:bottom-4 sm:inset-x-4 flex items-center justify-between gap-2 rounded-xl bg-[#081020]/85 backdrop-blur-md border border-[#3B82F6]/25 px-3.5 py-2 text-xs text-[#F8FAFC]">
                   <div className="flex items-center gap-2 truncate">
-                    <Sparkles className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                    <span className="font-semibold text-white truncate">
+                    <Sparkles className="h-3.5 w-3.5 text-[#06B6DA] shrink-0" />
+                    <span className="font-semibold text-[#F8FAFC] truncate">
                       {locale === 'ar' ? 'الهوية البصرية الرسمية · HACKMIND AI PRO' : 'Official Brand Visual · HACKMIND AI PRO'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPreviewArtworkModal(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600/40 hover:bg-blue-600/70 border border-blue-400/30 px-2.5 py-1.5 min-h-[36px] text-[11px] font-semibold text-white transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6]/35 hover:bg-[#3B82F6]/65 border border-[#06B6DA]/35 px-2.5 py-1.5 min-h-[36px] text-[11px] font-semibold text-[#F8FAFC] transition-colors shrink-0"
                     aria-label={locale === 'ar' ? 'تكبير الغلاف الرسمي' : 'View full-size cover artwork'}
                   >
                     <Maximize2 className="h-3 w-3" />
@@ -322,64 +322,64 @@ export function LandingPage() {
 
         {/* 4 Core Pillars Strip */}
         <div className="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0B1120]/70 backdrop-blur p-4 transition-all hover:border-blue-500/40 dark:hover:border-blue-400/40 group">
+          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#3B82F6]/45 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#3B82F6]/25 bg-[#3B82F6]/12 text-[#3B82F6] dark:text-[#06B6DA] group-hover:scale-105 transition-transform">
                 <Rocket className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
                   {locale === 'ar' ? 'إدارة الهاكاثونات المتكاملة' : 'Competition Management'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'مسارات ذكية ومعايير وجداول مخصصة' : 'Tracks, timelines & weighted rubrics'}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0B1120]/70 backdrop-blur p-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/40 group">
+          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#6366F1]/45 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/12 text-[#6366F1] dark:text-[#A5B4FC] group-hover:scale-105 transition-transform">
                 <Users className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
                   {locale === 'ar' ? 'التعاون وتكوين الفرق' : 'Team Collaboration'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'مطابقة ذكية قائمة على المهارات والأدوار' : 'Skill matching & role complementarity'}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0B1120]/70 backdrop-blur p-4 transition-all hover:border-purple-500/40 dark:hover:border-purple-400/40 group">
+          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#8B5CF6]/45 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#8B5CF6]/25 bg-[#8B5CF6]/12 text-[#8B5CF6] dark:text-[#C4B5FD] group-hover:scale-105 transition-transform">
                 <Code2 className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
                   {locale === 'ar' ? 'التطوير بالذكاء الهجين' : 'Hybrid AI Development'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'مرشد هجين على الجهاز وعبر السحابة' : 'Local Gemini Nano & Cloud AI Mentor'}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0B1120]/70 backdrop-blur p-4 transition-all hover:border-amber-500/40 dark:hover:border-amber-400/40 group">
+          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#06B6DA]/45 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#06B6DA]/25 bg-[#06B6DA]/12 text-amber-600 dark:text-[#06B6DA] group-hover:scale-105 transition-transform">
                 <Trophy className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
                   {locale === 'ar' ? 'التحكيم المستند للأدلة' : 'Evidence-Based Judging'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'فصل الأدلة عن الادعاءات وسلطة بشرية' : 'Evidence audit & human authority'}
                 </p>
               </div>
@@ -391,12 +391,12 @@ export function LandingPage() {
       {/* Hybrid AI Architecture Section */}
       <section
         id="hybrid-ai"
-        className="border-y border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] py-16 lg:py-24"
+        className="border-y border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#0B1324] py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
             <div className="lg:col-span-5">
-              <div className="h-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 min-h-[260px]">
+              <div className="h-full overflow-hidden rounded-2xl border border-slate-200 dark:border-[#3B82F6]/25 bg-[#081020] min-h-[260px] shadow-[0_18px_40px_-24px_rgba(59,130,246,0.35)]">
                 <SafeImage
                   src={edgeAiWorkstationImg}
                   alt={locale === 'ar' ? 'محطة عمل الذكاء الاصطناعي الهجين' : 'Hybrid AI compute workstation'}
@@ -409,32 +409,32 @@ export function LandingPage() {
             </div>
 
             <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
                 {t.landing.hybridSectionTitle}
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-base text-slate-600 dark:text-[#94A3B8] leading-relaxed">
                 {t.landing.hybridSectionDesc}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50 dark:bg-[#070B14]">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Cpu className="h-4 w-4 text-emerald-500" />
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#070E1C]">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    <Cpu className="h-4 w-4 text-[#06B6DA]" />
                     <span>{locale === 'ar' ? 'استدلال فوري على الجهاز' : 'On-Device Gemini Nano'}</span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                     {locale === 'ar'
                       ? 'تشغيل المهام السريعة وصياغة الأفكار ومطابقة المهارات محلياً عبر Chrome Prompt API وGemini Nano دون نقل البيانات خارج جهاز المستخدم وبسرعة استجابة فائقة.'
                       : 'Instant, zero-latency inference for ideation, pitch drafts, and skill compatibility directly on compatible browsers with total data privacy and zero cloud transfer.'}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-slate-50 dark:bg-[#070B14]">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                    <Cloud className="h-4 w-4 text-blue-500" />
+                <div className="rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 p-5 bg-slate-50 dark:bg-[#070E1C]">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    <Cloud className="h-4 w-4 text-[#8B5CF6]" />
                     <span>{locale === 'ar' ? 'الاستدلال السحابي المتعمق' : 'Cloud Firebase AI Logic'}</span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                     {locale === 'ar'
                       ? 'معالجة الخطط الشاملة، هيكلة معايير التحكيم المعقدة، والتحقق المنهجي من مخرجات المشاريع ومستودعاتها عبر نماذج Gemini المتقدمة في السحابة مع عزل أمني صارم.'
                       : 'Deep analytical roadmapping, complex rubric formulation, and multi-file evidence audits powered by Google Gemini models with verified source reporting and enterprise security.'}
@@ -449,7 +449,7 @@ export function LandingPage() {
       {/* Roles & Workflow */}
       <section id="roles" className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">
         <div className="max-w-2xl mb-10">
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
             {t.landing.rolesTitle}
           </h2>
         </div>
@@ -458,15 +458,15 @@ export function LandingPage() {
           {rolesList.map((role) => (
             <div
               key={role.num}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6"
+              className={`${CARD_CLS} p-6 transition-all hover:border-[#3B82F6]/40`}
             >
-              <div className="font-mono text-xs text-blue-600 dark:text-blue-400 mb-2 tabular-nums">
+              <div className="font-mono text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] mb-2 tabular-nums">
                 {role.num}
               </div>
-              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {role.title}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                 {role.desc}
               </p>
             </div>
@@ -477,18 +477,18 @@ export function LandingPage() {
       {/* Published Hackathons Preview (Real Firestore Only) */}
       <section
         id="discover"
-        className="border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] py-16 lg:py-24"
+        className="border-t border-slate-200 dark:border-[#3B82F6]/15 bg-white/80 dark:bg-[#0B1324] py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
             <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
                 {t.landing.discoveryPreviewTitle}
               </h2>
             </div>
             <Link
               to="/app/discover"
-              className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+              className="text-sm font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline whitespace-nowrap"
             >
               {locale === 'ar' ? 'فتح الدليل الكامل' : 'Open full directory'}
             </Link>
@@ -499,29 +499,29 @@ export function LandingPage() {
               {[1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="h-48 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/50 animate-pulse"
+                  className="h-48 rounded-2xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-100 dark:bg-[#0D1629] animate-pulse"
                 />
               ))}
             </div>
           ) : hackathonsLoadError ? (
-            <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-6 text-center space-y-2">
-              <p className="text-sm font-semibold text-red-700 dark:text-red-300">
+            <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-6 text-center space-y-2">
+              <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">
                 {locale === 'ar'
                   ? 'تعذر تحميل الهاكاثونات المنشورة من Firestore.'
                   : 'Unable to load published hackathons from Firestore.'}
               </p>
-              <p className="text-xs font-mono break-all text-red-700/90 dark:text-red-300/90 max-w-2xl mx-auto">
+              <p className="text-xs font-mono break-all text-rose-700/90 dark:text-rose-300/90 max-w-2xl mx-auto">
                 {hackathonsLoadError}
               </p>
             </div>
           ) : hackathons.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070B14] p-8 text-center">
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
+            <div className={`${CARD_CLS} p-8 text-center`}>
+              <p className="text-sm text-slate-600 dark:text-[#94A3B8] max-w-xl mx-auto">
                 {t.landing.discoveryPreviewEmpty}
               </p>
               <Link
                 to={user ? '/app/organizer' : '/auth'}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                className={`mt-4 ${BTN_PRIMARY_CLS}`}
               >
                 {locale === 'ar' ? 'إنشاء هاكاثون الآن' : 'Create a Hackathon'}
               </Link>
@@ -561,40 +561,40 @@ export function LandingPage() {
                 return (
                   <div
                     key={h.id}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#070B14] p-6 flex flex-col justify-between space-y-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/30 hover:shadow-sm"
+                    className={`${CARD_CLS} p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#3B82F6]/45`}
                   >
                     <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-[#94A3B8]">
                         <StatusChip tone="accent">{formatHackathonMode(h.mode, locale)}</StatusChip>
                         <StatusChip tone="success">{formatHackathonStatus(h.status, locale)}</StatusChip>
                       </div>
 
                       {formattedDeadline && (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-[#94A3B8]">
+                          <span className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
                             {locale === 'ar' ? 'الموعد النهائي للتسليم:' : 'Submission Deadline:'}
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums text-indigo-600 dark:text-indigo-400 font-medium">
+                          <span className="font-mono text-[11px] tabular-nums text-[#6366F1] dark:text-[#06B6DA] font-medium">
                             {formattedDeadline}
                           </span>
                         </div>
                       )}
 
-                      <h3 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-white">
+                      <h3 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {displayTitle}
                       </h3>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 line-clamp-3">
+                      <p className="mt-2 text-sm text-slate-600 dark:text-[#94A3B8] line-clamp-3">
                         {displayTagline}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
-                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                    <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/15 flex items-center justify-between gap-3 text-xs">
+                      <span className="text-slate-500 dark:text-[#94A3B8] truncate">
                         {locale === 'ar' ? `المنظّم: ${organizerDisplay}` : `Organizer: ${organizerDisplay}`}
                       </span>
                       <Link
                         to={user ? `/app/hackathons/${h.id}` : '/auth'}
-                        className="inline-flex items-center min-h-[44px] px-3 py-1.5 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors whitespace-nowrap"
+                        className="inline-flex items-center min-h-[44px] px-3 py-1.5 rounded-xl font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:bg-[#3B82F6]/10 transition-colors whitespace-nowrap"
                       >
                         {locale === 'ar' ? 'التفاصيل والتسجيل' : 'View & Register'}
                       </Link>
@@ -611,19 +611,19 @@ export function LandingPage() {
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-4">
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar'
                 ? 'تحكيم قائم على الأدلة بسلطة بشرية حاسمة'
                 : 'Evidence-Based Judging with Absolute Human Authority'}
             </h2>
-            <p className="text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="text-sm sm:text-base leading-relaxed text-slate-600 dark:text-[#94A3B8]">
               {locale === 'ar'
                 ? 'يفحص مساعد التحكيم الذكي وصف المشاريع ومستودعات الأكواد ومخرجاتها ليفصل بوضوح بين الأدلة المتحققة والادعاءات غير الموثقة. ويتولى المحكمون المستقلون التقييم وفق معايير موزونة متعددة الأبعاد، مع كشف تباين التقديرات وتطبيق حوكمة صارمة لمنع أي تضارب في المصالح دون أي استبدال للرأي البشري.'
                 : 'Our AI Judge Assistant audits project deliverables, code repositories, and architectural assets to systematically separate verified evidence from unverified claims. Experienced human judges independently score projects across multi-dimensional weighted rubrics, supported by spread detection and strict conflict-of-interest governance.'}
             </p>
           </div>
           <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 h-full min-h-[240px]">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-[#3B82F6]/25 bg-[#081020] h-full min-h-[240px] shadow-[0_18px_40px_-24px_rgba(139,92,246,0.35)]">
               <SafeImage
                 src={judgingReviewImg}
                 alt={locale === 'ar' ? 'لجنة التحكيم تفحص بنية المشروع' : 'Judging panel inspecting project architecture'}
@@ -637,31 +637,31 @@ export function LandingPage() {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="border-t border-slate-200 dark:border-slate-800/80 py-16">
+      <section id="faq" className="border-t border-slate-200 dark:border-[#3B82F6]/15 py-16">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white mb-8">
+          <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-[#F8FAFC] mb-8">
             {t.landing.faqTitle}
           </h2>
           <div className="space-y-3">
             {faqs.map((item, i) => (
               <div
                 key={item.q}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]"
+                className={`${CARD_CLS} overflow-hidden`}
               >
                 <button
                   type="button"
                   onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                  className="w-full min-h-[52px] px-5 py-4 text-start flex items-center justify-between gap-4 text-sm font-semibold text-slate-900 dark:text-white"
+                  className="w-full min-h-[52px] px-5 py-4 text-start flex items-center justify-between gap-4 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]"
                 >
                   <span>{item.q}</span>
                   {openFaq === i ? (
-                     <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+                     <ChevronUp className="h-4 w-4 shrink-0 text-[#06B6DA]" />
                   ) : (
-                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                    <ChevronDown className="h-4 w-4 shrink-0 text-[#94A3B8]" />
                   )}
                 </button>
                 {openFaq === i && (
-                  <div className="px-5 pb-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                  <div className="px-5 pb-4 text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8]">
                     {item.a}
                   </div>
                 )}
@@ -672,7 +672,7 @@ export function LandingPage() {
       </section>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800/80 py-10">
+      <footer className="border-t border-slate-200 dark:border-[#3B82F6]/15 py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-6 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-4">
             <BrandLogo />
@@ -682,28 +682,28 @@ export function LandingPage() {
             <button
               type="button"
               onClick={() => setLegalModal('docs')}
-              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#13203B]/70 transition-colors"
             >
               {t.landing.footerDocs}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('privacy')}
-              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#13203B]/70 transition-colors"
             >
               {t.landing.footerPrivacy}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('terms')}
-              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#13203B]/70 transition-colors"
             >
               {t.landing.footerTerms}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('contact')}
-              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-lg hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#13203B]/70 transition-colors"
             >
               {t.landing.footerContact}
             </button>
@@ -716,16 +716,16 @@ export function LandingPage() {
           role="dialog"
           aria-modal="true"
           onClick={() => setLegalModal(null)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#081020]/75 backdrop-blur-sm sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-lg w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4 shadow-2xl"
+            className={`${CARD_CLS} max-w-lg w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-6 space-y-4 shadow-2xl`}
           >
-            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-[#F8FAFC]">
               {modalTitle}
             </h3>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8]">
               {legalModal === 'privacy' &&
                 (locale === 'ar'
                   ? 'تفصل HACKMIND AI PRO البيانات الشخصية في المسار المحمي /users/{uid}/private/info، وتفرض التحقق من البريد الإلكتروني وتدعم App Check، وتشترط موافقة المستخدم الصريحة قبل إرسال بيانات المشروع إلى Gemini السحابي.'
@@ -747,7 +747,7 @@ export function LandingPage() {
               <button
                 type="button"
                 onClick={() => setLegalModal(null)}
-                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
+                className={BTN_PRIMARY_CLS}
               >
                 {t.common.close}
               </button>
@@ -761,31 +761,31 @@ export function LandingPage() {
           role="dialog"
           aria-modal="true"
           aria-label={locale === 'ar' ? 'معاينة الغلاف الرسمي لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Cover Artwork Preview'}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/85 backdrop-blur-sm sm:p-6"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#081020]/85 backdrop-blur-sm sm:p-6"
           onClick={() => setPreviewArtworkModal(false)}
         >
           <div
-            className="relative max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-indigo-500/30 bg-[#060A14] p-4 shadow-2xl"
+            className="relative max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-[#3B82F6]/30 bg-[#081020] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 px-1 border-b border-slate-800">
+            <div className="flex items-center justify-between pb-3 px-1 border-b border-[#3B82F6]/15">
               <div className="flex items-center gap-2">
                 <BrandLogo iconSize={24} />
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-[#94A3B8]">
                   {locale === 'ar' ? 'الهوية البصرية الرسمية' : 'Official Visual Identity'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewArtworkModal(false)}
-                className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#13203B] transition-colors"
                 aria-label={t.common.close}
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="relative mt-3 w-full aspect-[3/2] overflow-hidden rounded-xl bg-slate-950">
+            <div className="relative mt-3 w-full aspect-[3/2] overflow-hidden rounded-xl bg-[#070E1C]">
               <SafeImage
                 src={OFFICIAL_HERO_COVER_PNG}
                 webpSrc={OFFICIAL_HERO_COVER_WEBP}

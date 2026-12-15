@@ -28,6 +28,7 @@ import {
   upsertUserProfile
 } from '../services/firebase/firestoreService';
 import type { AccountRole, UserPrivateInfo, UserProfile } from '../types/domain';
+import { setActorAuthorizationContext } from '../services/auth/rbac';
 import { sanitizeOptionalHttpUrl, sanitizeString } from '../utils/validation';
 import { clearAllOfflineDraftWork } from '../services/hybridAI/inferenceManager';
 import { clearAllAnalysisMemoryCaches } from '../services/judging/batchAnalysisCoordinator';
@@ -251,6 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!firebaseUser) {
         activeUidRef.current = null;
         authEpochRef.current += 1;
+        setActorAuthorizationContext(null);
         setProfile(null);
         setPrivateInfo(null);
         setIsAdmin(false);
@@ -430,6 +432,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [isCurrentAuthSession]);
 
+  useEffect(() => {
+    if (!user) {
+      setActorAuthorizationContext(null);
+      return;
+    }
+    setActorAuthorizationContext({
+      uid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole ?? null,
+      emailVerified
+    });
+  }, [user, isAdmin, profile?.approvedRole, emailVerified]);
+
   const requireAuthInstance = () => {
     if (!auth) {
       throw new Error('Firebase: Error (auth/invalid-api-key).');
@@ -575,6 +590,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage/cache cleanup errors in restricted environments
     }
+    setActorAuthorizationContext(null);
     setUser(null);
     setEmailVerified(false);
     setProfile(null);

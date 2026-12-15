@@ -15,15 +15,32 @@ const mockRunTransaction = vi.fn(
     updateFn({ get: mockTxGet, update: mockTxUpdate })
 );
 
-const mockAuthState: {
-  currentUser: {
-    uid: string;
-    emailVerified: boolean;
-    getIdTokenResult?: () => Promise<{ claims: { email_verified?: boolean } }>;
-    getIdToken?: (forceRefresh?: boolean) => Promise<string>;
-  } | null;
-} = {
-  currentUser: null
+import { setActorAuthorizationContext } from '../../src/services/auth/rbac';
+
+let _currentUser: {
+  uid: string;
+  emailVerified: boolean;
+  getIdTokenResult?: () => Promise<{ claims: { email_verified?: boolean } }>;
+  getIdToken?: (forceRefresh?: boolean) => Promise<string>;
+} | null = null;
+
+const mockAuthState = {
+  get currentUser() {
+    return _currentUser;
+  },
+  set currentUser(val: typeof _currentUser) {
+    _currentUser = val;
+    if (val && val.uid) {
+      setActorAuthorizationContext({
+        uid: val.uid,
+        isAdmin: val.uid === 'org_1' || val.uid.startsWith('admin'),
+        approvedRole: val.uid === 'org_1' ? 'organizer' : 'participant',
+        emailVerified: val.emailVerified ?? true
+      });
+    } else {
+      setActorAuthorizationContext(null);
+    }
+  }
 };
 
 vi.mock('firebase/firestore', () => ({

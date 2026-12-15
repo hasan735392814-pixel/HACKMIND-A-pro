@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Bookmark, Compass, ExternalLink, RotateCcw, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -13,6 +13,7 @@ import {
   registerForHackathon,
   withdrawParticipantRegistration
 } from '../services/firebase/firestoreService';
+import { resolveEffectiveRole } from '../services/auth/rbac';
 import type { Hackathon, HackathonMode, HackathonRegistration } from '../types/domain';
 import {
   classifyDiscoveryViewState,
@@ -26,6 +27,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   ConfirmDialog,
   EmptyStateCard,
   INPUT_CLS,
@@ -40,16 +42,24 @@ const getBookmarkKey = (uid?: string | null): string =>
   uid ? `hackmind_bookmarked_hackathons_${uid}` : 'hackmind_bookmarked_hackathons_guest';
 
 export function DiscoveryPage() {
-  const { user, profile, emailVerified } = useAuth();
+  const { user, profile, isAdmin, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [registrations, setRegistrations] = useState<HackathonRegistration[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const urlQueryParam = searchParams.get('q') || '';
+  const [syncedUrlQuery, setSyncedUrlQuery] = useState(urlQueryParam);
+  const [searchQuery, setSearchQuery] = useState(urlQueryParam);
   const [modeFilter, setModeFilter] = useState<'all' | HackathonMode>('all');
   const [trackFilter, setTrackFilter] = useState('all');
   const [techFilter, setTechFilter] = useState('all');
+
+  if (urlQueryParam !== syncedUrlQuery) {
+    setSyncedUrlQuery(urlQueryParam);
+    setSearchQuery(urlQueryParam);
+  }
   const [selected, setSelected] = useState<Hackathon | null>(null);
   const [preferredTrack, setPreferredTrack] = useState('');
   const [motivation, setMotivation] = useState('');
@@ -194,6 +204,11 @@ export function DiscoveryPage() {
     setModeFilter('all');
     setTrackFilter('all');
     setTechFilter('all');
+    if (searchParams.has('q')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('q');
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const regByHackathon = indexRegistrationsByHackathon(registrations, user?.uid);
@@ -221,10 +236,31 @@ export function DiscoveryPage() {
     return s;
   };
 
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+
   const handleRegister = async (hackathon: Hackathon) => {
     if (!user) return;
     setErrorMsg('');
     setFeedback('');
+    if (effectiveRole !== 'participant') {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'التسجيل كمشارك متاح لحسابات المشاركين المعتمدة فقط.'
+          : 'Competition registration is restricted to participant accounts.'
+      );
+      return;
+    }
+    if (hackathon.organizerId === user.uid) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'لا يمكن لمنظم الهاكاثون التسجيل كمشارك في الهاكاثون الذي ينظمه.'
+          : 'Organizers cannot register as participants in their own hackathon.'
+      );
+      return;
+    }
     if (!emailVerified) {
       setErrorMsg(
         locale === 'ar'
@@ -391,7 +427,10 @@ export function DiscoveryPage() {
   };
 
   const selectedReg = selected ? regByHackathon.get(selected.id) : undefined;
-  const canShowRegistrationForm = !selectedReg || selectedReg.status === 'withdrawn';
+  const isSelectedOwnOrganizer = Boolean(user && selected && selected.organizerId === user.uid);
+  const canSelfRegisterSelected = effectiveRole === 'participant' && !isSelectedOwnOrganizer;
+  const canShowRegistrationForm =
+    canSelfRegisterSelected && (!selectedReg || selectedReg.status === 'withdrawn');
 
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
@@ -412,10 +451,10 @@ export function DiscoveryPage() {
       />
 
       {/* Filters */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-4 space-y-3">
+      <div className={`${CARD_CLS} p-4 space-y-3`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
           <div className="relative lg:col-span-5">
-            <Search className="h-4 w-4 text-slate-400 absolute top-3.5 sm:top-2.5 start-3" />
+            <Search className="h-4 w-4 text-slate-400 dark:text-[#94A3B8] absolute top-3.5 sm:top-2.5 start-3 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -468,14 +507,14 @@ export function DiscoveryPage() {
         </div>
 
         {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
             <span className="font-mono tabular-nums">
               {locale === 'ar' ? `${filtered.length} نتيجة مطابقة` : `${filtered.length} matching event(s)`}
             </span>
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline min-h-[32px]"
+              className="inline-flex items-center gap-1 font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline min-h-[32px]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{locale === 'ar' ? 'إعادة تعيين الفلاتر' : 'Reset filters'}</span>
@@ -489,7 +528,7 @@ export function DiscoveryPage() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-56 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] animate-pulse"
+              className={`h-56 ${CARD_CLS} animate-pulse`}
             />
           ))}
         </div>
@@ -568,10 +607,10 @@ export function DiscoveryPage() {
             return (
               <div
                 key={h.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B1120] p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-indigo-500/40 dark:hover:border-indigo-400/30 hover:shadow-sm"
+                className={`${CARD_CLS} p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#3B82F6]/45`}
               >
                 <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex items-start justify-between gap-2 text-xs text-slate-500 dark:text-[#94A3B8]">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       <StatusChip tone="accent">{formatMode(h.mode)}</StatusChip>
                       <StatusChip tone={h.status === 'published' ? 'success' : 'info'}>
@@ -584,35 +623,35 @@ export function DiscoveryPage() {
                       aria-label={locale === 'ar' ? 'حفظ الهاكاثون' : 'Bookmark hackathon'}
                       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
                         isSaved
-                          ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white'
+                          ? 'bg-[#8B5CF6]/15 text-[#6366F1] dark:text-[#06B6DA]'
+                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-[#13203B] dark:hover:text-[#F8FAFC]'
                       }`}
                     >
                       <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
                     </button>
                   </div>
 
-                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white leading-snug">
+                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC] leading-snug">
                     <Link
                       to={`/app/hackathons/${h.id}`}
-                      className="hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                      className="hover:text-[#6366F1] dark:hover:text-[#06B6DA] transition"
                     >
                       {h.title}
                     </Link>
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-3 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-[#94A3B8] line-clamp-3 leading-relaxed">
                     {h.tagline || h.description}
                   </p>
 
                   {h.tracks && h.tracks.length > 0 && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 pt-0.5 truncate">
+                    <div className="text-xs text-slate-500 dark:text-[#94A3B8] pt-0.5 truncate">
                       {h.tracks.slice(0, 3).join(' · ')}
                     </div>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/15 flex items-center justify-between gap-2">
+                  <span className="text-xs text-slate-500 dark:text-[#94A3B8] truncate">
                     {existingReg
                       ? locale === 'ar'
                         ? `الحالة: ${formatRegistrationStatus(existingReg.status, locale)}`
@@ -648,22 +687,22 @@ export function DiscoveryPage() {
 
       {/* Details & Registration Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-4 overflow-y-auto backdrop-blur-[2px]">
-          <div className="max-w-2xl w-full rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#081020]/75 p-0 sm:p-4 overflow-y-auto backdrop-blur-sm">
+          <div className={`${CARD_CLS} max-w-2xl w-full rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                   {selected.organizerName} · {formatMode(selected.mode)} ·{' '}
                   {selected.location || t.common.online}
                 </p>
-                <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white mt-1">
+                <h2 className="font-display text-xl font-bold text-slate-900 dark:text-[#F8FAFC] mt-1">
                   {selected.title}
                 </h2>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Link
                   to={`/app/hackathons/${selected.id}`}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+                  className={BTN_SECONDARY_CLS}
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{locale === 'ar' ? 'صفحة الفعالية' : 'Full Page'}</span>
@@ -675,39 +714,39 @@ export function DiscoveryPage() {
                     setSelected(null);
                   }}
                   aria-label={t.common.close}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-[#13203B] dark:hover:text-[#F8FAFC]"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
 
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8] whitespace-pre-line">
               {selected.description}
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3">
-                <div className="text-slate-500">{locale === 'ar' ? 'البداية' : 'Start'}</div>
-                <div className="font-mono mt-1 tabular-nums">{selected.startDate || 'TBD'}</div>
+              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
+                <div className="text-slate-500 dark:text-[#94A3B8]">{locale === 'ar' ? 'البداية' : 'Start'}</div>
+                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">{selected.startDate || 'TBD'}</div>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3">
-                <div className="text-slate-500">{locale === 'ar' ? 'النهاية' : 'End'}</div>
-                <div className="font-mono mt-1 tabular-nums">{selected.endDate || 'TBD'}</div>
+              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
+                <div className="text-slate-500 dark:text-[#94A3B8]">{locale === 'ar' ? 'النهاية' : 'End'}</div>
+                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">{selected.endDate || 'TBD'}</div>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3">
-                <div className="text-slate-500">
+              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
+                <div className="text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'إغلاق التسجيل' : 'Reg Deadline'}
                 </div>
-                <div className="font-mono mt-1 tabular-nums">
+                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">
                   {selected.registrationDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3">
-                <div className="text-slate-500">
+              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
+                <div className="text-slate-500 dark:text-[#94A3B8]">
                   {locale === 'ar' ? 'موعد التسليم' : 'Submission Due'}
                 </div>
-                <div className="font-mono mt-1 tabular-nums">
+                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">
                   {selected.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
@@ -716,29 +755,29 @@ export function DiscoveryPage() {
             {(selected.prizes?.length > 0 || selected.eligibility || selected.rules) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {selected.prizes?.length > 0 && (
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
+                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
                       {locale === 'ar' ? 'الجوائز' : 'Prizes'}
                     </div>
-                    <p className="text-slate-600 dark:text-slate-400">
+                    <p className="text-slate-600 dark:text-[#94A3B8]">
                       {selected.prizes.join(' · ')}
                     </p>
                   </div>
                 )}
                 {selected.eligibility && (
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
+                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
                       {locale === 'ar' ? 'شروط الأهلية' : 'Eligibility'}
                     </div>
-                    <p className="text-slate-600 dark:text-slate-400">{selected.eligibility}</p>
+                    <p className="text-slate-600 dark:text-[#94A3B8]">{selected.eligibility}</p>
                   </div>
                 )}
                 {selected.rules && (
-                  <div className="sm:col-span-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
+                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
                       {locale === 'ar' ? 'القواعد' : 'Competition Rules'}
                     </div>
-                    <p className="text-slate-600 dark:text-slate-400 whitespace-pre-line">
+                    <p className="text-slate-600 dark:text-[#94A3B8] whitespace-pre-line">
                       {selected.rules}
                     </p>
                   </div>
@@ -748,17 +787,17 @@ export function DiscoveryPage() {
 
             {selected.rubric && selected.rubric.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <h3 className="text-xs font-semibold text-slate-700 dark:text-[#F8FAFC]">
                   {locale === 'ar' ? 'معايير التحكيم' : 'Judging Rubric'}
                 </h3>
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
+                <div className="divide-y divide-slate-200 dark:divide-[#3B82F6]/15 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/50 dark:bg-[#070E1C]">
                   {selected.rubric.map((r) => (
                     <div key={r.id} className="p-3 flex items-center justify-between gap-3 text-xs">
                       <div>
-                        <div className="font-semibold text-slate-900 dark:text-white">{r.name}</div>
-                        <div className="text-slate-500 dark:text-slate-400">{r.description}</div>
+                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{r.name}</div>
+                        <div className="text-slate-500 dark:text-[#94A3B8]">{r.description}</div>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                      <span className="font-mono font-semibold tabular-nums text-[#6366F1] dark:text-[#06B6DA]">
                         {r.weight}%
                       </span>
                     </div>
@@ -879,7 +918,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => setConfirmWithdrawRegId(null)}
-                        className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="rounded-lg border border-slate-300 dark:border-[#3B82F6]/30 px-2.5 py-1 font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#13203B]"
                       >
                         {t.common.cancel}
                       </button>
@@ -889,8 +928,27 @@ export function DiscoveryPage() {
               </div>
             )}
 
+            {!canSelfRegisterSelected && !selectedReg && (
+              <div className="rounded-xl border border-[#3B82F6]/25 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 text-xs text-slate-600 dark:text-[#94A3B8] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {isSelectedOwnOrganizer
+                    ? locale === 'ar'
+                      ? 'بصفتك منظّم هذا الهاكاثون، لا يمكنك التسجيل كمشارك منافس في فعاليتك.'
+                      : 'As the organizer of this hackathon, you cannot register as a competitor.'
+                    : locale === 'ar'
+                      ? 'التسجيل كمشارك متاح لحسابات المشاركين المعتمدين فقط.'
+                      : 'Competition registration is reserved for participant builder accounts.'}
+                </span>
+                {isSelectedOwnOrganizer && (
+                  <Link to="/app/organizer" className={BTN_PRIMARY_CLS}>
+                    {locale === 'ar' ? 'استوديو المنظمين' : 'Organizer Studio'}
+                  </Link>
+                )}
+              </div>
+            )}
+
             {canShowRegistrationForm && (
-              <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+              <div className="space-y-3 border-t border-slate-200 dark:border-[#3B82F6]/15 pt-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium mb-1">
@@ -900,7 +958,7 @@ export function DiscoveryPage() {
                       <select
                         value={preferredTrack}
                         onChange={(e) => setPreferredTrack(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                        className={`${SELECT_CLS} w-full`}
                       >
                         {selected.tracks.map((tr) => (
                           <option key={tr} value={tr}>
@@ -913,7 +971,7 @@ export function DiscoveryPage() {
                         type="text"
                         value={preferredTrack}
                         onChange={(e) => setPreferredTrack(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                        className={INPUT_CLS}
                       />
                     )}
                   </div>
@@ -926,7 +984,7 @@ export function DiscoveryPage() {
                       maxLength={500}
                       value={motivation}
                       onChange={(e) => setMotivation(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2 text-sm"
+                      className={INPUT_CLS}
                     />
                   </div>
                 </div>

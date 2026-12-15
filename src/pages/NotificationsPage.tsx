@@ -15,6 +15,7 @@ import type { AppNotification } from '../types/domain';
 import { isValidInternalAppLink } from '../utils/validation';
 import {
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   EmptyStateCard,
   PageHeader,
   StatusAlert,
@@ -140,16 +141,16 @@ export function NotificationsPage() {
 
       {derivedActivity.length > 0 && (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">
+          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-[#94A3B8]">
             {locale === 'ar' ? 'تحديثات السجلات الموثقة' : 'Authoritative Activity Updates'}
           </h2>
           {derivedActivity.map((act) => (
             <div
               key={act.id}
-              className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm ${
+              className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 act.actionRequired
-                  ? 'border-indigo-500/40 bg-indigo-500/5'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
+                  ? 'rounded-2xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/8 dark:bg-[#8B5CF6]/10 shadow-sm'
+                  : CARD_CLS
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
@@ -159,12 +160,12 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(act.link)}
-                    className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
+                    className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC] hover:underline"
                   >
                     {act.title}
                   </Link>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">{act.message}</p>
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">{act.message}</p>
               </div>
               <Link
                 to={safeInternalLink(act.link)}
@@ -189,16 +190,16 @@ export function NotificationsPage() {
         />
       ) : items.length > 0 ? (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">
+          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-[#94A3B8]">
             {locale === 'ar' ? 'التنبيهات الشخصية' : 'Personal Alerts'}
           </h2>
           {items.map((n) => (
             <div
               key={n.id}
-              className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm ${
+              className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 n.read
-                  ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120]'
-                  : 'border-indigo-500/40 bg-indigo-500/5'
+                  ? CARD_CLS
+                  : 'rounded-2xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/8 dark:bg-[#8B5CF6]/10 shadow-sm'
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
@@ -208,12 +209,12 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(n.link)}
-                    className="font-semibold text-sm text-slate-900 dark:text-white hover:underline"
+                    className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC] hover:underline"
                   >
                     {n.title}
                   </Link>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">{n.message}</p>
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">{n.message}</p>
               </div>
               <div className="flex items-center gap-2">
                 {!n.read && (
@@ -229,7 +230,7 @@ export function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => void handleDelete(n.id)}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:border-red-400/50 hover:text-red-500 transition-colors"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 text-slate-400 hover:border-red-400/50 hover:text-red-500 transition-colors"
                   aria-label={t.common.delete}
                 >
                   <Trash2 className="h-4 w-4" />

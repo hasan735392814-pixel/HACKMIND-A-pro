@@ -15,6 +15,7 @@ import { formatActionableError } from '../utils/registrationResolution';
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   EmptyStateCard,
   HorizontalBarChart,
   INPUT_CLS,
@@ -251,9 +252,9 @@ export function SponsorAnalyticsPage() {
         <>
           {/* Technology & Track Trends */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4 shadow-sm">
-              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
-                <BarChart3 className="h-4 w-4 text-indigo-500" />
+            <div className={`${CARD_CLS} p-6 space-y-4`}>
+              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
+                <BarChart3 className="h-4 w-4 text-[#06B6DA]" />
                 <span>{locale === 'ar' ? 'اتجاهات التقنيات' : 'Technology Trends'}</span>
               </h2>
               <HorizontalBarChart
@@ -272,8 +273,8 @@ export function SponsorAnalyticsPage() {
               />
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4 shadow-sm">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            <div className={`${CARD_CLS} p-6 space-y-4`}>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {locale === 'ar' ? 'توزيع مسارات المنافسة' : 'Competition Track Distribution'}
               </h2>
               <HorizontalBarChart
@@ -293,8 +294,8 @@ export function SponsorAnalyticsPage() {
 
           {/* Published Outcomes (PII-Free) */}
           {results.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-6 space-y-4 shadow-sm">
-              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
+            <div className={`${CARD_CLS} p-6 space-y-4`}>
+              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
                 <Trophy className="h-4 w-4 text-amber-500" />
                 <span>
                   {locale === 'ar' ? 'نتائج الفرق الفائزة المنشورة (دون بيانات شخصية)' : 'Published Competition Outcomes (PII-Free)'}
@@ -304,7 +305,7 @@ export function SponsorAnalyticsPage() {
                 {results.map((res) => (
                   <div
                     key={res.hackathonId}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-2 text-xs"
                   >
                     <div className="font-semibold text-slate-900 dark:text-white">
                       {hackathonTitleById.get(res.hackathonId) || res.hackathonId}
@@ -337,10 +338,10 @@ export function SponsorAnalyticsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
           onSubmit={(e) => void handleRequestSponsorship(e)}
-          className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
+          className={`lg:col-span-5 ${CARD_CLS} p-5 space-y-3`}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {editingSponsorId
                 ? locale === 'ar'
                   ? 'تعديل طلب الرعاية المعلق'
@@ -359,7 +360,7 @@ export function SponsorAnalyticsPage() {
               </button>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
             {locale === 'ar'
               ? 'تبدأ الطلبات بحالة المراجعة المعلقة. منظم الهاكاثون فقط يمكنه الموافقة وتحديد فئة الرعاية الرسمية.'
               : 'Requests start in pending review. Only the hackathon organizer can approve partnerships and assign the official tier.'}
@@ -403,7 +404,7 @@ export function SponsorAnalyticsPage() {
                 ? 'الجائزة المقترحة، الفئة المطلوبة، أو تفاصيل التحدي...'
                 : 'Proposed prize, requested tier, or API challenge notes...'
             }
-            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+            className={`${INPUT_CLS} text-xs`}
           />
           <button
             type="submit"
@@ -421,14 +422,14 @@ export function SponsorAnalyticsPage() {
         </form>
 
         <div className="lg:col-span-7 space-y-4">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-5 space-y-3`}>
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar'
                 ? `شراكات الرعاية المعتمدة (${approvedPartnerships.length})`
                 : `Approved Sponsorship Partnerships (${approvedPartnerships.length})`}
             </h2>
             {approvedPartnerships.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {locale === 'ar'
                   ? 'لا توجد شراكات رعاية معتمدة من المنظمين بعد.'
                   : 'No organizer-approved sponsorship partnerships yet.'}
@@ -441,8 +442,8 @@ export function SponsorAnalyticsPage() {
                     className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
-                      <div className="font-semibold text-slate-900 dark:text-white">{sp.organizationName}</div>
-                      <div className="text-slate-500">
+                      <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{sp.organizationName}</div>
+                      <div className="text-slate-500 dark:text-[#94A3B8]">
                         {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
                         {sp.notes ? ` · ${sp.notes}` : ''}
                       </div>
@@ -456,14 +457,14 @@ export function SponsorAnalyticsPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-5 space-y-3`}>
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar'
                 ? `الطلبات المعلقة والمراجعة (${pendingOrRejectedRequests.length})`
                 : `Pending & Reviewed Requests (${pendingOrRejectedRequests.length})`}
             </h2>
             {pendingOrRejectedRequests.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {locale === 'ar'
                   ? 'لا توجد طلبات رعاية معلقة أو مرفوضة.'
                   : 'No pending or declined sponsorship requests.'}
@@ -473,7 +474,7 @@ export function SponsorAnalyticsPage() {
                 {pendingOrRejectedRequests.map((sp) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-semibold text-slate-900 dark:text-white">{sp.organizationName}</div>

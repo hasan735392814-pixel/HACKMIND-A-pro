@@ -34,6 +34,7 @@ export type ResourceAction =
   | 'judge:score'
   | 'results:publish'
   | 'team:mutate'
+  | 'competition:register'
   | 'submission:mutate'
   | 'sponsor:request';
 
@@ -87,8 +88,6 @@ const ROLE_PERMISSION_MATRIX: Record<EffectiveRole, readonly Permission[]> = {
     'registration:review',
     'judge:assign',
     'judge:evaluate',
-    'team:participate',
-    'submission:author',
     'results:publish',
     'sponsor:view_analytics'
   ],
@@ -348,6 +347,31 @@ export function authorizeResourceAction(
     return { allowed: true };
   }
 
+  if (action === 'competition:register') {
+    if (effectiveRole !== 'participant') {
+      return {
+        allowed: false,
+        reason: 'Competition registration and team participation are restricted to participant accounts.',
+        reasonAr: 'التسجيل في المنافسات وتكوين الفرق متاحان لحسابات المشاركين فقط.'
+      };
+    }
+    if (scope.organizerId && scope.organizerId === actorUid) {
+      return {
+        allowed: false,
+        reason: 'Hackathon organizers cannot register or compete in their own hackathon.',
+        reasonAr: 'لا يمكن لمنظم الهاكاثون التسجيل أو المنافسة في الهاكاثون الذي ينظمه.'
+      };
+    }
+    if (isClosedLocked) {
+      return {
+        allowed: false,
+        reason: 'Registration and team actions are closed because this hackathon is completed.',
+        reasonAr: 'تم إغلاق التسجيل وإجراءات الفرق لأن الهاكاثون مكتمل.'
+      };
+    }
+    return { allowed: true };
+  }
+
   if (action === 'team:mutate' || action === 'submission:mutate') {
     if (isClosedLocked) {
       return {
@@ -380,4 +404,30 @@ export function authorizeResourceAction(
   }
 
   return { allowed: true };
+}
+
+export interface ActorAuthorizationSnapshot {
+  uid: string | null;
+  isAdmin: boolean;
+  approvedRole?: AccountRole | null;
+  emailVerified?: boolean;
+}
+
+let activeActorAuthSnapshot: ActorAuthorizationSnapshot | null = null;
+
+export function setActorAuthorizationContext(
+  snapshot: ActorAuthorizationSnapshot | null
+): void {
+  activeActorAuthSnapshot = snapshot
+    ? {
+        uid: snapshot.uid || null,
+        isAdmin: Boolean(snapshot.isAdmin),
+        approvedRole: snapshot.approvedRole ?? null,
+        emailVerified: snapshot.emailVerified
+      }
+    : null;
+}
+
+export function getActorAuthorizationContext(): ActorAuthorizationSnapshot | null {
+  return activeActorAuthSnapshot;
 }

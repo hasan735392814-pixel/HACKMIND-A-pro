@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   CheckSquare,
   Copy,
+  Crown,
   Edit3,
   Lock,
   LogOut,
@@ -60,6 +61,7 @@ import {
 import {
   BTN_PRIMARY_CLS,
   BTN_SECONDARY_CLS,
+  CARD_CLS,
   ConfirmDialog,
   EmptyStateCard,
   INPUT_CLS,
@@ -837,14 +839,14 @@ function BuilderWorkspacePageInner() {
       {/* Registrations + Team Formation */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
+          <div className={`${CARD_CLS} p-5 space-y-3`}>
             {(() => {
               const resolvedRegistrations = Array.from(
                 indexRegistrationsByHackathon(registrations, user?.uid).values()
               );
               return (
                 <>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     {locale === 'ar' ? 'الهاكاثونات المسجل بها' : 'Registered Hackathons'} (
                     {resolvedRegistrations.length})
                   </h2>
@@ -879,10 +881,10 @@ function BuilderWorkspacePageInner() {
                         return (
                           <div
                             key={reg.id}
-                            className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-xs space-y-2"
+                            className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] p-3.5 text-xs space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-900 dark:text-white">
+                              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                                 {h?.title || reg.hackathonId}
                               </span>
                               <StatusChip tone={regTone}>
@@ -954,7 +956,7 @@ function BuilderWorkspacePageInner() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => setConfirmWithdrawRegId(null)}
-                                    className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-slate-700 dark:text-slate-200"
+                                    className="rounded-lg border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#13203B]"
                                   >
                                     {t.common.cancel}
                                   </button>
@@ -973,10 +975,10 @@ function BuilderWorkspacePageInner() {
 
           <form
             onSubmit={(e) => void handleCreateTeam(e)}
-            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
+            className={`${CARD_CLS} p-5 space-y-3`}
           >
-            <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
-              <Users className="h-4 w-4 text-indigo-500" />
+            <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
+              <Users className="h-4 w-4 text-[#06B6DA]" />
               <span>{locale === 'ar' ? 'إنشاء فريق جديد' : 'Create a Team'}</span>
             </h2>
             {(() => {
@@ -1128,9 +1130,9 @@ function BuilderWorkspacePageInner() {
 
           <form
             onSubmit={(e) => void handleJoinByCode(e)}
-            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
+            className={`${CARD_CLS} p-5 space-y-3`}
           >
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar' ? 'الانضمام لفريق برمز الدعوة' : 'Join Team by Code'}
             </h2>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -1155,12 +1157,12 @@ function BuilderWorkspacePageInner() {
 
         {/* Right column: My Teams + Project Workspace */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+          <div className={`${CARD_CLS} p-5 space-y-3`}>
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {locale === 'ar' ? 'فرقي' : 'My Teams'} ({teams.length})
             </h2>
             {teams.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 {locale === 'ar' ? 'لست منضماً إلى أي فريق بعد.' : 'You are not in a team yet.'}
               </p>
             ) : (
@@ -1180,13 +1182,25 @@ function BuilderWorkspacePageInner() {
                   return (
                     <div
                       key={tm.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 text-xs"
+                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC]">
                             {tm.name}
                           </span>
+                          <StatusChip tone={isLeader ? 'accent' : 'info'}>
+                            <Crown className="h-3 w-3" />
+                            <span>
+                              {isLeader
+                                ? locale === 'ar'
+                                  ? 'قائد الفريق'
+                                  : 'Team Leader'
+                                : locale === 'ar'
+                                  ? 'عضو فريق'
+                                  : 'Team Member'}
+                            </span>
+                          </StatusChip>
                           <StatusChip tone={teamTone}>
                             {formatTeamStatus(tm.status, locale)}
                           </StatusChip>
@@ -1220,7 +1234,7 @@ function BuilderWorkspacePageInner() {
                           ? roster.map((m) => (
                               <div
                                 key={m.uid}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#3B82F6]/25 px-2.5 py-1"
                               >
                                 <span className="font-medium text-slate-800 dark:text-slate-200">
                                   {m.displayName}
@@ -1249,7 +1263,7 @@ function BuilderWorkspacePageInner() {
                           : (tm.memberNames || []).map((name, i) => (
                               <span
                                 key={`${name}-${i}`}
-                                className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1"
+                                className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/25 px-2.5 py-1"
                               >
                                 {name}
                               </span>
@@ -1302,11 +1316,11 @@ function BuilderWorkspacePageInner() {
                       )}
 
                       {isLeader ? (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                        <div className="pt-2 border-t border-slate-100 dark:border-[#3B82F6]/20 space-y-2">
                           {ephemCode && (
-                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-1.5">
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 dark:bg-[#0A1326] border border-slate-200 dark:border-[#3B82F6]/20 px-3 py-1.5">
                               <span
-                                className="font-mono text-xs text-indigo-600 dark:text-indigo-400 truncate"
+                                className="font-mono text-xs text-[#06B6DA] truncate"
                                 title={ephemCode}
                               >
                                 {ephemCode}
@@ -1314,7 +1328,7 @@ function BuilderWorkspacePageInner() {
                               <button
                                 type="button"
                                 onClick={() => void handleCopyJoinCode(ephemCode)}
-                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-500"
+                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 text-xs text-slate-600 dark:text-slate-300 hover:text-[#06B6DA]"
                               >
                                 <Copy className="h-3.5 w-3.5" />
                                 <span>{locale === 'ar' ? 'نسخ' : 'Copy'}</span>
@@ -1326,7 +1340,7 @@ function BuilderWorkspacePageInner() {
                               type="button"
                               disabled={busy}
                               onClick={() => void handleRotateJoinCode(tm.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-900 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-[#13203B] disabled:opacity-50"
                             >
                               <RefreshCw className="h-3 w-3" />
                               <span>{locale === 'ar' ? 'تدوير الرمز' : 'Rotate Code'}</span>
@@ -1351,7 +1365,7 @@ function BuilderWorkspacePageInner() {
                                 setEditTeamTrack(tm.track || '');
                                 setEditTeamRoles((tm.lookingForRoles || []).join(', '));
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-900"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-[#13203B]"
                             >
                               <Edit3 className="h-3 w-3" />
                               <span>{t.common.edit}</span>
@@ -1381,7 +1395,7 @@ function BuilderWorkspacePageInner() {
                           </div>
                         </div>
                       ) : (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                        <div className="pt-2 border-t border-slate-100 dark:border-[#3B82F6]/20 flex justify-end">
                           <button
                             type="button"
                             disabled={busy}
@@ -1402,10 +1416,10 @@ function BuilderWorkspacePageInner() {
 
           <form
             onSubmit={(e) => void handleSaveProject(e)}
-            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-3 shadow-sm"
+            className={`${CARD_CLS} p-5 space-y-3`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
                 {editingProjectId
                   ? locale === 'ar'
                     ? 'تعديل المشروع'
@@ -1462,14 +1476,14 @@ function BuilderWorkspacePageInner() {
               value={problemStatement}
               onChange={(e) => setProblemStatement(e.target.value)}
               placeholder={locale === 'ar' ? 'وصف المشكلة' : 'Problem statement'}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+              className={`${INPUT_CLS} text-xs`}
             />
             <textarea
               rows={2}
               value={proposedSolution}
               onChange={(e) => setProposedSolution(e.target.value)}
               placeholder={locale === 'ar' ? 'الحل المقترح' : 'Proposed solution'}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+              className={`${INPUT_CLS} text-xs`}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
@@ -1496,7 +1510,7 @@ function BuilderWorkspacePageInner() {
               value={projectNotes}
               onChange={(e) => setProjectNotes(e.target.value)}
               placeholder={locale === 'ar' ? 'ملاحظات التنفيذ أو المعمارية' : 'Architecture & engineering notes'}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B14] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+              className={`${INPUT_CLS} text-xs`}
             />
             <button
               type="submit"
@@ -1515,10 +1529,10 @@ function BuilderWorkspacePageInner() {
 
           {/* Active Project Tasks & AI Approved Notes */}
           {projects.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-5 space-y-4 shadow-sm">
+            <div className={`${CARD_CLS} p-5 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
-                  <CheckSquare className="h-4 w-4 text-indigo-500" />
+                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
+                  <CheckSquare className="h-4 w-4 text-[#06B6DA]" />
                   <span>
                     {locale === 'ar' ? 'مهام المشروع ومعالمه' : 'Project Tasks & Milestones'}
                   </span>
@@ -1596,7 +1610,7 @@ function BuilderWorkspacePageInner() {
                           key={tsk.id}
                           type="button"
                           onClick={() => void toggleTaskStatus(tsk.id)}
-                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 min-h-[44px] text-xs text-start hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
+                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] px-3.5 py-2.5 min-h-[44px] text-xs text-start hover:bg-slate-100 dark:hover:bg-[#13203B] transition-colors"
                         >
                           <span className={tsk.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}>
                             {tsk.title}
@@ -1618,8 +1632,8 @@ function BuilderWorkspacePageInner() {
                   </div>
 
                   {activeProject.aiMentorApprovedSummary && (
-                    <div className="border-t border-slate-200 dark:border-slate-800 pt-3 text-xs space-y-1">
-                      <div className="font-semibold text-slate-900 dark:text-white">
+                    <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-3 text-xs space-y-1">
+                      <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {locale === 'ar' ? 'خطة المرشد الذكي المعتمدة' : 'Approved AI Mentor Plan'}
                       </div>
                       <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">

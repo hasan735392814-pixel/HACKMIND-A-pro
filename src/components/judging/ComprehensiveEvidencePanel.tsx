@@ -18,6 +18,7 @@ import type {
   ComprehensiveJudgingReport,
   VerificationStatus
 } from '../../services/judging/evidenceTypes';
+import { BTN_SECONDARY_CLS, CARD_CLS } from '../common/SaaSUi';
 
 export type ReportTab = 'matrix' | 'coverage' | 'security' | 'tests_demo' | 'claims' | 'rubric';
 
@@ -69,7 +70,7 @@ const STATUS_BADGE_MAP: Record<
   NOT_APPLICABLE: {
     en: 'NOT_APPLICABLE',
     ar: 'NOT_APPLICABLE · غير منطبق',
-    className: 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400'
+    className: 'border-slate-300 dark:border-[#3B82F6]/25 bg-slate-100 dark:bg-[#0B1528] text-slate-600 dark:text-[#94A3B8]'
   }
 };
 
@@ -154,18 +155,18 @@ export function ComprehensiveEvidencePanel({
   return (
     <div className="space-y-4 text-xs">
       {/* Header Summary + Confidence + Export (Section K Overview) */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-4 space-y-3">
+      <div className={`${CARD_CLS} p-4 space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
-            <div className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-blue-500" />
+            <div className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#06B6DA]" />
               <span>
                 {locale === 'ar'
                   ? `تقرير التحقق الشامل المبني على الأدلة — ${report.hackathonTitle}`
                   : `Comprehensive Evidence Audit — ${report.hackathonTitle}`}
               </span>
             </div>
-            <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="font-mono text-[11px] text-slate-500 dark:text-[#94A3B8]">
               {cov.repoFullName || 'No Repo'} ·{' '}
               {cov.commitSha && cov.commitShaVerified !== false
                 ? `commit ${cov.commitSha.slice(0, 10)}`
@@ -175,11 +176,11 @@ export function ComprehensiveEvidencePanel({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded border px-2 py-1 font-mono text-[10px] font-bold ${auditStatusBadgeClass}`}>
+            <span className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold ${auditStatusBadgeClass}`}>
               {locale === 'ar' ? 'حالة التدقيق:' : 'Audit:'} {effectiveAuditStatus}
             </span>
             <span
-              className={`rounded border px-2 py-1 font-mono text-[10px] font-bold ${
+              className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold ${
                 conf.overallConfidence === 'HIGH'
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                   : conf.overallConfidence === 'MEDIUM'
@@ -192,7 +193,7 @@ export function ComprehensiveEvidencePanel({
             <button
               type="button"
               onClick={handleDownloadJson}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className={`${BTN_SECONDARY_CLS} px-2.5 py-1 text-xs`}
             >
               <Download className="h-3.5 w-3.5" />
               <span>{locale === 'ar' ? 'تصدير JSON' : 'Export JSON'}</span>
@@ -226,14 +227,14 @@ export function ComprehensiveEvidencePanel({
 
         {/* Metrics Strip (Honest, never inflating 100%) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-2.5">
-            <div className="text-[10px] text-slate-500">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-2.5">
+            <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
               {locale === 'ar' ? 'تغطية شجرة الملفات' : 'Repo Files Inspected'}
             </div>
-            <div className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 text-[11px]">
+            <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC] mt-0.5 text-[11px]">
               {cov.fullyInspectedCount} full · {cov.partiallyInspectedCount} partial / {cov.totalFilesInTree}
             </div>
-            <div className="font-mono text-[10px] text-slate-500 mt-0.5">
+            <div className="font-mono text-[10px] tabular-nums text-slate-500 mt-0.5">
               {cov.skippedCount} skipped · {cov.inaccessibleCount} inacc · {cov.failedCount ?? 0} failed
             </div>
             {typeof cov.inspectedSourceFilesCount === 'number' && cov.inspectedSourceFilesCount === 0 && cov.readmeInspected && (
@@ -242,31 +243,31 @@ export function ComprehensiveEvidencePanel({
               </div>
             )}
             {typeof cov.batchesTotal === 'number' && cov.batchesTotal > 0 && (
-              <div className="font-mono text-[10px] text-blue-600 dark:text-blue-400 mt-0.5">
+              <div className="font-mono text-[10px] text-[#06B6DA] mt-0.5">
                 {locale === 'ar'
                   ? `الدفعات: ${cov.batchesCompleted ?? 0}/${cov.batchesTotal}${cov.batchesPendingCount ? ` · ${cov.batchesPendingCount} متبقية` : ''}${batchStateSuffixAr}`
                   : `Batches: ${cov.batchesCompleted ?? 0}/${cov.batchesTotal}${cov.batchesPendingCount ? ` · ${cov.batchesPendingCount} pending` : ''}${batchStateSuffixEn}`}
               </div>
             )}
           </div>
-          <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-2.5">
-            <div className="text-[10px] text-slate-500">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-2.5">
+            <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
               {locale === 'ar' ? 'الأهلية والمتطلبات' : 'Mandatory Requirements'}
             </div>
             <div className="mt-0.5">
               <StatusBadge status={report.sectionA_eligibility.overallStatus} locale={locale} />
             </div>
           </div>
-          <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-2.5">
-            <div className="text-[10px] text-slate-500">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-2.5">
+            <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
               {locale === 'ar' ? 'الاختبارات المنفذة' : 'Automated Tests'}
             </div>
             <div className="mt-0.5">
               <StatusBadge status={report.sectionE_tests.summaryStatus} locale={locale} />
             </div>
           </div>
-          <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] p-2.5">
-            <div className="text-[10px] text-slate-500">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-2.5">
+            <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
               {locale === 'ar' ? 'العرض المباشر (قراءة فقط)' : 'Live Demo Probe'}
             </div>
             <div className="mt-0.5">
@@ -295,16 +296,16 @@ export function ComprehensiveEvidencePanel({
       </div>
 
       {/* Section Navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-2">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+            className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition-all ${
               activeTab === tab.id
-                ? 'bg-blue-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
+                : 'bg-slate-100 dark:bg-[#070E1C] border border-transparent dark:border-[#3B82F6]/15 text-slate-700 dark:text-[#94A3B8] hover:bg-slate-200 dark:hover:bg-[#0C162B] dark:hover:text-white'
             }`}
           >
             {locale === 'ar' ? tab.labelAr : tab.labelEn}
@@ -315,7 +316,7 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 1: Sections A & C (Eligibility + Verification Matrix) */}
       {activeTab === 'matrix' && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
               <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
               <span>
@@ -328,7 +329,7 @@ export function ComprehensiveEvidencePanel({
               {report.sectionA_eligibility.checks.map((chk) => (
                 <div
                   key={chk.id}
-                  className="rounded border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40 p-2.5 space-y-1"
+                  className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/50 dark:bg-[#070E1C] p-2.5 space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-slate-900 dark:text-white">
@@ -345,9 +346,9 @@ export function ComprehensiveEvidencePanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
-              <FileCode2 className="h-3.5 w-3.5 text-blue-500" />
+              <FileCode2 className="h-3.5 w-3.5 text-[#06B6DA]" />
               <span>
                 {locale === 'ar'
                   ? 'القسم ج · مصفوفة ربط المتطلبات بالأدلة'
@@ -365,7 +366,7 @@ export function ComprehensiveEvidencePanel({
                 {report.sectionC_matrix.map((row) => (
                   <div
                     key={row.requirementId}
-                    className="rounded border border-slate-200 dark:border-slate-800 p-3 space-y-1.5 bg-white dark:bg-[#0B1120]"
+                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 p-3 space-y-1.5 bg-slate-50/70 dark:bg-[#070E1C]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -413,7 +414,7 @@ export function ComprehensiveEvidencePanel({
                           ) : (
                             <span
                               key={`${f.path}-${i}`}
-                              className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-[10px]"
+                              className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2 py-0.5 font-mono text-[10px]"
                             >
                               {f.path}
                               {f.startLine ? `:L${f.startLine}-${f.endLine || f.startLine}` : ''}
@@ -436,7 +437,7 @@ export function ComprehensiveEvidencePanel({
 
       {/* TAB 2: Section B (Complete Repository Coverage) */}
       {activeTab === 'coverage' && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-3">
+        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-3">
           <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
             <FolderTree className="h-3.5 w-3.5 text-blue-500" />
             <span>
@@ -466,7 +467,7 @@ export function ComprehensiveEvidencePanel({
           )}
 
           {cov.duplicateFileGroups.length > 0 && (
-            <div className="rounded border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+            <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1">
               <div className="font-semibold">
                 {locale === 'ar'
                   ? `ملفات متطابقة المحتوى (SHA مكرر: ${cov.duplicateFileGroups.length})`
@@ -493,7 +494,7 @@ export function ComprehensiveEvidencePanel({
                 {cov.importantUninspected.map((u, idx) => (
                   <span
                     key={`${u.path}-${u.reason}-${idx}`}
-                    className="rounded border border-amber-500/30 bg-white/60 dark:bg-slate-900/60 px-2 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-200"
+                    className="rounded border border-amber-500/30 bg-white/60 dark:bg-[#070E1C] px-2 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-200"
                   >
                     {u.path} ({u.category} · {u.reason})
                   </span>
@@ -502,7 +503,7 @@ export function ComprehensiveEvidencePanel({
             </div>
           )}
 
-          <div className="max-h-72 overflow-y-auto rounded border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 divide-y divide-slate-100 dark:divide-[#3B82F6]/15">
             {(showAllInventory ? cov.fileInventory : cov.fileInventory.slice(0, 80)).map((item) => (
               <div
                 key={item.path}
@@ -552,7 +553,7 @@ export function ComprehensiveEvidencePanel({
             <button
               type="button"
               onClick={() => setShowAllInventory((prev) => !prev)}
-              className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2.5 py-1 text-[11px] font-semibold text-blue-600 dark:text-[#06B6DA] hover:bg-slate-100 dark:hover:bg-[#13203B]"
             >
               {showAllInventory
                 ? locale === 'ar'
@@ -569,7 +570,7 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 3: Sections D & G (Technical Architecture & Security) */}
       {activeTab === 'security' && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="font-semibold text-blue-600 dark:text-blue-400">
               {locale === 'ar'
                 ? 'القسم د · نتائج المعمارية والتنفيذ التقني'
@@ -582,7 +583,7 @@ export function ComprehensiveEvidencePanel({
             ) : (
               <div className="space-y-2">
                 {report.sectionD_architecture.map((rec) => (
-                  <div key={rec.id} className="rounded border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+                  <div key={rec.id} className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/50 dark:bg-[#070E1C] p-2.5 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-slate-900 dark:text-white">{rec.claimOrRequirement}</span>
                       <StatusBadge status={rec.status} locale={locale} />
@@ -670,7 +671,7 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 4: Sections E & F (Executed Tests vs Test Files + Safe Live Demo Probe) */}
       {activeTab === 'tests_demo' && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
                 <Terminal className="h-3.5 w-3.5 text-blue-500" />
@@ -686,7 +687,7 @@ export function ComprehensiveEvidencePanel({
 
             {((report.sectionE_tests.detectedTestFrameworks?.length ?? 0) > 0 ||
               (report.sectionE_tests.detectedTestCommands?.length ?? 0) > 0) && (
-              <div className="rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-2 font-mono text-[10px] text-slate-600 dark:text-slate-300 space-y-0.5">
+              <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-2 font-mono text-[10px] text-slate-600 dark:text-slate-300 space-y-0.5">
                 {(report.sectionE_tests.detectedTestFrameworks?.length ?? 0) > 0 && (
                   <div>
                     {locale === 'ar' ? 'الأطر المكتشفة:' : 'Detected Frameworks:'}{' '}
@@ -713,7 +714,7 @@ export function ComprehensiveEvidencePanel({
                   {report.sectionE_tests.discoveredTestFiles.map((tf) => (
                     <span
                       key={tf}
-                      className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-[10px]"
+                      className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2 py-0.5 font-mono text-[10px]"
                     >
                       {tf}
                     </span>
@@ -725,7 +726,7 @@ export function ComprehensiveEvidencePanel({
             {report.sectionE_tests.executedTests.length > 0 && (
               <div className="space-y-2 pt-2">
                 {report.sectionE_tests.executedTests.map((t) => (
-                  <div key={t.id} className="rounded border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+                  <div key={t.id} className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-semibold">{t.command}</span>
                       <StatusBadge status={t.status} locale={locale} />
@@ -742,7 +743,7 @@ export function ComprehensiveEvidencePanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
                 <Globe className="h-3.5 w-3.5 text-blue-500" />
@@ -754,7 +755,7 @@ export function ComprehensiveEvidencePanel({
               </div>
               <div className="flex items-center gap-2">
                 {report.sectionF_liveDemo.probeMethod && (
-                  <span className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                  <span className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
                     {report.sectionF_liveDemo.probeMethod}
                   </span>
                 )}
@@ -851,13 +852,13 @@ export function ComprehensiveEvidencePanel({
               </div>
             ))}
             {(report.teamClaims || []).map((tc, idx) => (
-              <div key={idx} className="rounded border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300">
+              <div key={idx} className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2 text-slate-600 dark:text-slate-300">
                 {tc}
               </div>
             ))}
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2">
             <div className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
               <HelpCircle className="h-3.5 w-3.5 text-blue-500" />
               <span>
@@ -871,7 +872,7 @@ export function ComprehensiveEvidencePanel({
                 <li key={`m-${idx}`}>{m}</li>
               ))}
             </ul>
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="pt-2 border-t border-slate-200 dark:border-[#3B82F6]/20">
               <div className="font-semibold mb-1 text-blue-600 dark:text-blue-400">
                 {locale === 'ar' ? 'أسئلة التحقق الموصى بطرحها على الفريق:' : 'Questions for Team Verification:'}
               </div>
@@ -887,7 +888,7 @@ export function ComprehensiveEvidencePanel({
 
       {/* TAB 6: Section J (Evidence-Based Criterion Observations — ZERO numeric scores) */}
       {activeTab === 'rubric' && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#0A1326]/70 p-3 space-y-2.5">
           <div className="font-semibold text-slate-900 dark:text-white">
             {locale === 'ar'
               ? 'القسم ي · ملاحظات مبنية على الأدلة لكل معيار (بدون أي درجات رقمية من الذكاء الاصطناعي)'
@@ -896,7 +897,7 @@ export function ComprehensiveEvidencePanel({
           {report.sectionJ_criterionObservations.map((crit) => (
             <div
               key={crit.criterionId}
-              className="rounded border border-slate-200 dark:border-slate-800 p-3 space-y-1.5 bg-white dark:bg-[#0B1120]"
+              className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 p-3 space-y-1.5 bg-slate-50/70 dark:bg-[#070E1C]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-white">
@@ -932,7 +933,7 @@ export function ComprehensiveEvidencePanel({
                     ) : (
                       <span
                         key={`${c.path}-${idx}`}
-                        className="rounded border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300"
+                        className="rounded border border-slate-300 dark:border-[#3B82F6]/25 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300"
                       >
                         {c.path}
                         {c.startLine ? `:L${c.startLine}-${c.endLine || c.startLine}` : ''}

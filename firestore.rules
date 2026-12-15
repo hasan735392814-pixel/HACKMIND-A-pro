@@ -63,6 +63,13 @@ service cloud.firestore {
       );
     }
 
+    function isApprovedParticipant(uid) {
+      return isValidId(uid)
+        && !exists(/databases/$(database)/documents/admins/$(uid))
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('approvedRole', 'participant') == 'participant';
+    }
+
     function hasApprovedRegistrationDoc(regId, hackathonId, uid) {
       let regPath = /databases/$(database)/documents/registrations/$(regId);
       return isValidCompositeId(regId) &&
@@ -1260,6 +1267,7 @@ service cloud.firestore {
       );
       allow create: if isValidCompositeId(registrationId)
         && isVerifiedUser()
+        && isApprovedParticipant(request.auth.uid)
         && incoming().id == registrationId
         && incoming().id == incoming().hackathonId + '_' + request.auth.uid
         && incoming().userId == request.auth.uid
@@ -1289,6 +1297,7 @@ service cloud.firestore {
             existing().userId == request.auth.uid &&
             (
               (
+                isApprovedParticipant(request.auth.uid) &&
                 existing().status in ['pending', 'approved'] &&
                 incoming().status == existing().status &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['preferredTrack', 'motivation', 'updatedAt']) &&
@@ -1300,6 +1309,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
               ) ||
               (
+                isApprovedParticipant(request.auth.uid) &&
                 existing().status in ['pending', 'withdrawn'] &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['preferredTrack', 'motivation', 'status', 'updatedAt']) &&
                 isRegistrationHackathonPublished(existing().hackathonId, false, '', true) &&
@@ -1581,6 +1591,7 @@ service cloud.firestore {
       );
       allow create: if isValidId(teamId)
         && isVerifiedUser()
+        && isApprovedParticipant(request.auth.uid)
         && incoming().id == teamId
         && isValidTeam(incoming())
         && incoming().leaderId == request.auth.uid
@@ -1736,6 +1747,7 @@ service cloud.firestore {
           let teamPath = /databases/$(database)/documents/teams/$(teamId);
           return isValidId(claimUid)
             && isVerifiedUser()
+            && isApprovedParticipant(request.auth.uid)
             && isOwner(claimUid)
             && data.uid == request.auth.uid
             && data.teamId == teamId
@@ -1934,6 +1946,7 @@ service cloud.firestore {
       let teamPath = /databases/$(database)/documents/teams/$(data.teamId);
       return isValidId(invitationId)
         && isVerifiedUser()
+        && isApprovedParticipant(request.auth.uid)
         && data.id == invitationId
         && data.fromUserId == request.auth.uid
         && data.toUserId != request.auth.uid
@@ -1964,6 +1977,7 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
+            isApprovedParticipant(request.auth.uid) &&
             oldData.toUserId == request.auth.uid &&
             newData.status == 'accepted' &&
             newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt']) &&
@@ -2091,6 +2105,7 @@ service cloud.firestore {
       );
       allow create: if isValidId(projectId)
         && isVerifiedUser()
+        && isApprovedParticipant(request.auth.uid)
         && incoming().id == projectId
         && incoming().ownerId == request.auth.uid
         && request.auth.uid in incoming().memberIds
@@ -2191,6 +2206,7 @@ service cloud.firestore {
         let data = request.resource.data;
         return isValidId(submissionId)
           && isVerifiedUser()
+          && isApprovedParticipant(request.auth.uid)
           && !('assignedJudgeIds' in data)
           && data.id == submissionId
           && data.ownerId == request.auth.uid
