@@ -159,11 +159,12 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         data: () => ({ id: 'hack_m3abc_9f8e7d', status: 'judging', resultsPublished: false })
       })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_1', data: () => ({ id: 'sub_1', status: 'under_review' }) });
-    // auth.currentUser is null in this unit suite so listOrganizerRegistrations skips getDocs;
-    // the single getDocs call reads existing targets/{subId}
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', status: 'removed', conflictDeclared: false }) }]
-    });
+    // The first query lists organizer registrations; the second reads existing assignment targets.
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({
+        docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', status: 'removed', conflictDeclared: false }) }]
+      });
 
     await assignJudgeToHackathon({
       hackathonId: 'hack_m3abc_9f8e7d',
@@ -204,14 +205,16 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
       })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_conflict', data: () => ({ id: 'sub_conflict', status: 'under_review' }) });
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        {
-          id: 'sub_conflict',
-          data: () => ({ id: 'sub_conflict', status: 'conflict', conflictDeclared: true })
-        }
-      ]
-    });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] }) // listOrganizerRegistrations
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'sub_conflict',
+            data: () => ({ id: 'sub_conflict', status: 'conflict', conflictDeclared: true })
+          }
+        ]
+      });
 
     await expect(
       assignJudgeToHackathon({
@@ -258,7 +261,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     };
     const baseEval = {
       hackathonId: 'hack_1',
-      organizerId: 'org_1',
+      organizerId: 'org_other',
       submissionId: 'sub_m3abc_9f8e7d',
       judgeId: 'judge_1',
       judgeName: 'Dr. Ada',
@@ -532,7 +535,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     await expect(
       saveEvaluation({
         hackathonId: 'hack_1',
-        organizerId: 'org_1',
+        organizerId: 'org_other',
         submissionId: 'sub_1',
         judgeId: 'judge_1',
         judgeName: 'Dr. Ada',
@@ -598,7 +601,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       saveEvaluation(
         {
           hackathonId: 'hack_1',
-          organizerId: 'org_1',
+          organizerId: 'org_other',
           submissionId: 'sub_mid',
           judgeId: 'judge_1',
           judgeName: 'Dr. Ada',
