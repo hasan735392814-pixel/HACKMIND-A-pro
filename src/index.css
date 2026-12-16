@@ -3,25 +3,28 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-    --font-sans: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-sans: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Official Midnight Luxury Design Tokens */
-    --ml-navy: #0C1427;
-    --ml-card: #111C3A;
-    --ml-card-secondary: #16274B;
-    --ml-purple-surface: #29285A;
-    --ml-text: #FFFFFF;
+    /* Official image-approved Midnight Aurora design tokens */
+    --ml-navy: #080F1A;
+    --ml-card: #0D172A;
+    --ml-card-secondary: #111F38;
+    --ml-purple-surface: #1A2450;
+    --ml-text: #E6F1FF;
     --ml-text-secondary: #94A3B8;
-    --ml-border: #1E293B;
-    --ml-button-secondary: #141D3B;
-    --ml-purple: #8B5CF6;
-    --ml-indigo: #6366F1;
-    --ml-blue: #3B82F6;
-    --ml-cyan: #06B6D4;
+    --ml-border: #263653;
+    --ml-button-secondary: #101C33;
+    --ml-purple: #7C3AED;
+    --ml-indigo: #1A56DC;
+    --ml-blue: #1A56DC;
+    --ml-cyan: #38BDF8;
     --ml-light-blue: #38BDF8;
-    --ml-sun: #FACC15;
+    --ml-sun: #F59E0B;
+    --ml-success: #10B981;
+    --ml-warning: #F59E0B;
+    --ml-error: #EF4444;
   }
 
   html {
@@ -38,7 +41,7 @@
   }
 
   html[dir="rtl"] body {
-    font-family: 'IBM Plex Sans Arabic', 'DM Sans', system-ui, sans-serif;
+    font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -50,7 +53,7 @@
   html[dir="rtl"] h3,
   html[dir="rtl"] h4,
   html[dir="rtl"] .font-display {
-    font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   }
 
   code, pre, .font-mono {
@@ -70,16 +73,16 @@
   }
 }
 
-/* Midnight Luxury Surface & Accent Utilities */
+/* Midnight Aurora surface & accent utilities */
 .ml-card {
-  background-color: #111C3A;
-  border-color: #1E293B;
+  background-color: #0D172A;
+  border-color: #263653;
   box-shadow: 0 10px 30px -18px rgba(12, 20, 39, 0.4);
 }
 
 .dark .ml-card {
-  background: linear-gradient(160deg, #111C3A 0%, #16274B 100%);
-  border-color: #1E293B;
+  background: linear-gradient(160deg, #0D172A 0%, #111F38 100%);
+  border-color: #263653;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
     0 20px 45px -20px rgba(6, 182, 218, 0.18);
@@ -120,11 +123,11 @@
   html.dark .ml-theme-card { background-color: var(--ml-card) !important; border-color: var(--ml-border) !important; box-shadow: 0 14px 38px rgb(2 8 23 / 0.18); }
   html.dark .ml-theme-panel { background-color: var(--ml-card-secondary) !important; border-color: var(--ml-border) !important; }
   html.dark .ml-theme-field { background-color: #0D1831 !important; border-color: #33415F !important; color: var(--ml-text) !important; }
-  html.dark .ml-theme-gradient { background-color: transparent !important; background-image: linear-gradient(110deg, #8B5CF6, #6366F1, #3B82F6) !important; border-color: rgb(139 92 246 / 0.45); color: #FFFFFF !important; }
+  html.dark .ml-theme-gradient { background-color: transparent !important; background-image: linear-gradient(110deg, #1A56DC, #7C3AED) !important; border-color: rgb(139 92 246 / 0.45); color: #E6F1FF !important; }
   html.dark .ml-theme-gradient:hover { filter: brightness(1.08); }
-  html.dark .ml-theme-active { background-image: linear-gradient(110deg, #8B5CF6, #6366F1, #3B82F6) !important; color: #FFFFFF !important; box-shadow: 0 8px 24px rgb(99 102 241 / 0.22); }
+  html.dark .ml-theme-active { background-image: linear-gradient(110deg, #1A56DC, #7C3AED) !important; color: #E6F1FF !important; box-shadow: 0 8px 24px rgb(99 102 241 / 0.22); }
   html.dark .ml-theme-icon { background-color: rgb(41 40 90 / 0.72) !important; color: var(--ml-light-blue) !important; border: 1px solid rgb(56 189 248 / 0.14); }
-  html.dark .ml-theme-hover:hover { background-color: rgb(22 39 75 / 0.72) !important; color: #FFFFFF !important; }
+  html.dark .ml-theme-hover:hover { background-color: rgb(22 39 75 / 0.72) !important; color: #E6F1FF !important; }
   html.dark .ml-theme-divider { border-color: var(--ml-border) !important; }
   html.dark input.ml-theme-field:focus, html.dark select.ml-theme-field:focus, html.dark textarea.ml-theme-field:focus { border-color: var(--ml-purple) !important; box-shadow: 0 0 0 3px rgb(139 92 246 / 0.16); outline: none; }
 }
@@ -135,7 +138,7 @@
     background-color: var(--ml-navy);
     color: var(--ml-text);
   }
-  html.dark ::selection { background: rgb(139 92 246 / 0.35); color: #FFFFFF; }
+  html.dark ::selection { background: rgb(139 92 246 / 0.35); color: #E6F1FF; }
   html.dark :focus-visible { outline-color: var(--ml-cyan); }
 }
 
