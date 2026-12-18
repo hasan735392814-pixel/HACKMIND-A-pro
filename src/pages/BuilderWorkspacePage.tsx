@@ -846,7 +846,7 @@ function BuilderWorkspacePageInner() {
               );
               return (
                 <>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  <h2 className="font-display text-base font-semibold text-[#0F172A]">
                     {locale === 'ar' ? 'الهاكاثونات المسجل بها' : 'Registered Hackathons'} (
                     {resolvedRegistrations.length})
                   </h2>
@@ -881,17 +881,17 @@ function BuilderWorkspacePageInner() {
                         return (
                           <div
                             key={reg.id}
-                            className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] p-3.5 text-xs space-y-2"
+                            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                              <span className="font-semibold text-[#0F172A]">
                                 {h?.title || reg.hackathonId}
                               </span>
                               <StatusChip tone={regTone}>
                                 {formatRegistrationStatus(reg.status, locale)}
                               </StatusChip>
                             </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
                               <span>{reg.preferredTrack}</span>
                               <div className="flex flex-wrap items-center gap-2">
                                 {reg.status === 'pending' &&
@@ -902,7 +902,7 @@ function BuilderWorkspacePageInner() {
                                       type="button"
                                       disabled={busy}
                                       onClick={() => void handleConfirmPendingReg(reg)}
-                                      className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+                                      className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-emerald-700 hover:bg-emerald-100"
                                     >
                                       {locale === 'ar' ? 'تأكيد وتفعيل' : 'Confirm'}
                                     </button>
@@ -913,7 +913,7 @@ function BuilderWorkspacePageInner() {
                                       type="button"
                                       disabled={busy}
                                       onClick={() => setConfirmWithdrawRegId(reg.id)}
-                                      className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
+                                      className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-amber-700 hover:bg-amber-100"
                                     >
                                       {locale === 'ar' ? 'سحب' : 'Withdraw'}
                                     </button>
@@ -925,7 +925,7 @@ function BuilderWorkspacePageInner() {
                                     onClick={() =>
                                       setConfirmDeleteTarget({ type: 'registration', registration: reg })
                                     }
-                                    className="rounded-lg bg-red-500/10 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-red-500 hover:bg-red-500/20"
+                                    className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 font-medium text-rose-700 hover:bg-rose-100"
                                   >
                                     {t.common.delete}
                                   </button>
@@ -933,7 +933,7 @@ function BuilderWorkspacePageInner() {
                               </div>
                             </div>
                             {isConfirming && (
-                              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-900 dark:text-amber-200 space-y-2">
+                              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 space-y-2">
                                 <div>
                                   {reg.status === 'approved'
                                     ? locale === 'ar'
@@ -948,7 +948,7 @@ function BuilderWorkspacePageInner() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void handleWithdrawReg(reg)}
-                                    className="rounded-lg bg-amber-600 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                    className="rounded-full bg-amber-600 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-[#FFFFFF] hover:bg-amber-500 disabled:opacity-50"
                                   >
                                     {locale === 'ar' ? 'تأكيد السحب' : 'Confirm Withdraw'}
                                   </button>
@@ -956,7 +956,7 @@ function BuilderWorkspacePageInner() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => setConfirmWithdrawRegId(null)}
-                                    className="rounded-lg border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#13203B]"
+                                    className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 min-h-[36px] sm:min-h-0 font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                                   >
                                     {t.common.cancel}
                                   </button>
@@ -977,8 +977,8 @@ function BuilderWorkspacePageInner() {
             onSubmit={(e) => void handleCreateTeam(e)}
             className={`${CARD_CLS} p-5 space-y-3`}
           >
-            <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
-              <Users className="h-4 w-4 text-[#06B6DA]" />
+            <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
+              <Users className="h-4 w-4 text-[#0EA5E9]" />
               <span>{locale === 'ar' ? 'إنشاء فريق جديد' : 'Create a Team'}</span>
             </h2>
             {(() => {
@@ -1055,7 +1055,7 @@ function BuilderWorkspacePageInner() {
                             type="button"
                             disabled={busy}
                             onClick={() => void handleConfirmPendingReg(selectedReg)}
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            className="rounded-full bg-emerald-600 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-[#FFFFFF] hover:bg-emerald-500 disabled:opacity-50"
                           >
                             {locale === 'ar' ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate Registration'}
                           </button>
@@ -1132,7 +1132,7 @@ function BuilderWorkspacePageInner() {
             onSubmit={(e) => void handleJoinByCode(e)}
             className={`${CARD_CLS} p-5 space-y-3`}
           >
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-sm font-semibold text-[#0F172A]">
               {locale === 'ar' ? 'الانضمام لفريق برمز الدعوة' : 'Join Team by Code'}
             </h2>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -1158,11 +1158,11 @@ function BuilderWorkspacePageInner() {
         {/* Right column: My Teams + Project Workspace */}
         <div className="lg:col-span-7 space-y-6">
           <div className={`${CARD_CLS} p-5 space-y-3`}>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
               {locale === 'ar' ? 'فرقي' : 'My Teams'} ({teams.length})
             </h2>
             {teams.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B]">
                 {locale === 'ar' ? 'لست منضماً إلى أي فريق بعد.' : 'You are not in a team yet.'}
               </p>
             ) : (
@@ -1182,11 +1182,11 @@ function BuilderWorkspacePageInner() {
                   return (
                     <div
                       key={tm.id}
-                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] p-4 space-y-2.5 text-xs"
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC]">
+                          <span className="font-semibold text-sm text-[#0F172A]">
                             {tm.name}
                           </span>
                           <StatusChip tone={isLeader ? 'accent' : 'info'}>
@@ -1216,16 +1216,16 @@ function BuilderWorkspacePageInner() {
                                 : 'Invite code revoked'}
                           </StatusChip>
                         ) : (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-[#64748B]">
                             {locale === 'ar' ? 'الرمز لدى قائد الفريق' : 'Leader-only code'}
                           </span>
                         )}
                       </div>
 
-                      <div className="text-slate-500">
+                      <div className="text-[#64748B]">
                         {locale === 'ar' ? 'المسار:' : 'Track:'} {tm.track || 'General'} ·{' '}
                         {locale === 'ar' ? 'الأعضاء:' : 'Members:'}{' '}
-                        <span className="font-mono tabular-nums">{tm.memberIds.length}</span>
+                        <span className="font-mono tabular-nums text-[#0284C7] font-semibold">{tm.memberIds.length}</span>
                       </div>
 
                       {/* Member Roster */}
@@ -1234,12 +1234,12 @@ function BuilderWorkspacePageInner() {
                           ? roster.map((m) => (
                               <div
                                 key={m.uid}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#3B82F6]/25 px-2.5 py-1"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1"
                               >
-                                <span className="font-medium text-slate-800 dark:text-slate-200">
+                                <span className="font-medium text-[#0F172A]">
                                   {m.displayName}
                                 </span>
-                                <span className="text-[10px] text-slate-400">({m.roleInTeam})</span>
+                                <span className="text-[10px] text-[#64748B]">({m.roleInTeam})</span>
                                 {isLeader && m.uid !== tm.leaderId && (
                                   <button
                                     type="button"
@@ -1253,7 +1253,7 @@ function BuilderWorkspacePageInner() {
                                       })
                                     }
                                     title={locale === 'ar' ? 'إزالة العضو' : 'Remove member'}
-                                    className="p-1 text-red-500 hover:text-red-600"
+                                    className="p-1 text-rose-600 hover:text-rose-500"
                                   >
                                     <UserMinus className="h-3.5 w-3.5" />
                                   </button>
@@ -1263,7 +1263,7 @@ function BuilderWorkspacePageInner() {
                           : (tm.memberNames || []).map((name, i) => (
                               <span
                                 key={`${name}-${i}`}
-                                className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/25 px-2.5 py-1"
+                                className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-2.5 py-1"
                               >
                                 {name}
                               </span>
@@ -1271,7 +1271,7 @@ function BuilderWorkspacePageInner() {
                       </div>
 
                       {isEditingThisTeam && isLeader && (
-                        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2.5">
+                        <div className="rounded-xl border border-[#BAE6FD] bg-[#FFFFFF] p-3 space-y-2.5">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input
                               type="text"
@@ -1316,11 +1316,11 @@ function BuilderWorkspacePageInner() {
                       )}
 
                       {isLeader ? (
-                        <div className="pt-2 border-t border-slate-100 dark:border-[#3B82F6]/20 space-y-2">
+                        <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
                           {ephemCode && (
-                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 dark:bg-[#0A1326] border border-slate-200 dark:border-[#3B82F6]/20 px-3 py-1.5">
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] px-3 py-1.5">
                               <span
-                                className="font-mono text-xs text-[#06B6DA] truncate"
+                                className="font-mono text-xs text-[#0284C7] font-semibold truncate"
                                 title={ephemCode}
                               >
                                 {ephemCode}
@@ -1328,9 +1328,9 @@ function BuilderWorkspacePageInner() {
                               <button
                                 type="button"
                                 onClick={() => void handleCopyJoinCode(ephemCode)}
-                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 text-xs text-slate-600 dark:text-slate-300 hover:text-[#06B6DA]"
+                                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 text-xs text-[#64748B] hover:text-[#0F172A]"
                               >
-                                <Copy className="h-3.5 w-3.5" />
+                                <Copy className="h-3.5 w-3.5 text-[#0EA5E9]" />
                                 <span>{locale === 'ar' ? 'نسخ' : 'Copy'}</span>
                               </button>
                             </div>
@@ -1340,9 +1340,9 @@ function BuilderWorkspacePageInner() {
                               type="button"
                               disabled={busy}
                               onClick={() => void handleRotateJoinCode(tm.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-[#13203B] disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-[#F8FAFC] disabled:opacity-50"
                             >
-                              <RefreshCw className="h-3 w-3" />
+                              <RefreshCw className="h-3 w-3 text-[#0EA5E9]" />
                               <span>{locale === 'ar' ? 'تدوير الرمز' : 'Rotate Code'}</span>
                             </button>
                             {codeActive && (
@@ -1350,7 +1350,7 @@ function BuilderWorkspacePageInner() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => setConfirmDeleteTarget({ type: 'revoke_code', team: tm })}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-800/60 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
                                 <ShieldOff className="h-3 w-3" />
                                 <span>{locale === 'ar' ? 'إبطال' : 'Revoke'}</span>
@@ -1365,9 +1365,9 @@ function BuilderWorkspacePageInner() {
                                 setEditTeamTrack(tm.track || '');
                                 setEditTeamRoles((tm.lookingForRoles || []).join(', '));
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-[#3B82F6]/25 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-[#13203B]"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium hover:bg-[#F8FAFC]"
                             >
-                              <Edit3 className="h-3 w-3" />
+                              <Edit3 className="h-3 w-3 text-[#0EA5E9]" />
                               <span>{t.common.edit}</span>
                             </button>
                             {tm.status === 'forming' && (
@@ -1376,7 +1376,7 @@ function BuilderWorkspacePageInner() {
                                   type="button"
                                   disabled={busy}
                                   onClick={() => setConfirmDeleteTarget({ type: 'lock_team', team: tm })}
-                                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-amber-700 hover:bg-amber-100"
                                 >
                                   <Lock className="h-3 w-3" />
                                   <span>{locale === 'ar' ? 'قفل التشكيلة' : 'Lock Team'}</span>
@@ -1385,7 +1385,7 @@ function BuilderWorkspacePageInner() {
                                   type="button"
                                   disabled={busy}
                                   onClick={() => setConfirmDeleteTarget({ type: 'team', team: tm })}
-                                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-rose-700 hover:bg-rose-100"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                   <span>{t.common.delete}</span>
@@ -1395,12 +1395,12 @@ function BuilderWorkspacePageInner() {
                           </div>
                         </div>
                       ) : (
-                        <div className="pt-2 border-t border-slate-100 dark:border-[#3B82F6]/20 flex justify-end">
+                        <div className="pt-2 border-t border-[#E2E8F0] flex justify-end">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirmDeleteTarget({ type: 'leave_team', team: tm })}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-red-600 dark:text-red-400"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 min-h-[40px] sm:min-h-[32px] text-[11px] font-medium text-rose-700 hover:bg-rose-100"
                           >
                             <LogOut className="h-3 w-3" />
                             <span>{locale === 'ar' ? 'مغادرة الفريق' : 'Leave Team'}</span>
@@ -1419,7 +1419,7 @@ function BuilderWorkspacePageInner() {
             className={`${CARD_CLS} p-5 space-y-3`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              <h2 className="font-display text-base font-semibold text-[#0F172A]">
                 {editingProjectId
                   ? locale === 'ar'
                     ? 'تعديل المشروع'
@@ -1531,8 +1531,8 @@ function BuilderWorkspacePageInner() {
           {projects.length > 0 && (
             <div className={`${CARD_CLS} p-5 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
-                  <CheckSquare className="h-4 w-4 text-[#06B6DA]" />
+                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
+                  <CheckSquare className="h-4 w-4 text-[#0EA5E9]" />
                   <span>
                     {locale === 'ar' ? 'مهام المشروع ومعالمه' : 'Project Tasks & Milestones'}
                   </span>
@@ -1567,7 +1567,7 @@ function BuilderWorkspacePageInner() {
                           onClick={() =>
                             setConfirmDeleteTarget({ type: 'project', project: activeProject })
                           }
-                          className="inline-flex items-center justify-center rounded-xl border border-red-500/40 px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          className="inline-flex items-center justify-center rounded-full border border-rose-200 bg-rose-50 px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-rose-700 hover:bg-rose-100"
                         >
                           {t.common.delete}
                         </button>
@@ -1599,7 +1599,7 @@ function BuilderWorkspacePageInner() {
 
                   <div className="space-y-2">
                     {(activeProject.tasks || []).length === 0 ? (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#64748B]">
                         {locale === 'ar'
                           ? 'لا توجد مهام بعد. أضف مهمة أو أنشئ خارطة طريق عبر المرشد الذكي.'
                           : 'No tasks yet. Add tasks or generate a roadmap in AI Mentor.'}
@@ -1610,9 +1610,9 @@ function BuilderWorkspacePageInner() {
                           key={tsk.id}
                           type="button"
                           onClick={() => void toggleTaskStatus(tsk.id)}
-                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/60 dark:bg-[#070E1C] px-3.5 py-2.5 min-h-[44px] text-xs text-start hover:bg-slate-100 dark:hover:bg-[#13203B] transition-colors"
+                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 min-h-[44px] text-xs text-start hover:bg-[#E0F2FE]/40 transition-colors"
                         >
-                          <span className={tsk.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}>
+                          <span className={tsk.status === 'done' ? 'line-through text-[#64748B]' : 'text-[#0F172A]'}>
                             {tsk.title}
                           </span>
                           <StatusChip
@@ -1632,11 +1632,11 @@ function BuilderWorkspacePageInner() {
                   </div>
 
                   {activeProject.aiMentorApprovedSummary && (
-                    <div className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-3 text-xs space-y-1">
-                      <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    <div className="border-t border-[#E2E8F0] pt-3 text-xs space-y-1">
+                      <div className="font-semibold text-[#0F172A]">
                         {locale === 'ar' ? 'خطة المرشد الذكي المعتمدة' : 'Approved AI Mentor Plan'}
                       </div>
-                      <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">
+                      <p className="text-[#64748B] whitespace-pre-line">
                         {activeProject.aiMentorApprovedSummary}
                       </p>
                     </div>

@@ -85,11 +85,11 @@ export function OrganizerHackathonSelector({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={id} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+        <label htmlFor={id} className="block text-xs font-medium text-[#0F172A]">
           {label}
         </label>
         {hackathons.length > 0 && (
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+          <span className="text-[11px] text-[#64748B] tabular-nums">
             {normalizedQuery
               ? locale === 'ar'
                 ? `${filteredHackathons.length} من ${hackathons.length}`
@@ -109,7 +109,7 @@ export function OrganizerHackathonSelector({
               <button
                 type="button"
                 onClick={onRetry}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-500/30 bg-white/80 dark:bg-[#0B1528]/80 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/10"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-rose-200 bg-[#FFFFFF] px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -123,15 +123,15 @@ export function OrganizerHackathonSelector({
         <div
           role="status"
           aria-live="polite"
-          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3.5 py-2.5 text-xs text-slate-600 dark:text-[#F8FAFC]"
+          className="flex min-h-[44px] items-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#0F172A]"
         >
-          <RefreshCw className="h-4 w-4 animate-spin text-[#06B6DA] shrink-0" />
+          <RefreshCw className="h-4 w-4 animate-spin text-[#0EA5E9] shrink-0" />
           <span>{locale === 'ar' ? 'جاري تحميل قائمة الهاكاثونات...' : 'Loading hackathons...'}</span>
         </div>
       ) : hackathons.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#3B82F6]/25 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 space-y-2.5">
-          <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-[#94A3B8]">
-            <Calendar className="h-4 w-4 text-[#06B6DA] shrink-0 mt-0.5" />
+        <div className="rounded-[14px] border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2.5 text-xs text-[#64748B]">
+            <Calendar className="h-4 w-4 text-[#0EA5E9] shrink-0 mt-0.5" />
             <span>
               {locale === 'ar'
                 ? 'لا توجد هاكاثونات متاحة للاختيار حالياً. أنشئ هاكاثوناً جديداً من تبويب الفعاليات للبدء.'
@@ -153,7 +153,7 @@ export function OrganizerHackathonSelector({
           <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 h-3.5 w-3.5 text-slate-400 dark:text-[#94A3B8]"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 h-3.5 w-3.5 text-[#64748B]"
             />
             <input
               type="search"
@@ -195,7 +195,7 @@ export function OrganizerHackathonSelector({
           </select>
 
           {normalizedQuery && filteredHackathons.length === 0 && (
-            <div className="flex items-center justify-between gap-2 text-[11px] text-amber-700 dark:text-amber-300">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-amber-700">
               <span>
                 {locale === 'ar'
                   ? 'لا توجد هاكاثونات مطابقة لعبارة البحث.'
@@ -212,7 +212,7 @@ export function OrganizerHackathonSelector({
           )}
 
           {showOwnerBadge && selectedHackathon && (
-            <p className="text-[11px] text-[#6366F1] dark:text-[#06B6DA]">
+            <p className="text-[11px] text-[#0284C7]">
               {locale === 'ar'
                 ? `المنظّم المالك: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`
                 : `Managed on behalf of organizer: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`}
@@ -222,7 +222,7 @@ export function OrganizerHackathonSelector({
       )}
 
       {helperText && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">{helperText}</p>
+        <p className="text-[11px] text-[#64748B]">{helperText}</p>
       )}
     </div>
   );

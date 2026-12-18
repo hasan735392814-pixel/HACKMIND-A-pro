@@ -14,11 +14,14 @@ ui-debug.log*
 pubsub-debug.log*
 database-debug.log*
 *service-account*.json
+*service_account*.json
 *serviceAccount*.json
 *-firebase-adminsdk-*.json
+application_default_credentials.json
 *.pem
 *.key
 *.p12
+*.pfx
 .aistudio/
 .tempmediaStorage/
 .cache/

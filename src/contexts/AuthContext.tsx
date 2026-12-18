@@ -35,6 +35,7 @@ import { clearAllAnalysisMemoryCaches } from '../services/judging/batchAnalysisC
 import { clearAllJudgingV2Caches } from '../services/judgingV2/cacheAndCheckpoints';
 import { clearAllLocalHumanEvaluationCaches } from '../services/judgingV2/humanEvaluationStore';
 import { judgingV2Analyzer } from '../services/judgingV2/quotaProtectedAnalyzer';
+import { clearRepoInspectionCache } from '../services/github/repoInspector';
 
 interface AuthContextValue {
   user: User | null;
@@ -269,6 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearAllJudgingV2Caches();
             clearAllAnalysisMemoryCaches();
             clearAllLocalHumanEvaluationCaches();
+            clearRepoInspectionCache();
             judgingV2Analyzer.resetSessionState();
           } catch {
             // Ignore cleanup errors in locked environments
@@ -325,6 +327,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearAllJudgingV2Caches();
             clearAllAnalysisMemoryCaches();
             clearAllLocalHumanEvaluationCaches();
+            clearRepoInspectionCache();
             judgingV2Analyzer.resetSessionState();
           } catch {
             // Ignore cleanup errors in locked environments
@@ -586,6 +589,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAllJudgingV2Caches();
       clearAllAnalysisMemoryCaches();
       clearAllLocalHumanEvaluationCaches();
+      clearRepoInspectionCache();
       judgingV2Analyzer.resetSessionState();
     } catch {
       // Ignore storage/cache cleanup errors in restricted environments

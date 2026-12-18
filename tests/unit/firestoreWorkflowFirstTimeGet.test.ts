@@ -41,16 +41,31 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP')
 }));
 
+let mockCurrentUser: { uid: string; emailVerified: boolean } | null = {
+  uid: 'org_1',
+  emailVerified: true
+};
+
 vi.mock('../../src/services/firebase/config', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/firebase/config')>();
   return {
     ...actual,
     db: {},
-    auth: { currentUser: { uid: 'org_1', emailVerified: true } }
+    auth: {
+      get currentUser() {
+        return mockCurrentUser;
+      }
+    }
   };
 });
 
 import {
+  limit as mockLimitFn,
+  orderBy as mockOrderByFn,
+  query as mockQueryFn
+} from 'firebase/firestore';
+import {
+  adminListAllAuditLogs,
   assignJudgeToHackathon,
   deleteJudgeAssignment,
   getHackathonResults,
@@ -79,6 +94,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     mockDeleteDoc.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValue({ exists: () => false });
     mockGetDocs.mockResolvedValue({ docs: [] });
+    mockCurrentUser = { uid: 'org_1', emailVerified: true };
     setActorAuthorizationContext({
       uid: 'org_1',
       isAdmin: true,
@@ -150,6 +166,8 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     vi.clearAllMocks();
     mockGetDoc.mockReset();
     mockGetDocs.mockReset();
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    mockGetDocs.mockResolvedValue({ docs: [] });
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc
       .mockResolvedValueOnce({ exists: () => true, data: () => ({ id: 'hack_m3abc_9f8e7d_judge_1', assignmentVersion: 'v2_targets' }) })
@@ -159,11 +177,12 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         data: () => ({ id: 'hack_m3abc_9f8e7d', status: 'judging', resultsPublished: false })
       })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_1', data: () => ({ id: 'sub_1', status: 'under_review' }) });
-    // auth.currentUser is null in this unit suite so listOrganizerRegistrations skips getDocs;
-    // the single getDocs call reads existing targets/{subId}
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', status: 'removed', conflictDeclared: false }) }]
-    });
+    // First getDocs is listOrganizerRegistrations; second getDocs reads existing targets/{subId}
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({
+        docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', status: 'removed', conflictDeclared: false }) }]
+      });
 
     await assignJudgeToHackathon({
       hackathonId: 'hack_m3abc_9f8e7d',
@@ -185,7 +204,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
   });
 
   it('assignJudgeToHackathon chunks >4 target writes safely and refuses to re-assign conflicted targets or publish empty leaderboards', async () => {
-    // Refuses empty published leaderboard
+    // Refuses unverified client-side official publication (must use POST /api/rankings/publish)
     await expect(
       saveHackathonResults({
         hackathonId: 'hack_empty_1',
@@ -193,7 +212,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         published: true,
         rankings: []
       })
-    ).rejects.toThrow(/at least one ranked submission/i);
+    ).rejects.toThrow(/\/api\/rankings\/publish|server-authoritative/i);
 
     // Refuses reassigning a submission with an existing target conflict
     mockGetDoc
@@ -204,14 +223,16 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
         data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
       })
       .mockResolvedValueOnce({ exists: () => true, id: 'sub_conflict', data: () => ({ id: 'sub_conflict', status: 'under_review' }) });
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        {
-          id: 'sub_conflict',
-          data: () => ({ id: 'sub_conflict', status: 'conflict', conflictDeclared: true })
-        }
-      ]
-    });
+    mockGetDocs
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'sub_conflict',
+            data: () => ({ id: 'sub_conflict', status: 'conflict', conflictDeclared: true })
+          }
+        ]
+      });
 
     await expect(
       assignJudgeToHackathon({
@@ -248,6 +269,14 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
   });
 
   it('saveEvaluation reads evaluations/{subId}_{judgeId}, writes normalized subcollection criteria, and transitions draft -> finalizing -> submitted', async () => {
+    mockCurrentUser = { uid: 'judge_1', emailVerified: true };
+    setActorAuthorizationContext({
+      uid: 'judge_1',
+      isAdmin: false,
+      approvedRole: 'judge',
+      emailVerified: true
+    });
+
     const score = {
       criterionId: 'crit_1',
       criterionName: 'Innovation',
@@ -304,8 +333,10 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     // Update existing draft -> final submission (transitions finalizing -> read-back verify -> submitted)
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValue({ exists: () => false });
+    mockGetDocs.mockResolvedValue({ docs: [] });
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
+    mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc
       .mockResolvedValueOnce({ exists: () => true, data: () => ({ status: 'draft' }) })
       .mockResolvedValueOnce({
@@ -425,7 +456,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     );
     expect(mockBatchUpdate).not.toHaveBeenCalled();
 
-    // Publish existing draft -> removes stale sub_stale entry, updates parent + completes hackathon atomically
+    // Update existing draft -> removes stale sub_stale entry, updates parent with published=false
     vi.clearAllMocks();
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValueOnce({ exists: () => true });
@@ -435,7 +466,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     await saveHackathonResults({
       hackathonId: 'hack_m3abc_9f8e7d',
       organizerId: 'org_1',
-      published: true,
+      published: false,
       rankings: [makeRank(1)]
     });
     expect(mockBatchDelete).toHaveBeenCalledWith(
@@ -443,12 +474,17 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     );
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ col: 'hackathonResults', id: 'hack_m3abc_9f8e7d' }),
-      expect.objectContaining({ published: true, rankings: [], totalEntries: 1 })
+      expect.objectContaining({ published: false, rankings: [], totalEntries: 1 })
     );
-    expect(mockBatchUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ col: 'hackathons', id: 'hack_m3abc_9f8e7d' }),
-      expect.objectContaining({ resultsPublished: true, status: 'completed' })
-    );
+    // Client-side direct official publication MUST fail closed
+    await expect(
+      saveHackathonResults({
+        hackathonId: 'hack_m3abc_9f8e7d',
+        organizerId: 'org_1',
+        published: true,
+        rankings: [makeRank(1)]
+      })
+    ).rejects.toThrow(/\/api\/rankings\/publish|server-authoritative/i);
 
     // Hydrate getHackathonResults from normalized /entries subcollection sorted by rank
     vi.clearAllMocks();
@@ -496,11 +532,11 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     await saveHackathonResults({
       hackathonId: 'hack_big_1',
       organizerId: 'org_1',
-      published: true,
+      published: false,
       rankings: bigEntries
     });
 
-    // Prep commit (1) + 2 chunk commits (400 + 55) + final publish commit (1) = 4 commits
+    // Prep commit (1) + 2 chunk commits (400 + 55) + final draft metadata commit (1) = 4 commits
     expect(mockBatchCommit).toHaveBeenCalledTimes(4);
     expect(mockBatchSet).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'hackathonResults/hack_big_1' }),
@@ -508,11 +544,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     );
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'hackathonResults/hack_big_1' }),
-      expect.objectContaining({ published: true, totalEntries: 455 })
-    );
-    expect(mockBatchUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'hackathons/hack_big_1' }),
-      expect.objectContaining({ resultsPublished: true, status: 'completed' })
+      expect.objectContaining({ published: false, totalEntries: 455 })
     );
   });
 
@@ -528,6 +560,13 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       })
     ).rejects.toThrow(/Missing or insufficient permissions\./);
 
+    mockCurrentUser = { uid: 'judge_1', emailVerified: true };
+    setActorAuthorizationContext({
+      uid: 'judge_1',
+      isAdmin: false,
+      approvedRole: 'judge',
+      emailVerified: true
+    });
     mockGetDoc.mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
     await expect(
       saveEvaluation({
@@ -547,11 +586,25 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       })
     ).rejects.toThrow(/Missing or insufficient permissions\./);
 
+    mockCurrentUser = { uid: 'org_1', emailVerified: true };
+    setActorAuthorizationContext({
+      uid: 'org_1',
+      isAdmin: true,
+      approvedRole: 'organizer',
+      emailVerified: true
+    });
     mockGetDoc.mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
     await expect(getHackathonResults('hack_1')).rejects.toThrow(/Missing or insufficient permissions\./);
   });
 
   it('saveEvaluation aborts before writing submitted when read-back verification detects a missing middle criterion', async () => {
+    mockCurrentUser = { uid: 'judge_1', emailVerified: true };
+    setActorAuthorizationContext({
+      uid: 'judge_1',
+      isAdmin: false,
+      approvedRole: 'judge',
+      emailVerified: true
+    });
     const rubric = [
       { id: 'c1', name: 'Innovation', description: 'Novelty', weight: 25 },
       { id: 'c2', name: 'Technical Depth', description: 'Architecture', weight: 30 },
@@ -835,7 +888,7 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       hackathonId: 'hack_staged_safe',
       organizerId: 'org_1',
       rubricVersion: 4,
-      published: true,
+      published: false,
       rankings: bigEntries
     });
 
@@ -847,11 +900,28 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'hackathonResults/hack_staged_safe' }),
       expect.objectContaining({
-        published: true,
+        published: false,
         rubricVersion: 4,
         computationMethod: 'fair_judging_v2_z_panel',
         integrityHash: expect.stringMatching(/^[a-f0-9]{64}$/)
       })
+    );
+  });
+
+  it('adminListAllAuditLogs applies orderBy("createdAt", "desc") before limit()', async () => {
+    vi.clearAllMocks();
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ id: 'aud_1', data: () => ({ id: 'aud_1', action: 'results_published' }) }]
+    });
+
+    const logs = await adminListAllAuditLogs(50);
+    expect(logs).toHaveLength(1);
+    expect(mockOrderByFn).toHaveBeenCalledWith('createdAt', 'desc');
+    expect(mockLimitFn).toHaveBeenCalledWith(50);
+    expect(mockQueryFn).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'auditLogs' }),
+      { __orderBy: 'createdAt', dir: 'desc' },
+      { __limit: 50 }
     );
   });
 });

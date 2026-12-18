@@ -1186,14 +1186,7 @@ service cloud.firestore {
               (existing().status in ['draft', 'published'] && incoming().status == 'judging') ||
               (existing().status in ['published', 'judging'] && incoming().status == 'completed')
             ) &&
-            (
-              incoming().resultsPublished == false ||
-              (
-                incoming().status == 'completed' &&
-                existsAfter(/databases/$(database)/documents/hackathonResults/$(hackathonId)) &&
-                getAfter(/databases/$(database)/documents/hackathonResults/$(hackathonId)).data.published == true
-              )
-            ) &&
+            incoming().resultsPublished == false &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'tagline', 'description', 'coverImageUrl',
               'startDate', 'endDate', 'registrationDeadline', 'submissionDeadline',
@@ -1201,20 +1194,12 @@ service cloud.firestore {
               'mode', 'location', 'tracks', 'technologies', 'eligibility', 'rules',
               'prizes', 'sponsors', 'rubric', 'rubricVersion', 'rubricLocked',
               'maxTeamSize', 'registrationApprovalMode',
-              'status', 'resultsPublished', 'updatedAt'
+              'status', 'updatedAt'
             ])
           ) ||
           (
             isAdmin() &&
-            (!existing().resultsPublished || incoming().resultsPublished == true) &&
-            (
-              incoming().resultsPublished == false ||
-              (
-                incoming().status == 'completed' &&
-                existsAfter(/databases/$(database)/documents/hackathonResults/$(hackathonId)) &&
-                getAfter(/databases/$(database)/documents/hackathonResults/$(hackathonId)).data.published == true
-              )
-            )
+            incoming().resultsPublished == existing().resultsPublished
           )
         );
       allow delete: if isValidId(hackathonId) && !isHackathonJudgingClosed(existing()) && (
@@ -2832,24 +2817,10 @@ service cloud.firestore {
       }
     }
 
-    // 11. Hackathon Results (Normalized /entries/{submissionId} + bounded topRankings <= 10 + immutable once published)
+    // 11. Hackathon Results (Normalized /entries/{submissionId} + bounded topRankings <= 10 + server-only publication)
     match /hackathonResults/{hackathonId} {
-      function isHackathonPublishedAfter() {
-        let hackPath = /databases/$(database)/documents/hackathons/$(hackathonId);
-        return existsAfter(hackPath) && isHackathonPublishedAfterData(getAfter(hackPath).data);
-      }
-
-      function isHackathonPublishedAfterData(hack) {
-        return hack.resultsPublished == true && hack.status == 'completed';
-      }
-
-      function isHackathonPublishableState(hack, isPublishedNow) {
-        return !isHackathonJudgingClosed(hack)
-          && (
-            !isPublishedNow ||
-            hack.status in ['published', 'judging'] ||
-            (isAdmin() && hack.status == 'completed')
-          );
+      function isHackathonDraftResultsWritable(hack) {
+        return !isHackathonJudgingClosed(hack);
       }
 
       allow get: if isValidId(hackathonId) && (
@@ -2874,10 +2845,11 @@ service cloud.firestore {
           && (isAdmin() || data.organizerId == request.auth.uid)
           && data.updatedAt == request.time
           && isValidHackathonResults(data)
-          && (!data.published || (data.publishedAt == request.time && isHackathonPublishedAfter()))
+          && data.published == false
+          && !('publishedAt' in data)
           && exists(hackPath)
           && get(hackPath).data.organizerId == data.organizerId
-          && isHackathonPublishableState(get(hackPath).data, data.published);
+          && isHackathonDraftResultsWritable(get(hackPath).data);
       }
 
       function canUpdateHackathonResults() {
@@ -2889,21 +2861,19 @@ service cloud.firestore {
           && data.updatedAt == request.time
           && isValidHackathonResults(data)
           && old.published == false
+          && data.published == false
+          && !('publishedAt' in data)
           && exists(hackPath)
-          && isHackathonPublishableState(get(hackPath).data, data.published)
+          && isHackathonDraftResultsWritable(get(hackPath).data)
           && (
-            (
-              isAdmin() &&
-              (!data.published || (data.publishedAt == request.time && isHackathonPublishedAfter()))
-            ) ||
+            isAdmin() ||
             (
               isApprovedOrganizerOrAdmin() &&
               old.organizerId == request.auth.uid &&
-              (!data.published || (data.publishedAt == request.time && isHackathonPublishedAfter())) &&
               data.diff(old).affectedKeys().hasOnly([
-                'published', 'rankings', 'topRankings', 'totalEntries',
+                'rankings', 'topRankings', 'totalEntries',
                 'rubricVersion', 'computationMethod', 'integrityHash',
-                'publishedAt', 'updatedAt'
+                'updatedAt'
               ])
             )
           );

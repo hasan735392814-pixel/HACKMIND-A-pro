@@ -454,7 +454,7 @@ export function DiscoveryPage() {
       <div className={`${CARD_CLS} p-4 space-y-3`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
           <div className="relative lg:col-span-5">
-            <Search className="h-4 w-4 text-slate-400 dark:text-[#94A3B8] absolute top-3.5 sm:top-2.5 start-3 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#0EA5E9] absolute top-3.5 sm:top-2.5 start-3 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -507,14 +507,14 @@ export function DiscoveryPage() {
         </div>
 
         {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between pt-1 text-xs text-[#64748B]">
             <span className="font-mono tabular-nums">
               {locale === 'ar' ? `${filtered.length} نتيجة مطابقة` : `${filtered.length} matching event(s)`}
             </span>
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1 font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline min-h-[32px]"
+              className="inline-flex items-center gap-1 font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline min-h-[32px]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{locale === 'ar' ? 'إعادة تعيين الفلاتر' : 'Reset filters'}</span>
@@ -535,8 +535,8 @@ export function DiscoveryPage() {
       ) : viewState === 'permission_denied' ||
         viewState === 'network_failure' ||
         viewState === 'invalid_data' ? (
-        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-6 space-y-3">
-          <div className="text-sm font-semibold text-red-700 dark:text-red-300">
+        <div className="rounded-[18px] border border-rose-200 bg-rose-50 p-6 space-y-3">
+          <div className="text-sm font-semibold text-rose-700">
             {viewState === 'permission_denied'
               ? locale === 'ar'
                 ? 'صلاحيات Firestore مرفوضة عند قراءة الهاكاثونات المنشورة.'
@@ -549,13 +549,13 @@ export function DiscoveryPage() {
                   ? 'تعذر قراءة بيانات الهاكاثونات أو هناك نقص في التهيئة.'
                   : 'Invalid data or incomplete Firebase configuration prevented loading hackathons.'}
           </div>
-          <p className="text-xs font-mono break-all text-red-700/90 dark:text-red-300/90">
+          <p className="text-xs font-mono break-all text-rose-600">
             {loadError}
           </p>
           <button
             type="button"
             onClick={() => void refreshData()}
-            className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+            className="rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-[#FFFFFF] hover:bg-rose-700"
           >
             {locale === 'ar' ? 'إعادة المحاولة' : 'Retry'}
           </button>
@@ -607,10 +607,10 @@ export function DiscoveryPage() {
             return (
               <div
                 key={h.id}
-                className={`${CARD_CLS} p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#3B82F6]/45`}
+                className={`${CARD_CLS} p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#0EA5E9]`}
               >
                 <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2 text-xs text-slate-500 dark:text-[#94A3B8]">
+                  <div className="flex items-start justify-between gap-2 text-xs text-[#64748B]">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       <StatusChip tone="accent">{formatMode(h.mode)}</StatusChip>
                       <StatusChip tone={h.status === 'published' ? 'success' : 'info'}>
@@ -623,35 +623,35 @@ export function DiscoveryPage() {
                       aria-label={locale === 'ar' ? 'حفظ الهاكاثون' : 'Bookmark hackathon'}
                       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
                         isSaved
-                          ? 'bg-[#8B5CF6]/15 text-[#6366F1] dark:text-[#06B6DA]'
-                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-[#13203B] dark:hover:text-[#F8FAFC]'
+                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
+                          : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0284C7]'
                       }`}
                     >
                       <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
                     </button>
                   </div>
 
-                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC] leading-snug">
+                  <h3 className="font-display text-lg font-semibold text-[#0F172A] leading-snug">
                     <Link
                       to={`/app/hackathons/${h.id}`}
-                      className="hover:text-[#6366F1] dark:hover:text-[#06B6DA] transition"
+                      className="hover:text-[#0EA5E9] transition"
                     >
                       {h.title}
                     </Link>
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-[#94A3B8] line-clamp-3 leading-relaxed">
+                  <p className="text-sm text-[#64748B] line-clamp-3 leading-relaxed">
                     {h.tagline || h.description}
                   </p>
 
                   {h.tracks && h.tracks.length > 0 && (
-                    <div className="text-xs text-slate-500 dark:text-[#94A3B8] pt-0.5 truncate">
+                    <div className="text-xs text-[#64748B] pt-0.5 truncate">
                       {h.tracks.slice(0, 3).join(' · ')}
                     </div>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/15 flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-500 dark:text-[#94A3B8] truncate">
+                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#64748B] truncate">
                     {existingReg
                       ? locale === 'ar'
                         ? `الحالة: ${formatRegistrationStatus(existingReg.status, locale)}`
@@ -687,15 +687,15 @@ export function DiscoveryPage() {
 
       {/* Details & Registration Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#081020]/75 p-0 sm:p-4 overflow-y-auto backdrop-blur-sm">
-          <div className={`${CARD_CLS} max-w-2xl w-full rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl`}>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/40 p-0 sm:p-4 overflow-y-auto backdrop-blur-sm">
+          <div className={`${CARD_CLS} max-w-2xl w-full rounded-t-[18px] sm:rounded-[18px] p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                <p className="text-xs text-[#64748B]">
                   {selected.organizerName} · {formatMode(selected.mode)} ·{' '}
                   {selected.location || t.common.online}
                 </p>
-                <h2 className="font-display text-xl font-bold text-slate-900 dark:text-[#F8FAFC] mt-1">
+                <h2 className="font-display text-xl font-bold text-[#0F172A] mt-1">
                   {selected.title}
                 </h2>
               </div>
@@ -704,7 +704,7 @@ export function DiscoveryPage() {
                   to={`/app/hackathons/${selected.id}`}
                   className={BTN_SECONDARY_CLS}
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5 text-[#0EA5E9]" />
                   <span>{locale === 'ar' ? 'صفحة الفعالية' : 'Full Page'}</span>
                 </Link>
                 <button
@@ -714,39 +714,39 @@ export function DiscoveryPage() {
                     setSelected(null);
                   }}
                   aria-label={t.common.close}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-[#13203B] dark:hover:text-[#F8FAFC]"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
 
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-[#94A3B8] whitespace-pre-line">
+            <p className="text-sm leading-relaxed text-[#64748B] whitespace-pre-line">
               {selected.description}
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
-                <div className="text-slate-500 dark:text-[#94A3B8]">{locale === 'ar' ? 'البداية' : 'Start'}</div>
-                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">{selected.startDate || 'TBD'}</div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <div className="text-[#64748B]">{locale === 'ar' ? 'البداية' : 'Start'}</div>
+                <div className="font-mono mt-1 tabular-nums text-[#0F172A]">{selected.startDate || 'TBD'}</div>
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
-                <div className="text-slate-500 dark:text-[#94A3B8]">{locale === 'ar' ? 'النهاية' : 'End'}</div>
-                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">{selected.endDate || 'TBD'}</div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <div className="text-[#64748B]">{locale === 'ar' ? 'النهاية' : 'End'}</div>
+                <div className="font-mono mt-1 tabular-nums text-[#0F172A]">{selected.endDate || 'TBD'}</div>
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
-                <div className="text-slate-500 dark:text-[#94A3B8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <div className="text-[#64748B]">
                   {locale === 'ar' ? 'إغلاق التسجيل' : 'Reg Deadline'}
                 </div>
-                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">
+                <div className="font-mono mt-1 tabular-nums text-[#0F172A]">
                   {selected.registrationDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3">
-                <div className="text-slate-500 dark:text-[#94A3B8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <div className="text-[#64748B]">
                   {locale === 'ar' ? 'موعد التسليم' : 'Submission Due'}
                 </div>
-                <div className="font-mono mt-1 tabular-nums text-slate-900 dark:text-[#F8FAFC]">
+                <div className="font-mono mt-1 tabular-nums text-[#0284C7]">
                   {selected.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
@@ -755,29 +755,29 @@ export function DiscoveryPage() {
             {(selected.prizes?.length > 0 || selected.eligibility || selected.rules) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {selected.prizes?.length > 0 && (
-                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                    <div className="font-semibold text-amber-600">
                       {locale === 'ar' ? 'الجوائز' : 'Prizes'}
                     </div>
-                    <p className="text-slate-600 dark:text-[#94A3B8]">
+                    <p className="text-[#64748B]">
                       {selected.prizes.join(' · ')}
                     </p>
                   </div>
                 )}
                 {selected.eligibility && (
-                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                    <div className="font-semibold text-[#0F172A]">
                       {locale === 'ar' ? 'شروط الأهلية' : 'Eligibility'}
                     </div>
-                    <p className="text-slate-600 dark:text-[#94A3B8]">{selected.eligibility}</p>
+                    <p className="text-[#64748B]">{selected.eligibility}</p>
                   </div>
                 )}
                 {selected.rules && (
-                  <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3 space-y-1">
-                    <div className="font-semibold text-slate-700 dark:text-[#F8FAFC]">
+                  <div className="sm:col-span-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                    <div className="font-semibold text-[#0F172A]">
                       {locale === 'ar' ? 'القواعد' : 'Competition Rules'}
                     </div>
-                    <p className="text-slate-600 dark:text-[#94A3B8] whitespace-pre-line">
+                    <p className="text-[#64748B] whitespace-pre-line">
                       {selected.rules}
                     </p>
                   </div>
@@ -787,17 +787,17 @@ export function DiscoveryPage() {
 
             {selected.rubric && selected.rubric.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-slate-700 dark:text-[#F8FAFC]">
+                <h3 className="text-xs font-semibold text-[#0F172A]">
                   {locale === 'ar' ? 'معايير التحكيم' : 'Judging Rubric'}
                 </h3>
-                <div className="divide-y divide-slate-200 dark:divide-[#3B82F6]/15 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/50 dark:bg-[#070E1C]">
+                <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
                   {selected.rubric.map((r) => (
                     <div key={r.id} className="p-3 flex items-center justify-between gap-3 text-xs">
                       <div>
-                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{r.name}</div>
-                        <div className="text-slate-500 dark:text-[#94A3B8]">{r.description}</div>
+                        <div className="font-semibold text-[#0F172A]">{r.name}</div>
+                        <div className="text-[#64748B]">{r.description}</div>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums text-[#6366F1] dark:text-[#06B6DA]">
+                      <span className="font-mono font-semibold tabular-nums text-[#0284C7]">
                         {r.weight}%
                       </span>
                     </div>
@@ -810,7 +810,7 @@ export function DiscoveryPage() {
             {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
             {selectedReg && (
-              <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-medium text-blue-700 dark:text-blue-300 space-y-2.5">
+              <div className="rounded-xl border border-[#BAE6FD] bg-[#E0F2FE]/60 p-3 text-xs font-medium text-[#0F172A] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1.5">
                     <span>
@@ -838,19 +838,19 @@ export function DiscoveryPage() {
                       <div className="flex flex-wrap gap-2 pt-1">
                         <Link
                           to="/app/builder"
-                          className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                          className="rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:brightness-110"
                         >
                           {locale === 'ar' ? 'مساحة البناء' : 'Builder Workspace'}
                         </Link>
                         <Link
                           to="/app/teams"
-                          className="rounded border border-blue-500/40 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-200 hover:bg-blue-500/10"
+                          className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                         >
                           {locale === 'ar' ? 'الفرق' : 'Teams'}
                         </Link>
                         <Link
                           to="/app/submissions"
-                          className="rounded border border-blue-500/40 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-200 hover:bg-blue-500/10"
+                          className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                         >
                           {locale === 'ar' ? 'التسليمات' : 'Submissions'}
                         </Link>
@@ -866,7 +866,7 @@ export function DiscoveryPage() {
                           type="button"
                           disabled={submitting}
                           onClick={() => void handleConfirmPendingReg(selectedReg, selected)}
-                          className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:bg-emerald-500 disabled:opacity-50"
                         >
                           {locale === 'ar' ? 'تأكيد وتفعيل' : 'Confirm & Activate'}
                         </button>
@@ -877,7 +877,7 @@ export function DiscoveryPage() {
                           type="button"
                           disabled={submitting}
                           onClick={() => setConfirmWithdrawRegId(selectedReg.id)}
-                          className="rounded border border-amber-500/50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+                          className="rounded-full border border-amber-300 bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50"
                         >
                           {locale === 'ar' ? 'سحب التسجيل' : 'Withdraw'}
                         </button>
@@ -887,7 +887,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => setConfirmDeleteReg(selectedReg)}
-                        className="rounded border border-red-500/50 px-2.5 py-1 text-[11px] font-semibold text-red-600 dark:text-red-300 hover:bg-red-500/10"
+                        className="rounded-full border border-rose-300 bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
                       >
                         {t.common.delete}
                       </button>
@@ -895,7 +895,7 @@ export function DiscoveryPage() {
                   </div>
                 </div>
                 {confirmWithdrawRegId === selectedReg.id && (
-                  <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
                     <span>
                       {selectedReg.status === 'approved'
                         ? locale === 'ar'
@@ -910,7 +910,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleWithdraw(selectedReg)}
-                        className="rounded bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                        className="rounded-full bg-amber-600 px-3 py-1 font-semibold text-[#FFFFFF] hover:bg-amber-700 disabled:opacity-50"
                       >
                         {locale === 'ar' ? 'تأكيد السحب' : 'Confirm Withdraw'}
                       </button>
@@ -918,7 +918,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => setConfirmWithdrawRegId(null)}
-                        className="rounded-lg border border-slate-300 dark:border-[#3B82F6]/30 px-2.5 py-1 font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#13203B]"
+                        className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                       >
                         {t.common.cancel}
                       </button>
@@ -929,7 +929,7 @@ export function DiscoveryPage() {
             )}
 
             {!canSelfRegisterSelected && !selectedReg && (
-              <div className="rounded-xl border border-[#3B82F6]/25 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 text-xs text-slate-600 dark:text-[#94A3B8] flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {isSelectedOwnOrganizer
                     ? locale === 'ar'
@@ -948,10 +948,10 @@ export function DiscoveryPage() {
             )}
 
             {canShowRegistrationForm && (
-              <div className="space-y-3 border-t border-slate-200 dark:border-[#3B82F6]/15 pt-4">
+              <div className="space-y-3 border-t border-[#E2E8F0] pt-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium mb-1">
+                    <label className="block text-xs font-medium text-[#64748B] mb-1">
                       {locale === 'ar' ? 'المسار المفضل' : 'Preferred Track'}
                     </label>
                     {selected.tracks && selected.tracks.length > 0 ? (
@@ -976,7 +976,7 @@ export function DiscoveryPage() {
                     )}
                   </div>
                   <div>
-                    <label className="block text-xs font-medium mb-1">
+                    <label className="block text-xs font-medium text-[#64748B] mb-1">
                       {locale === 'ar' ? 'ملاحظة أو فكرة أولية' : 'Project Goal / Motivation'}
                     </label>
                     <input

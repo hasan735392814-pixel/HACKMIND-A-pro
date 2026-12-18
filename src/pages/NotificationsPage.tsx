@@ -141,7 +141,7 @@ export function NotificationsPage() {
 
       {derivedActivity.length > 0 && (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-[#94A3B8]">
+          <h2 className="font-display text-sm font-semibold text-[#64748B]">
             {locale === 'ar' ? 'تحديثات السجلات الموثقة' : 'Authoritative Activity Updates'}
           </h2>
           {derivedActivity.map((act) => (
@@ -149,7 +149,7 @@ export function NotificationsPage() {
               key={act.id}
               className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 act.actionRequired
-                  ? 'rounded-2xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/8 dark:bg-[#8B5CF6]/10 shadow-sm'
+                  ? 'rounded-[18px] border border-[#BAE6FD] bg-[#E0F2FE]/55 shadow-sm'
                   : CARD_CLS
               }`}
             >
@@ -160,12 +160,12 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(act.link)}
-                    className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC] hover:underline"
+                    className="font-semibold text-sm text-[#0F172A] hover:text-[#0284C7] hover:underline transition-colors"
                   >
                     {act.title}
                   </Link>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">{act.message}</p>
+                <p className="text-xs text-[#64748B]">{act.message}</p>
               </div>
               <Link
                 to={safeInternalLink(act.link)}
@@ -190,7 +190,7 @@ export function NotificationsPage() {
         />
       ) : items.length > 0 ? (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-[#94A3B8]">
+          <h2 className="font-display text-sm font-semibold text-[#64748B]">
             {locale === 'ar' ? 'التنبيهات الشخصية' : 'Personal Alerts'}
           </h2>
           {items.map((n) => (
@@ -199,7 +199,7 @@ export function NotificationsPage() {
               className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 n.read
                   ? CARD_CLS
-                  : 'rounded-2xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/8 dark:bg-[#8B5CF6]/10 shadow-sm'
+                  : 'rounded-[18px] border border-[#BAE6FD] bg-[#E0F2FE]/55 shadow-sm'
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
@@ -209,12 +209,12 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(n.link)}
-                    className="font-semibold text-sm text-slate-900 dark:text-[#F8FAFC] hover:underline"
+                    className="font-semibold text-sm text-[#0F172A] hover:text-[#0284C7] hover:underline transition-colors"
                   >
                     {n.title}
                   </Link>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">{n.message}</p>
+                <p className="text-xs text-[#64748B]">{n.message}</p>
               </div>
               <div className="flex items-center gap-2">
                 {!n.read && (
@@ -223,14 +223,14 @@ export function NotificationsPage() {
                     onClick={() => void handleMarkRead(n.id)}
                     className={BTN_SECONDARY_CLS}
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="h-3.5 w-3.5 text-[#0EA5E9]" />
                     <span>{locale === 'ar' ? 'تحديد كمقروء' : 'Mark Read'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => void handleDelete(n.id)}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 text-slate-400 hover:border-red-400/50 hover:text-red-500 transition-colors"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:border-rose-300 hover:text-rose-600 transition-colors"
                   aria-label={t.common.delete}
                 >
                   <Trash2 className="h-4 w-4" />

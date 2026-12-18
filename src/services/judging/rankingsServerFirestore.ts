@@ -1,4 +1,8 @@
 import { hydrateEvaluationScoresAndTotal } from './fairJudgingEngine.ts';
+import {
+  EXPECTED_FIREBASE_PROJECT_ID,
+  isForbiddenFirebaseProjectId
+} from '../firebase/serverConfig.ts';
 import type {
   Evaluation,
   Hackathon,
@@ -304,6 +308,21 @@ export async function fetchAuthoritativeRankingsInputsFromFirestore(
     process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     '(default)'
   ).trim();
+
+  if (isForbiddenFirebaseProjectId(projectId)) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: `Forbidden Firebase project target (${projectId}) is strictly isolated.`
+    };
+  }
+  if (projectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: `Unauthorized Firebase project target (${projectId}). Only ${EXPECTED_FIREBASE_PROJECT_ID} is permitted.`
+    };
+  }
 
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId

@@ -36,27 +36,27 @@ export function InferenceStatusBadge({
   > = {
     'ON-DEVICE': {
       classes:
-        'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+        'border-emerald-200 bg-emerald-50 text-emerald-700',
       Icon: Cpu,
       labelAr: 'على الجهاز (ON-DEVICE)'
     },
     CLOUD: {
-      classes: 'border-[#06B6DA]/35 bg-[#06B6DA]/10 text-cyan-800 dark:text-[#67E8F9]',
+      classes: 'border-[#0EA5E9]/25 bg-[#E0F2FE] text-[#0284C7]',
       Icon: Cloud,
       labelAr: 'السحابة (CLOUD)'
     },
     'FALLBACK TO CLOUD': {
-      classes: 'border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      classes: 'border-amber-200 bg-amber-50 text-amber-800',
       Icon: AlertTriangle,
       labelAr: 'تحويل إلى السحابة (FALLBACK TO CLOUD)'
     },
     'LOCAL MODEL UNAVAILABLE': {
-      classes: 'border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      classes: 'border-amber-200 bg-amber-50 text-amber-800',
       Icon: AlertTriangle,
       labelAr: 'النموذج المحلي غير متاح (LOCAL MODEL UNAVAILABLE)'
     },
     FAILED: {
-      classes: 'border-rose-600/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+      classes: 'border-rose-200 bg-rose-50 text-rose-700',
       Icon: XCircle,
       labelAr: 'فشل التنفيذ (FAILED)'
     }

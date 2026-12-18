@@ -73,17 +73,17 @@ export function AIRecommendationsPanel({
 
   return (
     <section className={`${CARD_CLS} p-5 space-y-4`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#8B5CF6] dark:text-[#06B6DA] shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <Sparkles className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+            <h2 className="text-sm font-semibold text-[#0F172A]">
               {isAr
                 ? 'توصيات الذكاء الاصطناعي الاستشارية (غير ملزمة)'
                 : 'Advisory AI Recommendations (Non-Binding)'}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B]">
             {isAr
               ? 'هذا القسم استشاري فقط للمحكم البشري. لا يكتب الذكاء الاصطناعي الدرجات الرسمية ولا يعتمد التقييم مطلقاً.'
               : 'Strictly advisory context for the human judge. AI never overwrites, initializes, or approves official scores.'}
@@ -91,10 +91,10 @@ export function AIRecommendationsPanel({
         </div>
 
         {recommendation && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600 dark:text-[#94A3B8]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-[#64748B]">
             <span>
               {isAr ? 'الدرجة الاستشارية:' : 'Advisory Score:'}{' '}
-              <strong className="text-[#3B82F6] dark:text-[#06B6DA]">
+              <strong className="text-[#0284C7]">
                 {recommendation.advisoryWeightedScore.toFixed(2)}/100
               </strong>
             </span>
@@ -103,10 +103,10 @@ export function AIRecommendationsPanel({
                 <span>·</span>
                 <span>
                   {isAr ? 'درجة المحكم:' : 'Human:'}{' '}
-                  <strong className="text-emerald-700 dark:text-emerald-300">
+                  <strong className="text-emerald-700">
                     {humanWeighted.toFixed(2)}/100
                   </strong>{' '}
-                  <span className="text-slate-500">
+                  <span className="text-[#64748B]">
                     (Δ {humanWeighted - recommendation.advisoryWeightedScore >= 0 ? '+' : ''}
                     {roundScoreTwoDecimals(humanWeighted - recommendation.advisoryWeightedScore).toFixed(1)})
                   </span>
@@ -128,9 +128,9 @@ export function AIRecommendationsPanel({
       </div>
 
       {!recommendation ? (
-        <div className="py-4 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+        <div className="py-4 space-y-2 text-xs text-[#64748B]">
           <div className="flex items-start gap-2">
-            <Shield className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <Shield className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
               {quotaStopped
                 ? isAr
@@ -148,11 +148,11 @@ export function AIRecommendationsPanel({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <div className="text-xs text-[#0F172A] leading-relaxed">
             {recommendation.overallSummary}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 divide-slate-200 dark:divide-[#3B82F6]/20">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 divide-y md:divide-y-0 divide-[#E2E8F0]">
             {criteriaToRender.map((def) => {
               const item = recommendation.criteriaRecommendations[def.id];
               const humanScore = humanEvaluation?.criteria?.[def.id]?.score;
@@ -160,12 +160,12 @@ export function AIRecommendationsPanel({
                 return (
                   <div
                     key={def.id}
-                    className="pt-3 md:pt-0 space-y-1.5 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-[#3B82F6]/20 md:even:ps-4"
+                    className="pt-3 md:pt-0 space-y-1.5 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-[#E2E8F0] md:even:ps-4"
                   >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    <div className="text-xs font-semibold text-[#0F172A]">
                       {isAr ? def.nameAr : def.name} ({def.weightPercent}%)
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#64748B]">
                       {isAr
                         ? 'لم تُولد توصية استشارية لهذا المعيار في النسخة المخزنة. أعد تشغيل تحليل Gemini لمطابقة نموذج التحكيم الحالي.'
                         : 'No AI advisory entry stored for this criterion in the cached run. Run a fresh analysis to align with the updated rubric.'}
@@ -176,36 +176,36 @@ export function AIRecommendationsPanel({
               return (
                 <div
                   key={def.id}
-                  className="pt-3 md:pt-0 space-y-2 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-slate-200 dark:border-[#3B82F6]/20 md:even:ps-4"
+                  className="pt-3 md:pt-0 space-y-2 border-t md:border-t-0 md:border-s md:first:border-s-0 md:odd:border-s-0 border-[#E2E8F0] md:even:ps-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      <div className="text-xs font-semibold text-[#0F172A]">
                         {isAr ? def.nameAr : def.name}
                       </div>
-                      <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      <div className="text-[11px] font-mono tabular-nums text-[#64748B]">
                         {isAr ? 'الوزن:' : 'Weight:'} {def.weightPercent}% ·{' '}
                         {isAr ? 'الثقة:' : 'Confidence:'} {item.confidence}
                       </div>
                     </div>
                     <div className="text-end shrink-0">
-                      <div className="text-base font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300">
+                      <div className="text-base font-mono font-bold tabular-nums text-[#0284C7]">
                         {item.recommendedScore}/100
                       </div>
                       {typeof humanScore === 'number' && Number.isFinite(humanScore) && (
-                        <div className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                        <div className="text-[11px] font-mono tabular-nums text-emerald-700">
                           {isAr ? 'البشري:' : 'Human:'} {humanScore}/100
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                  <p className="text-xs text-[#64748B]">
                     {item.scoringExplanation}
                   </p>
 
                   {item.verifiedEvidence.length > 0 && (
-                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    <div className="text-[11px] text-emerald-700">
                       <span className="font-semibold">
                         {isAr ? 'الأدلة المستشهد بها: ' : 'Cited Evidence: '}
                       </span>
@@ -214,8 +214,8 @@ export function AIRecommendationsPanel({
                   )}
 
                   {item.strengths.length > 0 && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="text-[11px] text-[#64748B]">
+                      <span className="font-semibold text-[#0F172A]">
                         {isAr ? 'نقاط القوة: ' : 'Strengths: '}
                       </span>
                       {item.strengths.join(' · ')}
@@ -223,8 +223,8 @@ export function AIRecommendationsPanel({
                   )}
 
                   {item.weaknesses.length > 0 && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="text-[11px] text-[#64748B]">
+                      <span className="font-semibold text-[#0F172A]">
                         {isAr ? 'نقاط الضعف: ' : 'Weaknesses: '}
                       </span>
                       {item.weaknesses.join(' · ')}
@@ -232,7 +232,7 @@ export function AIRecommendationsPanel({
                   )}
 
                   {item.missingOrUnverifiedEvidence.length > 0 && (
-                    <div className="text-[11px] text-amber-700 dark:text-amber-300 flex items-start gap-1">
+                    <div className="text-[11px] text-amber-700 flex items-start gap-1">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       <span>
                         <strong className="font-semibold">

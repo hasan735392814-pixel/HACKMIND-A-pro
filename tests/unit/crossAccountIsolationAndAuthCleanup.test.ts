@@ -6,6 +6,7 @@ import {
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../../src/services/hybridAI/inferenceManager';
+import { clearRepoInspectionCache } from '../../src/services/github/repoInspector';
 import {
   clearAllAnalysisMemoryCaches,
   clearAnalysisCheckpoint,
@@ -412,4 +413,78 @@ describe('Cross-Account Draft, Cache & Logout Isolation', () => {
     expect(aliceLegacy.activeCheckpoint).toBeNull();
     expect(aliceLegacy.activeRecord).toBeNull();
   });
+
+  it('guarantees complete isolation when switching from User A ("Rizq AI Payments", "CulturePulse AI") to User B (zero teams, zero projects) without page reload', () => {
+    // 1. User A (user_alice) creates and saves project and submission drafts
+    const rizqDraft = {
+      projectTitle: 'Rizq AI Payments',
+      shortDescription: 'AI cross-border micro-remittance router',
+      technologies: ['TypeScript', 'Stripe', 'Gemini'],
+      track: 'FinTech',
+      demoUrl: 'https://rizq.example.com'
+    };
+    const culturePulseDraft = {
+      projectTitle: 'CulturePulse AI',
+      shortDescription: 'Cross-cultural consumer sentiment analytics engine',
+      technologies: ['Python', 'FastAPI', 'Gemini'],
+      track: 'AI/ML',
+      demoUrl: 'https://culturepulse.example.com'
+    };
+
+    saveOfflineDraftWork('builder_project', rizqDraft, 'user_alice');
+    saveOfflineDraftWork('submission_form', culturePulseDraft, 'user_alice');
+    saveOfflineDraftWork('submission_proj_rizq', rizqDraft, 'user_alice');
+
+    // Also simulate leftover legacy unscoped drafts from older versions
+    localStorage.setItem(
+      'hackmind_offline_ai_draft_builder_project',
+      JSON.stringify({ payload: rizqDraft, savedAt: Date.now() })
+    );
+    localStorage.setItem(
+      'hackmind_offline_ai_draft_submission_form',
+      JSON.stringify({ payload: culturePulseDraft, savedAt: Date.now() })
+    );
+
+    // 2. Verify User A can retrieve their own drafts
+    const aliceBuilder = loadOfflineDraftWork<typeof rizqDraft>('builder_project', 'user_alice');
+    expect(aliceBuilder?.payload.projectTitle).toBe('Rizq AI Payments');
+
+    const aliceSub = loadOfflineDraftWork<typeof culturePulseDraft>('submission_form', 'user_alice');
+    expect(aliceSub?.payload.projectTitle).toBe('CulturePulse AI');
+
+    // 3. User B (user_bob, who has zero teams and zero projects) tries to read drafts before cleanup:
+    // Scoped loader MUST return null for user_bob even while user_alice data is present
+    expect(loadOfflineDraftWork('builder_project', 'user_bob')).toBeNull();
+    expect(loadOfflineDraftWork('submission_form', 'user_bob')).toBeNull();
+    expect(loadOfflineDraftWork('submission_proj_rizq', 'user_bob')).toBeNull();
+
+    // 4. Simulate the exact in-memory account transition sequence from AuthContext.tsx
+    // (Triggered when previousUid !== nextUid or during logout / login)
+    clearAllOfflineDraftWork();
+    clearLegacyUnscopedDrafts();
+    clearAllJudgingV2Caches();
+    clearAllAnalysisMemoryCaches();
+    clearAllLocalHumanEvaluationCaches();
+    clearRepoInspectionCache();
+
+    // 5. Verify after account switch without page reload:
+    // Neither user_bob nor any unauthenticated caller can see Rizq AI Payments or CulturePulse AI
+    expect(loadOfflineDraftWork('builder_project', 'user_bob')).toBeNull();
+    expect(loadOfflineDraftWork('submission_form', 'user_bob')).toBeNull();
+    expect(loadOfflineDraftWork('submission_proj_rizq', 'user_bob')).toBeNull();
+    expect(loadOfflineDraftWork('builder_project', '')).toBeNull();
+
+    // Legacy keys have been purged
+    expect(localStorage.getItem('hackmind_offline_ai_draft_builder_project')).toBeNull();
+    expect(localStorage.getItem('hackmind_offline_ai_draft_submission_form')).toBeNull();
+
+    // 6. User B now creates their own fresh draft; it must not contain or touch User A's data
+    saveOfflineDraftWork('builder_project', { projectTitle: 'Bob Project Zero' }, 'user_bob');
+    const bobDraft = loadOfflineDraftWork<{ projectTitle: string }>('builder_project', 'user_bob');
+    expect(bobDraft?.payload.projectTitle).toBe('Bob Project Zero');
+
+    // User A cannot access User B's new draft
+    expect(loadOfflineDraftWork('builder_project', 'user_alice')).toBeNull();
+  });
 });
+

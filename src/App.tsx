@@ -53,7 +53,7 @@ const HackathonDetailPage = lazy(() =>
 
 function RouteLoadingFallback() {
   return (
-    <div className="min-h-[50vh] flex items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
+    <div className="min-h-[50vh] flex items-center justify-center text-sm text-[#64748B]">
       Loading workspace...
     </div>
   );
@@ -63,7 +63,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#081020] flex items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-[#64748B]">
         Loading workspace...
       </div>
     );

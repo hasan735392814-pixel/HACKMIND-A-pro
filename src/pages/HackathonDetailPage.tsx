@@ -336,8 +336,8 @@ export function HackathonDetailPage() {
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="flex items-center gap-3 text-slate-500 dark:text-[#94A3B8]">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#8B5CF6] border-t-transparent" />
+        <div className="flex items-center gap-3 text-[#64748B]">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0EA5E9] border-t-transparent" />
           <span className="text-sm font-medium">{isRtl ? 'جارٍ تحميل الهاكاثون...' : 'Loading hackathon details...'}</span>
         </div>
       </div>
@@ -347,11 +347,11 @@ export function HackathonDetailPage() {
   if (!hackathon) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <AlertCircle className="mx-auto h-12 w-12 text-slate-400" />
-        <h2 className="mt-4 text-xl font-bold text-slate-900 dark:text-[#F8FAFC] font-display">
+        <AlertCircle className="mx-auto h-12 w-12 text-[#64748B]" />
+        <h2 className="mt-4 text-xl font-bold text-[#0F172A] font-display">
           {isRtl ? 'لم يتم العثور على الهاكاثون' : 'Hackathon Not Found'}
         </h2>
-        <p className="mt-2 text-sm text-slate-500 dark:text-[#94A3B8]">
+        <p className="mt-2 text-sm text-[#64748B]">
           {isRtl
             ? 'الهاكاثون المطلوب غير متاح أو لم يتم نشره بعد.'
             : 'The requested hackathon may be private, draft, or does not exist.'}
@@ -398,9 +398,9 @@ export function HackathonDetailPage() {
       <div>
         <Link
           to="/app/discover"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#64748B] hover:text-[#0F172A] transition"
         >
-          <BackArrow className="h-4 w-4" />
+          <BackArrow className="h-4 w-4 text-[#0EA5E9]" />
           <span>{isRtl ? 'العودة إلى دليل الهاكاثونات' : 'Back to Hackathons Directory'}</span>
         </Link>
       </div>
@@ -412,7 +412,7 @@ export function HackathonDetailPage() {
           action={
             <Link
               to="/app/organizer"
-              className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 min-h-[40px] sm:min-h-[34px] text-xs font-semibold text-white hover:bg-amber-700"
+              className="inline-flex items-center justify-center rounded-full bg-amber-600 px-3.5 py-2 min-h-[40px] sm:min-h-[34px] text-xs font-semibold text-[#FFFFFF] hover:bg-amber-700"
             >
               {isRtl ? 'فتح استوديو المنظمين' : 'Open Organizer Studio'}
             </Link>
@@ -430,35 +430,35 @@ export function HackathonDetailPage() {
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Hero Header Card */}
-      <div className={`relative overflow-hidden rounded-3xl ${CARD_CLS}`}>
+      <div className={`relative overflow-hidden rounded-[18px] ${CARD_CLS}`}>
         {/* Cover banner */}
-        <div className="h-48 w-full bg-gradient-to-br from-[#0F1B35] via-[#17123B] to-[#081020] relative flex items-end p-6">
-          <div className="pointer-events-none absolute -top-16 -end-16 h-56 w-56 rounded-full bg-[#8B5CF6]/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 -start-16 h-56 w-56 rounded-full bg-[#06B6DA]/20 blur-3xl" />
+        <div className="h-48 w-full bg-gradient-to-br from-[#E0F2FE] via-[#F8FAFC] to-[#E0E7FF] border-b border-[#E2E8F0] relative flex items-end p-6">
+          <div className="pointer-events-none absolute -top-16 -end-16 h-56 w-56 rounded-full bg-[#6366F1]/15 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 -start-16 h-56 w-56 rounded-full bg-[#0EA5E9]/15 blur-3xl" />
           {hackathon.coverImageUrl && (
             <img
               src={hackathon.coverImageUrl}
               alt={hackathon.title}
-              className="absolute inset-0 h-full w-full object-cover opacity-30"
+              className="absolute inset-0 h-full w-full object-cover opacity-20"
             />
           )}
           <div className="relative z-10 flex flex-wrap items-center gap-2">
-            <span className="rounded-lg bg-white/15 border border-white/15 px-2.5 py-1 text-xs font-bold text-[#F8FAFC] backdrop-blur uppercase tracking-wider">
+            <span className="rounded-lg bg-[#FFFFFF]/95 border border-[#E2E8F0] px-2.5 py-1 text-xs font-bold text-[#0F172A] backdrop-blur uppercase tracking-wider shadow-xs">
               {localizedMode}
             </span>
             <span
               className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                 hackathon.status === 'published'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   : hackathon.status === 'judging'
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
-                    : 'bg-[#3B82F6]/20 text-cyan-200 border border-[#3B82F6]/35'
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD]'
               }`}
             >
               {localizedStatus}
             </span>
             {hackathon.resultsPublished && (
-              <span className="rounded-lg bg-[#8B5CF6]/25 border border-[#8B5CF6]/40 px-2.5 py-1 text-xs font-bold text-[#C4B5FD]">
+              <span className="rounded-lg bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-2.5 py-1 text-xs font-bold text-[#FFFFFF] shadow-sm">
                 {isRtl ? 'النتائج معلنة' : 'Results Published'}
               </span>
             )}
@@ -469,25 +469,25 @@ export function HackathonDetailPage() {
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="space-y-2 max-w-3xl">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-3xl font-display">
+              <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl font-display">
                 {hackathon.title}
               </h1>
               {hackathon.tagline && (
-                <p className="text-base font-medium text-slate-600 dark:text-[#94A3B8]">
+                <p className="text-base font-medium text-[#64748B]">
                   {hackathon.tagline}
                 </p>
               )}
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-[#94A3B8] pt-2">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-[#64748B] pt-2">
                 <span className="flex items-center gap-1.5">
-                  <Globe className="h-4 w-4 text-[#06B6DA]" />
+                  <Globe className="h-4 w-4 text-[#0EA5E9]" />
                   <span>{hackathon.organizerName || 'Organizer'}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-slate-400" />
+                  <MapPin className="h-4 w-4 text-[#0EA5E9]" />
                   <span>{hackathon.location || 'Global Remote'}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-slate-400" />
+                  <Users className="h-4 w-4 text-[#0EA5E9]" />
                   <span>
                     {isRtl ? 'الفريق كحد أقصى:' : 'Max Team:'} {hackathon.maxTeamSize || 4}
                   </span>
@@ -496,9 +496,9 @@ export function HackathonDetailPage() {
             </div>
 
             {/* Registration status badge / action */}
-            <div className="w-full sm:w-auto rounded-2xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-50/80 dark:bg-[#070E1C] p-5 sm:min-w-[270px]">
+            <div className="w-full sm:w-auto rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-5 sm:min-w-[270px]">
               {!emailVerified && user && (
-                <div className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
                   {isRtl
                     ? 'قم بتأكيد بريدك الإلكتروني لتفعيل التسجيل أو تعديله.'
                     : 'Verify your email address to register or update participation.'}
@@ -506,7 +506,7 @@ export function HackathonDetailPage() {
               )}
               {isApproved ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">
+                  <div className="flex items-center gap-2 text-emerald-600 font-bold text-sm">
                     <CheckCircle2 className="h-5 w-5" />
                     <span>{isRtl ? 'أنت مسجل في هذا الهاكاثون' : 'Registered & Confirmed'}</span>
                   </div>
@@ -522,14 +522,14 @@ export function HackathonDetailPage() {
                       to="/app/teams"
                       className={`${BTN_SECONDARY_CLS} w-full`}
                     >
-                      <Users className="h-3.5 w-3.5" />
+                      <Users className="h-3.5 w-3.5 text-[#0EA5E9]" />
                       <span>{isRtl ? 'تشكيل أو الانضمام لفريق' : 'Teams & Teammates'}</span>
                     </Link>
                     <Link
                       to="/app/submissions"
                       className={`${BTN_SECONDARY_CLS} w-full`}
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      <Send className="h-3.5 w-3.5 text-[#0EA5E9]" />
                       <span>{isRtl ? 'تسليم المشروع' : 'Project Submission'}</span>
                     </Link>
                   </div>
@@ -537,14 +537,14 @@ export function HackathonDetailPage() {
                     type="button"
                     disabled={submitting || !emailVerified}
                     onClick={() => setShowWithdrawConfirm(true)}
-                    className="w-full min-h-[36px] text-center text-[11px] text-slate-400 hover:text-red-500 disabled:opacity-50 transition pt-1"
+                    className="w-full min-h-[36px] text-center text-[11px] text-[#64748B] hover:text-rose-600 disabled:opacity-50 transition pt-1"
                   >
                     {isRtl ? 'سحب التسجيل' : 'Withdraw Registration'}
                   </button>
                 </div>
               ) : isPending ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-sm">
+                  <div className="flex items-center gap-2 text-amber-600 font-bold text-sm">
                     <Clock className="h-5 w-5" />
                     <span>
                       {isManualApproval
@@ -556,7 +556,7 @@ export function HackathonDetailPage() {
                           : 'Registration Pending'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[#64748B]">
                     {isManualApproval
                       ? isRtl
                         ? 'يتطلب هذا الهاكاثون مراجعة المنظّم لطلب التسجيل قبل تمكين إنشاء أو الانضمام إلى فريق.'
@@ -570,7 +570,7 @@ export function HackathonDetailPage() {
                       type="button"
                       disabled={submitting || isRegClosed || !emailVerified || hackathon.status !== 'published'}
                       onClick={() => void handleConfirmPending()}
-                      className="w-full min-h-[44px] sm:min-h-[38px] rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition"
+                      className="w-full min-h-[44px] sm:min-h-[38px] rounded-full bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-[#FFFFFF] shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition"
                     >
                       {isRtl ? 'تأكيد وتفعيل التسجيل' : 'Confirm & Activate'}
                     </button>
@@ -579,18 +579,18 @@ export function HackathonDetailPage() {
                     type="button"
                     disabled={submitting || !emailVerified}
                     onClick={() => setShowWithdrawConfirm(true)}
-                    className="w-full min-h-[36px] text-center text-[11px] text-slate-400 hover:text-red-500 disabled:opacity-50 transition pt-1"
+                    className="w-full min-h-[36px] text-center text-[11px] text-[#64748B] hover:text-rose-600 disabled:opacity-50 transition pt-1"
                   >
                     {isRtl ? 'سحب الطلب' : 'Withdraw Request'}
                   </button>
                 </div>
               ) : isRejected ? (
                 <div className="space-y-2 text-center py-2">
-                  <AlertCircle className="mx-auto h-5 w-5 text-red-500" />
-                  <div className="text-xs font-bold text-red-600 dark:text-red-400">
+                  <AlertCircle className="mx-auto h-5 w-5 text-rose-600" />
+                  <div className="text-xs font-bold text-rose-700">
                     {isRtl ? 'تم رفض طلب التسجيل' : 'Registration Declined'}
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-[#64748B]">
                     {isRtl
                       ? 'قام منظم الهاكاثون برفض هذا التسجيل ولا يمكن إعادة إرساله.'
                       : 'This registration was declined by the organizer and cannot be re-submitted.'}
@@ -598,7 +598,7 @@ export function HackathonDetailPage() {
                 </div>
               ) : isWithdrawn ? (
                 <div className="space-y-3">
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-[#64748B]">
                     {isRtl ? 'لقد قمت بسحب تسجيلك سابقاً.' : 'You previously withdrew your registration.'}
                   </div>
                   <button
@@ -612,15 +612,15 @@ export function HackathonDetailPage() {
                 </div>
               ) : isRegClosed ? (
                 <div className="text-center py-2">
-                  <Clock className="mx-auto h-5 w-5 text-amber-500 mb-1" />
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <Clock className="mx-auto h-5 w-5 text-amber-600 mb-1" />
+                  <span className="text-xs font-bold text-[#0F172A]">
                     {isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
                   </span>
                 </div>
               ) : hackathon.status !== 'published' ? (
                 <div className="text-center py-2 space-y-1">
-                  <Clock className="mx-auto h-5 w-5 text-blue-500 mb-1" />
-                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <Clock className="mx-auto h-5 w-5 text-[#0EA5E9] mb-1" />
+                  <div className="text-xs font-bold text-[#0F172A]">
                     {hackathon.status === 'judging'
                       ? isRtl
                         ? 'الهاكاثون في مرحلة التحكيم'
@@ -633,7 +633,7 @@ export function HackathonDetailPage() {
                           ? 'مسودة غير منشورة'
                           : 'Draft Preview'}
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-[#64748B]">
                     {isRtl
                       ? 'التسجيل متاح فقط عندما تكون حالة الهاكاثون منشورة.'
                       : 'Registration is only open while the hackathon status is published.'}
@@ -644,7 +644,7 @@ export function HackathonDetailPage() {
                   <StatusChip tone="accent">
                     {isRtl ? 'منظّم هذا الهاكاثون' : 'Event Organizer'}
                   </StatusChip>
-                  <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#64748B]">
                     {isRtl
                       ? 'لا يمكن لمنظّم الهاكاثون التسجيل كمنافس في الفعالية التي يديرها.'
                       : 'Organizers cannot register as competitors in a hackathon they manage.'}
@@ -658,7 +658,7 @@ export function HackathonDetailPage() {
                   <StatusChip tone="info">
                     {isRtl ? 'عرض للقراءة والاطلاع' : 'Role-Scoped View'}
                   </StatusChip>
-                  <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#64748B]">
                     {isRtl
                       ? 'التسجيل كمشارك متاح لحسابات المشاركين المعتمدين فقط.'
                       : 'Competition registration is reserved for participant builder accounts.'}
@@ -666,7 +666,7 @@ export function HackathonDetailPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="text-xs text-slate-600 dark:text-[#94A3B8]">
+                  <div className="text-xs text-[#64748B]">
                     {isManualApproval
                       ? isRtl
                         ? 'يتطلب التسجيل في هذا الهاكاثون مراجعة وموافقة المنظّم.'
@@ -689,34 +689,34 @@ export function HackathonDetailPage() {
           </div>
 
           {/* Timeline & Deadlines */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 dark:border-[#3B82F6]/20 pt-6">
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-[#E2E8F0] pt-6">
             <div>
-              <div className="text-[11px] text-slate-400">{isRtl ? 'تاريخ البدء' : 'Start Date'}</div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 tabular-nums">
+              <div className="text-[11px] text-[#64748B]">{isRtl ? 'تاريخ البدء' : 'Start Date'}</div>
+              <div className="font-semibold text-[#0F172A] text-xs mt-0.5 tabular-nums">
                 {hackathon.startDate || 'TBD'}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">{isRtl ? 'تاريخ الانتهاء' : 'End Date'}</div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 tabular-nums">
+              <div className="text-[11px] text-[#64748B]">{isRtl ? 'تاريخ الانتهاء' : 'End Date'}</div>
+              <div className="font-semibold text-[#0F172A] text-xs mt-0.5 tabular-nums">
                 {hackathon.endDate || 'TBD'}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">{isRtl ? 'موعد إغلاق التسجيل' : 'Registration Deadline'}</div>
+              <div className="text-[11px] text-[#64748B]">{isRtl ? 'موعد إغلاق التسجيل' : 'Registration Deadline'}</div>
               <div
                 className={`font-semibold text-xs mt-0.5 tabular-nums ${
-                  isRegClosed ? 'text-red-500' : 'text-slate-800 dark:text-slate-200'
+                  isRegClosed ? 'text-rose-600' : 'text-[#0F172A]'
                 }`}
               >
                 {hackathon.registrationDeadline || 'TBD'}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">{isRtl ? 'الموعد النهائي للتسليم' : 'Submission Deadline'}</div>
+              <div className="text-[11px] text-[#64748B]">{isRtl ? 'الموعد النهائي للتسليم' : 'Submission Deadline'}</div>
               <div
                 className={`font-semibold text-xs mt-0.5 tabular-nums ${
-                  isSubClosed ? 'text-red-500' : 'text-[#06B6DA]'
+                  isSubClosed ? 'text-rose-600' : 'text-[#0284C7]'
                 }`}
               >
                 {hackathon.submissionDeadline || 'TBD'}
@@ -732,23 +732,23 @@ export function HackathonDetailPage() {
           role="dialog"
           aria-modal="true"
           onClick={() => setShowRegForm(false)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[#081020]/75 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[#0F172A]/40 backdrop-blur-sm"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-[#3B82F6]/30 dark:bg-[#0D162B]"
+            className={`${CARD_CLS} w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-[18px] sm:rounded-[18px] p-6 shadow-2xl`}
           >
-            <h3 className="text-lg font-bold text-slate-900 dark:text-[#F8FAFC] font-display">
+            <h3 className="text-lg font-bold text-[#0F172A] font-display">
               {isRtl ? 'التسجيل في الهاكاثون' : 'Register for Hackathon'}
             </h3>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#64748B]">
               {hackathon.title} — {hackathon.organizerName}
             </p>
 
             <form onSubmit={(e) => void handleRegister(e)} className="mt-5 space-y-4">
               {hackathon.tracks && hackathon.tracks.length > 0 && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[#64748B] mb-1">
                     {isRtl ? 'المسار المفضل' : 'Preferred Track'}
                   </label>
                   <select
@@ -766,7 +766,7 @@ export function HackathonDetailPage() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[#64748B] mb-1">
                   {isRtl ? 'الدافع / ماذا تنوي أن تبني؟' : 'Motivation / What do you plan to build?'}
                 </label>
                 <textarea
@@ -842,13 +842,13 @@ export function HackathonDetailPage() {
                 <section className={`${CARD_CLS} p-6 space-y-4`}>
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] font-display flex items-center gap-2">
+                      <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
                         <Trophy className="h-5 w-5 text-amber-500" />
                         <span>
                           {isRtl ? 'النتائج الرسمية ولوحة الترتيب' : 'Official Results & Leaderboard'}
                         </span>
                       </h2>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
+                      <p className="mt-1 text-xs text-[#64748B]">
                         {isRtl
                           ? `${allEntries.length} مشروع مرتب بالتحكيم العادل المعياري`
                           : `${allEntries.length} ranked submission(s) computed with fair normalized judging`}
@@ -859,7 +859,7 @@ export function HackathonDetailPage() {
                     </div>
                     {allEntries.length > 5 && (
                       <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                        <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#0EA5E9]" />
                         <input
                           type="search"
                           value={leaderboardSearch}
@@ -877,14 +877,14 @@ export function HackathonDetailPage() {
                   </div>
 
                   {pageEntries.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
+                    <div className="py-6 text-center text-xs text-[#64748B]">
                       {isRtl ? 'لا توجد نتائج مطابقة للبحث.' : 'No matching leaderboard entries found.'}
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 dark:border-[#3B82F6]/20 text-slate-500 dark:text-[#94A3B8]">
+                          <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                             <th className="py-2.5 text-start w-12">#</th>
                             <th className="py-2.5 text-start">{isRtl ? 'المشروع' : 'Project'}</th>
                             <th className="py-2.5 text-start hidden sm:table-cell">{isRtl ? 'الفريق' : 'Team'}</th>
@@ -897,30 +897,30 @@ export function HackathonDetailPage() {
                           {pageEntries.map((entry) => (
                             <tr
                               key={entry.submissionId}
-                              className="border-b border-slate-100 dark:border-[#3B82F6]/15 last:border-b-0"
+                              className="border-b border-[#E2E8F0] last:border-b-0"
                             >
-                              <td className="py-3 font-mono font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                              <td className="py-3 font-mono font-bold tabular-nums text-[#0284C7]">
                                 #{entry.rank}
                               </td>
                               <td className="py-3">
-                                <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                                <div className="font-semibold text-[#0F172A]">
                                   {entry.projectTitle}
                                 </div>
-                                <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                                <div className="text-[11px] text-[#64748B]">
                                   {entry.track || 'General'}
                                   <span className="sm:hidden"> · {entry.teamName}</span>
                                 </div>
                               </td>
-                              <td className="py-3 hidden sm:table-cell text-slate-600 dark:text-slate-300">
+                              <td className="py-3 hidden sm:table-cell text-[#64748B]">
                                 {entry.teamName}
                               </td>
-                              <td className="py-3 text-end font-mono tabular-nums font-bold text-[#06B6DA]">
+                              <td className="py-3 text-end font-mono tabular-nums font-bold text-[#0284C7]">
                                 {entry.normalizedScore.toFixed(2)}
                               </td>
-                              <td className="py-3 text-end font-mono tabular-nums text-slate-600 dark:text-slate-300 hidden md:table-cell">
+                              <td className="py-3 text-end font-mono tabular-nums text-[#64748B] hidden md:table-cell">
                                 {entry.averageScore.toFixed(2)}
                               </td>
-                              <td className="py-3 text-end font-mono tabular-nums text-slate-500 hidden sm:table-cell">
+                              <td className="py-3 text-end font-mono tabular-nums text-[#64748B] hidden sm:table-cell">
                                 {entry.judgeCount}
                               </td>
                             </tr>
@@ -931,7 +931,7 @@ export function HackathonDetailPage() {
                   )}
 
                   {totalPages > 1 && (
-                    <div className="flex items-center justify-between border-t border-slate-100 dark:border-[#3B82F6]/20 pt-3 text-xs text-slate-500 dark:text-[#94A3B8]">
+                    <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]">
                       <span className="font-mono tabular-nums">
                         {isRtl
                           ? `صفحة ${safePage} من ${totalPages}`
@@ -963,11 +963,11 @@ export function HackathonDetailPage() {
 
           {/* About & Description */}
           <section className={`${CARD_CLS} p-6`}>
-            <h2 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] font-display flex items-center gap-2">
-              <FileText className="h-5 w-5 text-[#06B6DA]" />
+            <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
+              <FileText className="h-5 w-5 text-[#0EA5E9]" />
               <span>{isRtl ? 'عن الهاكاثون والهدف' : 'About the Hackathon'}</span>
             </h2>
-            <div className="mt-4 prose prose-sm dark:prose-invert max-w-none text-slate-600 dark:text-slate-300 text-xs leading-relaxed whitespace-pre-line">
+            <div className="mt-4 prose prose-sm max-w-none text-[#64748B] text-xs leading-relaxed whitespace-pre-line">
               {hackathon.description}
             </div>
           </section>
@@ -975,17 +975,17 @@ export function HackathonDetailPage() {
           {/* Tracks */}
           {hackathon.tracks && hackathon.tracks.length > 0 && (
             <section className={`${CARD_CLS} p-6`}>
-              <h2 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] font-display flex items-center gap-2">
-                <Layers className="h-5 w-5 text-[#8B5CF6]" />
+              <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
+                <Layers className="h-5 w-5 text-[#6366F1]" />
                 <span>{isRtl ? 'مسارات المنافسة' : 'Competition Tracks'}</span>
               </h2>
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {hackathon.tracks.map((track, idx) => (
                   <div
                     key={idx}
-                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
                   >
-                    <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] text-xs">{track}</div>
+                    <div className="font-semibold text-[#0F172A] text-xs">{track}</div>
                   </div>
                 ))}
               </div>
@@ -995,11 +995,11 @@ export function HackathonDetailPage() {
           {/* Judging Rubric */}
           {hackathon.rubric && hackathon.rubric.length > 0 && (
             <section className={`${CARD_CLS} p-6`}>
-              <h2 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] font-display flex items-center gap-2">
+              <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
                 <Award className="h-5 w-5 text-amber-500" />
                 <span>{isRtl ? 'معايير التحكيم والتقييم' : 'Judging Rubric & Weights'}</span>
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
+              <p className="mt-1 text-xs text-[#64748B]">
                 {isRtl
                   ? 'يتم تقييم المشاريع بشكل عادل ومستقل بناءً على هذه الأوزان المعلنة:'
                   : 'Projects are evaluated fairly and independently based on these announced weights:'}
@@ -1009,19 +1009,19 @@ export function HackathonDetailPage() {
                 {hackathon.rubric.map((crit) => (
                   <div
                     key={crit.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                   >
                     <div className="space-y-0.5">
-                      <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] text-xs">
+                      <div className="font-semibold text-[#0F172A] text-xs">
                         {crit.name}
                       </div>
                       {crit.description && (
-                        <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#64748B]">
                           {crit.description}
                         </p>
                       )}
                     </div>
-                    <div className="font-mono text-xs font-bold text-[#06B6DA] rounded-lg bg-[#06B6DA]/12 border border-[#06B6DA]/30 px-2.5 py-1">
+                    <div className="font-mono text-xs font-bold text-[#0284C7] rounded-lg bg-[#E0F2FE] border border-[#BAE6FD] px-2.5 py-1">
                       {crit.weight}%
                     </div>
                   </div>
@@ -1033,26 +1033,26 @@ export function HackathonDetailPage() {
           {/* Rules & Eligibility */}
           {(hackathon.rules || hackathon.eligibility) && (
             <section className={`${CARD_CLS} p-6`}>
-              <h2 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] font-display flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-[#06B6DA]" />
+              <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[#0EA5E9]" />
                 <span>{isRtl ? 'الشروط والأحكام والأهلية' : 'Rules & Eligibility'}</span>
               </h2>
               {hackathon.eligibility && (
                 <div className="mt-3">
-                  <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1">
+                  <div className="font-semibold text-[#0F172A] text-xs mb-1">
                     {isRtl ? 'أهلية المشاركة:' : 'Eligibility:'}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-[#94A3B8] leading-relaxed whitespace-pre-line">
+                  <p className="text-xs text-[#64748B] leading-relaxed whitespace-pre-line">
                     {hackathon.eligibility}
                   </p>
                 </div>
               )}
               {hackathon.rules && (
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#3B82F6]/20">
-                  <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mb-1">
+                <div className="mt-4 pt-4 border-t border-[#E2E8F0]">
+                  <div className="font-semibold text-[#0F172A] text-xs mb-1">
                     {isRtl ? 'قواعد المسابقة:' : 'Competition Rules:'}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-[#94A3B8] leading-relaxed whitespace-pre-line">
+                  <p className="text-xs text-[#64748B] leading-relaxed whitespace-pre-line">
                     {hackathon.rules}
                   </p>
                 </div>
@@ -1066,7 +1066,7 @@ export function HackathonDetailPage() {
           {/* Prizes */}
           {hackathon.prizes && hackathon.prizes.length > 0 && (
             <div className={`${CARD_CLS} p-6`}>
-              <h3 className="font-bold text-slate-900 dark:text-[#F8FAFC] font-display text-sm flex items-center gap-2">
+              <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-amber-500" />
                 <span>{isRtl ? 'الجوائز والتكريم' : 'Prizes & Awards'}</span>
               </h3>
@@ -1074,9 +1074,9 @@ export function HackathonDetailPage() {
                 {hackathon.prizes.map((p, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center gap-2.5 rounded-xl border border-amber-200/60 bg-amber-50/50 p-3 text-xs font-semibold text-amber-900 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-300"
+                    className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800"
                   >
-                    <Trophy className="h-4 w-4 shrink-0 text-amber-500" />
+                    <Trophy className="h-4 w-4 shrink-0 text-amber-600" />
                     <span>{p}</span>
                   </div>
                 ))}
@@ -1087,15 +1087,15 @@ export function HackathonDetailPage() {
           {/* Technologies */}
           {hackathon.technologies && hackathon.technologies.length > 0 && (
             <div className={`${CARD_CLS} p-6`}>
-              <h3 className="font-bold text-slate-900 dark:text-[#F8FAFC] font-display text-sm flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#8B5CF6]" />
+              <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#0EA5E9]" />
                 <span>{isRtl ? 'التقنيات المقترحة' : 'Technologies & Stacks'}</span>
               </h3>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {hackathon.technologies.map((t, idx) => (
                   <span
                     key={idx}
-                    className="rounded-lg bg-slate-100 dark:bg-[#070E1C] border border-slate-200 dark:border-[#3B82F6]/20 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
+                    className="rounded-lg bg-[#E0F2FE] border border-[#BAE6FD] px-2.5 py-1 text-xs font-medium text-[#0284C7]"
                   >
                     {t}
                   </span>
@@ -1106,7 +1106,7 @@ export function HackathonDetailPage() {
 
           {/* Quick Links Card (Role-Scoped) */}
           <div className={`${CARD_CLS} p-6`}>
-            <h3 className="font-bold text-slate-900 dark:text-[#F8FAFC] font-display text-sm mb-3">
+            <h3 className="font-bold text-[#0F172A] font-display text-sm mb-3">
               {isRtl ? 'روابط سريعة' : 'Quick Actions'}
             </h3>
             <div className="space-y-2 text-xs">
@@ -1114,52 +1114,52 @@ export function HackathonDetailPage() {
                 <>
                   <Link
                     to="/app/teams"
-                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                   >
                     <span>{isRtl ? 'العثور على زملاء فريق' : 'Find Teammates'}</span>
-                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                   </Link>
                   <Link
                     to="/app/submissions"
-                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                   >
                     <span>{isRtl ? 'إرسال مشروعك' : 'Submit Project'}</span>
-                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                   </Link>
                   <Link
                     to="/app/mentor"
-                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                   >
                     <span>{isRtl ? 'استشارة المرشد الذكي' : 'Consult AI Mentor'}</span>
-                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                    {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                   </Link>
                 </>
               )}
               {(effectiveRole === 'organizer' || effectiveRole === 'admin') && (
                 <Link
                   to="/app/organizer"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                 >
                   <span>{isRtl ? 'إدارة الفعالية في استوديو المنظمين' : 'Manage in Organizer Studio'}</span>
-                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                 </Link>
               )}
               {(effectiveRole === 'judge' || effectiveRole === 'organizer' || effectiveRole === 'admin') && (
                 <Link
                   to="/app/judging-v2"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                 >
                   <span>{isRtl ? 'فتح مساحة التحكيم' : 'Open Judging Workspace'}</span>
-                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                 </Link>
               )}
               {effectiveRole === 'sponsor' && (
                 <Link
                   to="/app/sponsors"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#13203B] transition text-slate-700 dark:text-[#F8FAFC]"
+                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8FAFC] transition text-[#0F172A]"
                 >
                   <span>{isRtl ? 'تحليلات وطلبات الرعاية' : 'Sponsor Analytics & Requests'}</span>
-                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-slate-400" /> : <ArrowRight className="h-3.5 w-3.5 text-slate-400" />}
+                  {isRtl ? <ArrowLeft className="h-3.5 w-3.5 text-[#0EA5E9]" /> : <ArrowRight className="h-3.5 w-3.5 text-[#0EA5E9]" />}
                 </Link>
               )}
             </div>

@@ -522,23 +522,23 @@ export function OverviewDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Midnight Luxury Role-Aware Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#3B82F6]/25 bg-gradient-to-br from-[#0F1B35] via-[#0B1427] to-[#17123B] p-6 sm:p-8 shadow-[0_24px_60px_-28px_rgba(99,102,241,0.55)]">
-        <div className="pointer-events-none absolute -top-20 -end-16 w-64 h-64 bg-[#8B5CF6]/20 rounded-full blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 -start-16 w-64 h-64 bg-[#06B6DA]/15 rounded-full blur-3xl" />
+      {/* Official HACKMIND AI PRO Role-Aware Hero Banner */}
+      <div className="relative overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-6 sm:p-8 shadow-sm">
+        <div className="pointer-events-none absolute -top-20 -end-16 w-64 h-64 bg-[#0EA5E9]/10 rounded-full blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -start-16 w-64 h-64 bg-[#6366F1]/10 rounded-full blur-3xl" />
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 rounded-lg border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-3 py-1 text-[11px] font-semibold text-[#C4B5FD] mb-3">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#06B6DA]" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-3.5 py-1 text-[11px] font-semibold text-[#0284C7] mb-3">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0EA5E9]" />
               <span>{roleHeaderCopy.kicker}</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F8FAFC]">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F172A]">
               {isAr
                 ? `مرحباً، ${profile?.displayName || user?.displayName || 'مبتكر'}`
                 : `Welcome, ${profile?.displayName || user?.displayName || 'Builder'}`}
             </h1>
-            <p className="mt-2 text-sm text-[#94A3B8] leading-relaxed max-w-2xl">
+            <p className="mt-2 text-sm text-[#64748B] leading-relaxed max-w-2xl">
               {roleHeaderCopy.subtitle}
             </p>
           </div>
@@ -550,41 +550,41 @@ export function OverviewDashboard() {
             {effectiveRole === 'admin' && (
               <>
                 <Link to="/app/admin" className={BTN_SECONDARY_CLS}>
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#06B6DA]" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#0EA5E9]" />
                   <span>{isAr ? 'لوحة الإدارة' : 'Admin Console'}</span>
                 </Link>
                 <Link to="/app/diagnostics" className={BTN_SECONDARY_CLS}>
-                  <Activity className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                  <Activity className="h-3.5 w-3.5 text-[#6366F1]" />
                   <span>{isAr ? 'صحة النظام' : 'Runtime Health'}</span>
                 </Link>
               </>
             )}
             {effectiveRole === 'judge' && (
               <Link to="/app/judging-v2" className={BTN_SECONDARY_CLS}>
-                <Award className="h-3.5 w-3.5 text-[#06B6DA]" />
+                <Award className="h-3.5 w-3.5 text-[#0EA5E9]" />
                 <span>{isAr ? 'مساحة التحكيم' : 'Judging Workspace'}</span>
               </Link>
             )}
             {effectiveRole === 'sponsor' && (
               <Link to="/app/sponsors" className={BTN_SECONDARY_CLS}>
-                <BarChart3 className="h-3.5 w-3.5 text-[#06B6DA]" />
+                <BarChart3 className="h-3.5 w-3.5 text-[#0EA5E9]" />
                 <span>{isAr ? 'تحليلات الرعاة' : 'Sponsor Analytics'}</span>
               </Link>
             )}
             {(effectiveRole === 'organizer' || effectiveRole === 'admin') && (
               <Link to="/app/organizer" className={BTN_SECONDARY_CLS}>
-                <FolderGit2 className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                <FolderGit2 className="h-3.5 w-3.5 text-[#6366F1]" />
                 <span>{isAr ? 'استوديو المنظمين' : 'Organizer Studio'}</span>
               </Link>
             )}
             {effectiveRole === 'participant' && (
               <>
                 <Link to="/app/builder" className={BTN_SECONDARY_CLS}>
-                  <FolderGit2 className="h-3.5 w-3.5 text-[#06B6DA]" />
+                  <FolderGit2 className="h-3.5 w-3.5 text-[#0EA5E9]" />
                   <span>{isAr ? 'مساحة المشاركين' : 'Builder Workspace'}</span>
                 </Link>
                 <Link to="/app/mentor" className={BTN_SECONDARY_CLS}>
-                  <Sparkles className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#6366F1]" />
                   <span>{isAr ? 'المرشد الذكي' : 'AI Mentor'}</span>
                 </Link>
               </>
@@ -600,7 +600,7 @@ export function OverviewDashboard() {
             <button
               type="button"
               onClick={() => void fetchDashboardStats()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 transition-colors"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:bg-rose-500 transition-colors"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -708,12 +708,12 @@ export function OverviewDashboard() {
             <div className="space-y-6">
               <section className={`${CARD_CLS} p-5 sm:p-6 space-y-3`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  <h2 className="font-display text-base font-semibold text-[#0F172A]">
                     {isAr ? 'مسار جاهزية المشارك' : 'Builder Readiness Checklist'}
                   </h2>
                   <Link
                     to="/app/mentor"
-                    className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
+                    className="text-xs font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline transition-colors"
                   >
                     {isAr ? 'فتح الموجّه الذكي' : 'Open AI Mentor'}
                   </Link>
@@ -723,14 +723,14 @@ export function OverviewDashboard() {
                     <Link
                       key={step.key}
                       to={step.to}
-                      className={`rounded-xl border p-3.5 text-xs transition-all flex items-center justify-between gap-2 ${
+                      className={`rounded-[14px] border p-3.5 text-xs transition-all flex items-center justify-between gap-2 ${
                         step.done
-                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-[#3B82F6]/20 hover:bg-slate-50 dark:hover:bg-[#13203B] text-slate-700 dark:text-[#F8FAFC]'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#FFFFFF] hover:border-[#0EA5E9] text-[#0F172A]'
                       }`}
                     >
                       <span className="font-semibold">
-                        <span className="font-mono text-[11px] opacity-60 me-1.5">0{idx + 1}</span>
+                        <span className="font-mono text-[11px] text-[#64748B] me-1.5">0{idx + 1}</span>
                         {step.label}
                       </span>
                       <StatusChip tone={step.done ? 'success' : 'neutral'}>
@@ -745,8 +745,8 @@ export function OverviewDashboard() {
                 <section className={`${CARD_CLS} p-5 sm:p-6 space-y-3`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Crown className="h-4 w-4 text-[#8B5CF6]" />
-                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                      <Crown className="h-4 w-4 text-amber-500" />
+                      <h2 className="font-display text-base font-semibold text-[#0F172A]">
                         {isAr ? 'الفرق النشطة وصلاحيات القيادة' : 'Active Teams & Leadership'}
                       </h2>
                       {ledTeamsCount > 0 && (
@@ -770,11 +770,11 @@ export function OverviewDashboard() {
                       return (
                         <div
                           key={tm.id}
-                          className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 flex items-center justify-between gap-3 text-xs"
+                          className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                              <span className="font-semibold text-[#0F172A] truncate">
                                 {tm.name}
                               </span>
                               <StatusChip tone={isTeamLeader ? 'accent' : 'info'}>
@@ -787,7 +787,7 @@ export function OverviewDashboard() {
                                     : 'Team Member'}
                               </StatusChip>
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                            <div className="text-[11px] text-[#64748B]">
                               {tm.track || 'General'} ·{' '}
                               <span className="font-mono tabular-nums">{tm.memberIds.length}</span>{' '}
                               {isAr ? 'أعضاء' : 'members'}
@@ -809,8 +809,8 @@ export function OverviewDashboard() {
           {effectiveRole === 'judge' && (
             <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
-                  <Award className="h-4 w-4 text-[#06B6DA]" />
+                <h2 className="font-display text-base font-semibold text-[#0F172A] flex items-center gap-2">
+                  <Award className="h-4 w-4 text-[#0EA5E9]" />
                   <span>{isAr ? 'قائمة تكليفات التحكيم المستقلة' : 'Independent Judging Assignments'}</span>
                 </h2>
                 <Link to="/app/judging-v2" className={BTN_PRIMARY_CLS}>
@@ -824,15 +824,15 @@ export function OverviewDashboard() {
                   {extras.judgeAssignments.slice(0, 6).map((asgn) => (
                     <div
                       key={asgn.id}
-                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                      className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                        <div className="font-semibold text-[#0F172A] truncate">
                           {hackathonTitleById.get(asgn.hackathonId) || asgn.hackathonId}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 dark:text-[#94A3B8]">
+                        <div className="text-[11px] font-mono text-[#64748B]">
                           {isAr ? 'المشاريع المسندة:' : 'Assigned submissions:'}{' '}
-                          <span className="tabular-nums">{asgn.assignedSubmissionIds?.length || 0}</span>
+                          <span className="tabular-nums text-[#0284C7] font-semibold">{asgn.assignedSubmissionIds?.length || 0}</span>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -856,23 +856,23 @@ export function OverviewDashboard() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
-                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-1.5">
-                    <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
-                      <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5">
+                    <div className="font-semibold text-[#0F172A] flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-[#0EA5E9] shrink-0" />
                       <span>{isAr ? 'استبعاد الفيديو وتعارض المصالح' : 'Video-Free & COI Enforced'}</span>
                     </div>
-                    <p className="text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+                    <p className="text-[#64748B] leading-relaxed">
                       {isAr
                         ? 'يتم تقييم المشاريع استناداً إلى الشيفرة المصدرية والأدلة الموثقة مع إمكانية الإبلاغ الفوري عن تعارض المصالح.'
                         : 'Submissions are scored strictly on source code & verified artifacts with mandatory COI declaration controls.'}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-1.5">
-                    <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
-                      <Award className="h-4 w-4 text-[#8B5CF6] shrink-0" />
+                  <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5">
+                    <div className="font-semibold text-[#0F172A] flex items-center gap-1.5">
+                      <Award className="h-4 w-4 text-[#6366F1] shrink-0" />
                       <span>{isAr ? 'الدرجات البشرية مستقلة' : 'Human Score Authority'}</span>
                     </div>
-                    <p className="text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+                    <p className="text-[#64748B] leading-relaxed">
                       {isAr
                         ? 'توصيات الذكاء الاصطناعي استشارية فقط ولا تعدّل أو تعتمد درجات المحكم البشري.'
                         : 'Gemini AI advice remains strictly advisory and never initializes or overrides human judge scores.'}
@@ -887,8 +887,8 @@ export function OverviewDashboard() {
           {effectiveRole === 'admin' && (
             <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#06B6DA]" />
+                <h2 className="font-display text-base font-semibold text-[#0F172A] flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#0EA5E9]" />
                   <span>{isAr ? 'قائمة الحوكمة وطلبات ترقية الأدوار' : 'Governance & Role Approval Queue'}</span>
                 </h2>
                 <div className="flex flex-wrap gap-2">
@@ -901,7 +901,7 @@ export function OverviewDashboard() {
                 </div>
               </div>
               {extras.pendingRoleRequests.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                <p className="text-xs text-[#64748B]">
                   {isAr
                     ? `لا توجد طلبات ترقية معلقة حالياً · سجلات التدقيق المسجلة: ${extras.recentAuditCount ?? 0}.`
                     : `No pending role upgrade requests · Recorded platform audit entries: ${extras.recentAuditCount ?? 0}.`}
@@ -911,13 +911,13 @@ export function OverviewDashboard() {
                   {extras.pendingRoleRequests.slice(0, 4).map((reqUser) => (
                     <div
                       key={reqUser.uid}
-                      className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                      className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                        <div className="font-semibold text-[#0F172A] truncate">
                           {reqUser.displayName}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                        <div className="text-[11px] text-[#64748B]">
                           {isAr ? 'يطلب دور:' : 'Requested:'}{' '}
                           {formatAccountRole(reqUser.requestedRole, locale)}
                         </div>
@@ -936,8 +936,8 @@ export function OverviewDashboard() {
           {effectiveRole === 'organizer' && extras.ownedHackathons.length > 0 && (
             <section className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
-                  <FolderGit2 className="h-4 w-4 text-[#8B5CF6]" />
+                <h2 className="font-display text-base font-semibold text-[#0F172A] flex items-center gap-2">
+                  <FolderGit2 className="h-4 w-4 text-[#0EA5E9]" />
                   <span>{isAr ? 'منافساتي قيد التشغيل' : 'My Active Competitions'}</span>
                 </h2>
                 <Link to="/app/organizer" className={BTN_PRIMARY_CLS}>
@@ -948,16 +948,16 @@ export function OverviewDashboard() {
                 {extras.ownedHackathons.slice(0, 4).map((h) => (
                   <div
                     key={h.id}
-                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex items-center justify-between gap-3"
+                    className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-1">
                       <Link
                         to={`/app/hackathons/${h.id}`}
-                        className="font-semibold text-slate-900 dark:text-[#F8FAFC] hover:text-[#3B82F6] dark:hover:text-[#06B6DA] truncate block"
+                        className="font-semibold text-[#0F172A] hover:text-[#0284C7] truncate block transition-colors"
                       >
                         {h.title}
                       </Link>
-                      <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                      <div className="text-[11px] text-[#64748B]">
                         {h.tracks.slice(0, 2).join(' · ') || 'General'}
                       </div>
                     </div>
@@ -985,13 +985,13 @@ export function OverviewDashboard() {
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  <h2 className="font-display text-base font-semibold text-[#0F172A]">
                     {isAr ? 'أبرز مسارات المنصة المنشورة' : 'Top Competition Tracks'}
                   </h2>
                   {effectiveRole === 'admin' && (
                     <Link
                       to="/app/admin"
-                      className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline inline-flex items-center gap-1 transition-colors"
                     >
                       <Activity className="h-3.5 w-3.5" />
                       <span>{isAr ? 'حوكمة المنصة' : 'Governance'}</span>
@@ -1006,12 +1006,12 @@ export function OverviewDashboard() {
 
               <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  <h2 className="font-display text-base font-semibold text-[#0F172A]">
                     {isAr ? 'أنماط انعقاد الفعاليات' : 'Event Delivery Modes'}
                   </h2>
                   <Link
                     to={effectiveRole === 'sponsor' ? '/app/sponsors' : '/app/organizer'}
-                    className="text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
+                    className="text-xs font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline transition-colors"
                   >
                     {effectiveRole === 'sponsor'
                       ? isAr
@@ -1036,7 +1036,7 @@ export function OverviewDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-7 ${CARD_CLS} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
               {isAr ? 'النتائج الرسمية المنشورة' : 'Published Competition Rankings'}
             </h2>
           </div>
@@ -1056,19 +1056,19 @@ export function OverviewDashboard() {
               {publishedResults.map((res) => (
                 <div
                   key={res.hackathonId}
-                  className="border-t border-slate-200 dark:border-[#3B82F6]/20 pt-4 first:border-t-0 first:pt-0 space-y-2.5"
+                  className="border-t border-[#E2E8F0] pt-4 first:border-t-0 first:pt-0 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[#0F172A]">
                     <Link
                       to={`/app/hackathons/${res.hackathonId}`}
-                      className="flex items-center gap-2 min-w-0 hover:text-[#3B82F6] dark:hover:text-[#06B6DA] transition-colors"
+                      className="flex items-center gap-2 min-w-0 hover:text-[#0284C7] transition-colors"
                     >
-                      <Trophy className="h-4 w-4 text-amber-400 shrink-0" />
+                      <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
                       <span className="truncate">{hackathonTitleById.get(res.hackathonId) || res.hackathonId}</span>
                     </Link>
                     <Link
                       to={`/app/hackathons/${res.hackathonId}`}
-                      className="shrink-0 text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
+                      className="shrink-0 text-xs font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline transition-colors"
                     >
                       {isAr ? 'الترتيب الكامل' : 'Full Leaderboard'}
                     </Link>
@@ -1076,7 +1076,7 @@ export function OverviewDashboard() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="text-slate-500 dark:text-[#94A3B8] border-b border-slate-200 dark:border-[#3B82F6]/20">
+                        <tr className="text-[#64748B] border-b border-[#E2E8F0]">
                           <th className="py-2 text-start w-10">#</th>
                           <th className="py-2 text-start">{isAr ? 'المشروع' : 'Project'}</th>
                           <th className="py-2 text-start hidden sm:table-cell">{isAr ? 'الفريق' : 'Team'}</th>
@@ -1092,21 +1092,21 @@ export function OverviewDashboard() {
                           .map((r) => (
                             <tr
                               key={r.submissionId}
-                              className="border-b border-slate-100 dark:border-[#3B82F6]/10 last:border-b-0"
+                              className="border-b border-[#E2E8F0] last:border-b-0"
                             >
-                              <td className="py-2.5 font-mono tabular-nums font-semibold text-slate-500 dark:text-[#94A3B8]">
+                              <td className="py-2.5 font-mono tabular-nums font-semibold text-[#64748B]">
                                 #{r.rank}
                               </td>
                               <td className="py-2.5">
-                                <div className="font-medium text-slate-900 dark:text-[#F8FAFC]">{r.projectTitle}</div>
-                                <div className="sm:hidden text-[11px] text-slate-500 dark:text-[#94A3B8] mt-0.5">
+                                <div className="font-medium text-[#0F172A]">{r.projectTitle}</div>
+                                <div className="sm:hidden text-[11px] text-[#64748B] mt-0.5">
                                   {r.teamName}
                                 </div>
                               </td>
-                              <td className="py-2.5 hidden sm:table-cell text-slate-600 dark:text-[#94A3B8]">
+                              <td className="py-2.5 hidden sm:table-cell text-[#64748B]">
                                 {r.teamName}
                               </td>
-                              <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-[#6366F1] dark:text-[#06B6DA]">
+                              <td className="py-2.5 text-end font-mono tabular-nums font-semibold text-[#0284C7]">
                                 {r.averageScore.toFixed(1)}
                               </td>
                             </tr>
@@ -1122,65 +1122,65 @@ export function OverviewDashboard() {
 
         <div className={`lg:col-span-5 ${CARD_CLS} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
               {isAr ? 'نشاط الذكاء الهجين' : 'Hybrid AI Activity'}
             </h2>
             {isAdmin && (
               <Link
                 to="/app/diagnostics"
-                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-[#6366F1] dark:text-[#06B6DA] hover:underline"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline transition-colors"
               >
                 {isAr ? 'التشخيص' : 'Diagnostics'}
               </Link>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
-              <div className="text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="text-[#64748B]">
                 {isAr ? 'محلي (على الجهاز)' : 'On-Device'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#0F172A]">
                 {aiSummary.totalLocalExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
-              <div className="text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="text-[#64748B]">
                 {isAr ? 'سحابي (Gemini)' : 'Cloud'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#0F172A]">
                 {aiSummary.totalCloudExecutions}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
-              <div className="text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="text-[#64748B]">
                 {isAr ? 'متوسط الزمن' : 'Avg Latency'}
               </div>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
+              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#0F172A]">
                 {aiSummary.averageResponseMs} ms
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5">
-              <div className="text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="text-[#64748B]">
                 {isAr ? 'آخر مصدر' : 'Last Source'}
               </div>
-              <div className="mt-1 font-mono text-xs font-semibold truncate text-slate-900 dark:text-[#06B6DA]">
+              <div className="mt-1 font-mono text-xs font-semibold truncate text-[#0284C7]">
                 {aiSummary.lastInferenceStatus}
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-200 dark:border-[#3B82F6]/20 space-y-2 text-xs">
-            <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+          <div className="pt-3 border-t border-[#E2E8F0] space-y-2 text-xs">
+            <div className="font-semibold text-[#0F172A]">
               {isAr ? 'حالة الدور والوصول' : 'Active Workspace Role'}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-[#94A3B8]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[#64748B]">
               <div className="flex items-center gap-2">
                 <span>{isAr ? 'الدور المعتمد:' : 'Approved Role:'}</span>
                 <StatusChip tone="accent">{formatAccountRole(effectiveRole, locale)}</StatusChip>
               </div>
               <Link
                 to="/app/profile"
-                className="inline-flex min-h-[36px] items-center font-medium text-[#6366F1] dark:text-[#06B6DA] hover:underline"
+                className="inline-flex min-h-[36px] items-center font-medium text-[#0284C7] hover:text-[#0EA5E9] hover:underline transition-colors"
               >
                 {isAr ? 'إدارة الملف والخصوصية' : 'Profile & Privacy'}
               </Link>

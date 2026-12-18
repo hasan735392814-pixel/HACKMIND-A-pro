@@ -135,4 +135,36 @@ describe('Express Server Security Headers, Health Endpoint & Fail-Closed Auth', 
     expect(res.httpStatus).toBe(503);
     expect(res.code).toBe('AUTH_SERVICE_UNAVAILABLE');
   });
+
+  it('returns HTTP 503 when Google public certificate fetch fails and preserves 401 for unrecognized signing key', async () => {
+    const b64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const nowMs = Date.UTC(2026, 11, 18, 12, 0, 0);
+    const nowSec = Math.floor(nowMs / 1000);
+    const dummyToken = `${b64url({ alg: 'RS256', kid: 'kid_missing' })}.${b64url({
+      aud: 'hackmind-ai-pro',
+      iss: 'https://securetoken.google.com/hackmind-ai-pro',
+      sub: 'user_1',
+      iat: nowSec - 10,
+      exp: nowSec + 3600,
+      email_verified: true
+    })}.sig`;
+
+    const outageRes = await verifyDemoProbeAuthorizationForServer(`Bearer ${dummyToken}`, {
+      nowMs,
+      fetchCertsFn: vi.fn(async () => {
+        throw new Error('Upstream network timeout');
+      })
+    });
+    expect(outageRes.ok).toBe(false);
+    expect(outageRes.httpStatus).toBe(503);
+    expect(outageRes.code).toBe('AUTH_SERVICE_UNAVAILABLE');
+
+    const unknownKidRes = await verifyDemoProbeAuthorizationForServer(`Bearer ${dummyToken}`, {
+      nowMs,
+      fetchCertsFn: vi.fn(async () => ({ other_kid: '-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----' }))
+    });
+    expect(unknownKidRes.ok).toBe(false);
+    expect(unknownKidRes.httpStatus).toBe(401);
+    expect(unknownKidRes.code).toBe('INVALID_TOKEN');
+  });
 });

@@ -554,6 +554,43 @@ function classifyAppCheckFailure(rawMessage: string): AppCheckVerificationErrorC
   return 'unknown';
 }
 
+export async function getAppCheckHeaderToken(options?: {
+  timeoutMs?: number;
+}): Promise<string | null> {
+  const state = getAppCheckRuntimeState();
+  if (!state.instance) {
+    initAppCheckSafely();
+  }
+  if (!state.instance || !state.status.initialized) {
+    return null;
+  }
+  const timeoutMs = Math.max(1_500, options?.timeoutMs ?? 5_000);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const result = (await Promise.race([
+      getToken(state.instance, false),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('App Check header token timeout.')), timeoutMs);
+      })
+    ])) as { token?: string; error?: Error };
+    if (result?.error) {
+      return null;
+    }
+    const tokenValue = typeof result?.token === 'string' ? result.token.trim() : '';
+    const isLikelyJwt = tokenValue.split('.').length === 3 && tokenValue.length >= 30;
+    if (!tokenValue || !isLikelyJwt || tokenValue.toLowerCase().includes('dummy')) {
+      return null;
+    }
+    return tokenValue;
+  } catch {
+    return null;
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export async function verifyAppCheckToken(options?: {
   forceRefresh?: boolean;
   timeoutMs?: number;

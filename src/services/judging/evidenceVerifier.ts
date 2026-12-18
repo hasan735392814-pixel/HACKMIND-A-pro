@@ -1,5 +1,5 @@
 import { isValidHttpUrl, parseGitHubOwnerRepo } from '../../utils/validation';
-import { auth } from '../firebase/config';
+import { auth, getAppCheckHeaderToken } from '../firebase/config';
 import type { Hackathon, ProjectSubmission } from '../../types/domain';
 import {
   buildGitHubBlobUrl,
@@ -651,6 +651,13 @@ export async function verifyPublicDemoSafely(
           const probeHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
           if (typeof resolvedIdToken === 'string' && resolvedIdToken.trim()) {
             probeHeaders.Authorization = `Bearer ${resolvedIdToken.trim()}`;
+          }
+          const appCheckToken =
+            typeof getAppCheckHeaderToken === 'function'
+              ? await getAppCheckHeaderToken().catch(() => null)
+              : null;
+          if (appCheckToken) {
+            probeHeaders['X-Firebase-AppCheck'] = appCheckToken;
           }
 
           const probeRes = await fetch(probeEndpoint, {

@@ -20,6 +20,11 @@ Copy `.env.example` to `.env.local` and provide the Web App configuration from *
 - `VITE_APPCHECK_DEBUG_TOKEN` (optional, **DEV only**: set to `true` to auto-generate a local debug token or supply a registered debug UUID; still requires `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` to initialize App Check)
 - `VITE_ENFORCE_APPCHECK_PREFLIGHT` (optional, default `false`: keep `false` while Firebase App Check enforcement is disabled; set to `true` only after verifying live App Check tokens and enabling enforcement)
 
+For server-side routes in `server.ts` (`POST /api/demo-probe`, `POST /api/rankings/compute`, `POST /api/rankings/verify`), also set in server runtime environment / Cloud Run (never prefix secrets with `VITE_`):
+- `FIREBASE_PROJECT_ID=hackmind-ai-pro`
+- `FIREBASE_FIRESTORE_DATABASE_ID=(default)`
+- `FIREBASE_WEB_API_KEY` (used in production for fail-closed Firebase session revocation verification via Identity Toolkit; without it, authenticated server routes return HTTP `503` in `NODE_ENV=production`)
+
 The API key and Firebase web-app identifiers are client configuration values, not substitutes for security rules. Never commit `.env.local`, service-account credentials, private keys, or server secrets.
 
 ## 2. Firestore setup and deployment
@@ -58,10 +63,22 @@ The Hybrid AI integration uses Firebase AI Logic. Configure and verify the provi
 
 Model names, availability, quotas, and billing requirements can change. Confirm them in the target console; do not assume a configured model is available or free.
 
-## 6. Initial administrator setup
-The current rules deny client create, update, and delete operations in `/admins/{uid}`. To bootstrap an administrator, use a trusted out-of-band process such as Firebase Console:
-- Collection: `admins`
-- Document ID: the administrator's verified Firebase Auth UID
-- Include the UID field if required by the administrative tooling.
+## 6. Initial administrator setup (out-of-band trusted CLI / Console)
+The current rules deny client create, update, and delete operations in `/admins/{uid}`. To bootstrap the first administrator safely out-of-band without exposing client escalation or committed service-account keys:
 
-The current `isAdmin()` rule checks for the existence of the document and a verified signed-in user; it does not use a hardcoded email fallback. Never grant this record based only on a display name or an unverified email.
+1. Authenticate an authorized project operator using Google Application Default Credentials (ADC):
+   ```bash
+   gcloud auth application-default login
+   ```
+2. Validate the target account in dry-run mode (requires the user to exist in Firebase Auth with `emailVerified=true`, not disabled, targeting `hackmind-ai-pro` / `(default)`):
+   ```bash
+   npm run bootstrap:admin -- --uid <FIREBASE_UID> --dry-run
+   ```
+3. Only after explicit operator approval, apply the idempotent transaction (writes `/admins/{uid}` and an append-only `auditLogs` entry):
+   ```bash
+   npm run bootstrap:admin -- --uid <FIREBASE_UID> --confirm
+   ```
+
+Alternatively, administrators can create `/admins/{uid}` directly in **Firebase Console → Firestore (`(default)`)** with fields `{ uid: "<FIREBASE_UID>", grantedAt: <Timestamp> }`.
+
+The current `isAdmin()` rule checks for the existence of `/admins/{uid}` and a verified signed-in user (`email_verified == true`); it does not use a hardcoded email fallback. Never grant this record based only on a display name or an unverified email.

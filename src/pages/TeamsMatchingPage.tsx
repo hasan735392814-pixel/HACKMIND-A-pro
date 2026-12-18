@@ -346,11 +346,11 @@ export function TeamsMatchingPage() {
 
       {/* Invitations */}
       <div className={`${CARD_CLS} p-5 space-y-3`}>
-        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+        <h2 className="font-display text-base font-semibold text-[#0F172A]">
           {locale === 'ar' ? 'دعوات الفرق' : 'Team Invitations'} ({invitations.length})
         </h2>
         {invitations.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#64748B]">
             {locale === 'ar'
               ? 'لا توجد دعوات معلقة أو سابقة.'
               : 'No pending or historical team invitations.'}
@@ -368,18 +368,18 @@ export function TeamsMatchingPage() {
               return (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-white">
+                      <span className="font-semibold text-[#0F172A]">
                         {inv.teamName} · {inv.roleOffered}
                       </span>
                       <StatusChip tone={invTone}>
                         {formatInvitationStatus(inv.status, locale)}
                       </StatusChip>
                     </div>
-                    <div className="text-slate-500">
+                    <div className="text-[#64748B]">
                       {isIncoming
                         ? locale === 'ar'
                           ? `من ${inv.fromUserName}`
@@ -414,7 +414,7 @@ export function TeamsMatchingPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleCancelInvitation(inv)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-400/50 px-3 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-[#FFFFFF] px-3 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-rose-700 hover:bg-rose-50"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       <span>{t.common.cancel}</span>
@@ -430,7 +430,7 @@ export function TeamsMatchingPage() {
       {/* Matching Recommendations */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+          <h2 className="font-display text-base font-semibold text-[#0F172A]">
             {locale === 'ar' ? 'زملاء الفريق المتوافقون' : 'Compatible Teammates'} (
             {visibleMatches.length})
           </h2>
@@ -507,10 +507,10 @@ export function TeamsMatchingPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      <div className="font-semibold text-[#0F172A] truncate">
                         {m.candidate.displayName}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-[#64748B]">
                         {m.candidate.title || m.candidate.experienceLevel} ·{' '}
                         {formatAvailability(m.candidate.availability, locale)}
                       </div>
@@ -521,25 +521,25 @@ export function TeamsMatchingPage() {
                   </div>
 
                   {m.candidate.skills?.length > 0 && (
-                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                    <div className="text-xs text-[#64748B]">
                       {locale === 'ar' ? 'المهارات:' : 'Skills:'} {m.candidate.skills.join(' · ')}
                     </div>
                   )}
 
-                  <ul className="text-xs text-slate-500 dark:text-slate-400 space-y-1 list-disc ps-4">
+                  <ul className="text-xs text-[#64748B] space-y-1 list-disc ps-4">
                     {m.reasons.map((r) => (
                       <li key={r}>{r}</li>
                     ))}
                   </ul>
 
                   {aiForUid === m.candidate.uid && aiResult && (
-                    <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[#3B82F6]/20">
+                    <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
                       <InferenceResultBanner result={aiResult} />
                       {aiResult.ok && aiResult.data && (
-                        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                          <p className="font-medium">{aiResult.data.summary}</p>
+                        <div className="text-xs text-[#64748B] space-y-1">
+                          <p className="font-medium text-[#0F172A]">{aiResult.data.summary}</p>
                           {aiResult.data.complementaryGaps?.length ? (
-                            <p className="text-slate-500">
+                            <p className="text-[#64748B]">
                               {locale === 'ar' ? 'لا يزال مطلوباً:' : 'Still needed:'}{' '}
                               {aiResult.data.complementaryGaps.join(', ')}
                             </p>
@@ -573,13 +573,13 @@ export function TeamsMatchingPage() {
                       onClick={() => void handleAnalyzeWithAI(m)}
                       className={BTN_SECONDARY_CLS}
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkles className="h-3.5 w-3.5 text-[#0EA5E9]" />
                       <span>{locale === 'ar' ? 'تحليل التوافق بالذكاء' : 'AI Match Insight'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setDismissedIds((prev) => [...prev, m.candidate.uid])}
-                      className="inline-flex items-center justify-center rounded-xl px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-[#13203B] hover:text-slate-900 dark:hover:text-white transition-colors"
+                      className="inline-flex items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors"
                     >
                       {locale === 'ar' ? 'تجاهل' : 'Ignore'}
                     </button>

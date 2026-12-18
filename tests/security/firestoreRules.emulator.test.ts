@@ -1686,14 +1686,17 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       );
     });
 
-    it('Workflow 10: Approved organizer atomically writes normalized entries, publishes results, and completes hackathon', async () => {
+    it('Workflow 10: Blocks direct client publication by organizers and admins while keeping rankingsVerificationNonces default-deny', async () => {
       await seedUser({ uid: 'org1', approvedRole: 'organizer' });
+      await seedUser({ uid: 'admin_w10', approvedRole: 'participant', isAdmin: true });
       await seedHackathon({ id: 'hack_w10', organizerId: 'org1', status: 'judging' });
 
       const orgDb = verifiedCtx('org1').firestore();
+      const adminDb = verifiedCtx('admin_w10').firestore();
       const topEntry = { submissionId: 'sub_1', rank: 1, normalizedScore: 90 };
-      const batch = writeBatch(orgDb);
-      batch.set(doc(orgDb, 'hackathonResults', 'hack_w10'), {
+
+      const orgBatch = writeBatch(orgDb);
+      orgBatch.set(doc(orgDb, 'hackathonResults', 'hack_w10'), {
         hackathonId: 'hack_w10',
         organizerId: 'org1',
         published: true,
@@ -1703,7 +1706,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         publishedAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      batch.set(doc(orgDb, 'hackathonResults', 'hack_w10', 'entries', 'sub_1'), {
+      orgBatch.set(doc(orgDb, 'hackathonResults', 'hack_w10', 'entries', 'sub_1'), {
         id: 'sub_1',
         hackathonId: 'hack_w10',
         organizerId: 'org1',
@@ -1712,13 +1715,45 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         normalizedScore: 90,
         updatedAt: serverTimestamp()
       });
-      batch.update(doc(orgDb, 'hackathons', 'hack_w10'), {
+      orgBatch.update(doc(orgDb, 'hackathons', 'hack_w10'), {
         resultsPublished: true,
         status: 'completed',
         updatedAt: serverTimestamp()
       });
+      await assertFails(orgBatch.commit());
 
-      await assertSucceeds(batch.commit());
+      // Admin also cannot publish directly from the client SDK
+      const adminBatch = writeBatch(adminDb);
+      adminBatch.set(doc(adminDb, 'hackathonResults', 'hack_w10'), {
+        hackathonId: 'hack_w10',
+        organizerId: 'org1',
+        published: true,
+        rankings: [],
+        topRankings: [topEntry],
+        totalEntries: 1,
+        publishedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      adminBatch.update(doc(adminDb, 'hackathons', 'hack_w10'), {
+        resultsPublished: true,
+        status: 'completed',
+        updatedAt: serverTimestamp()
+      });
+      await assertFails(adminBatch.commit());
+
+      // Nonce, staging lock, and cleanup collections are strictly server-only (default-deny)
+      await assertFails(getDoc(doc(orgDb, 'rankingsVerificationNonces', 'nonce_test_1')));
+      await assertFails(getDoc(doc(adminDb, 'rankingsVerificationNonces', 'nonce_test_1')));
+      await assertFails(
+        setDoc(doc(adminDb, 'rankingsVerificationNonces', 'nonce_test_1'), {
+          keyId: 'a1b2c3d4',
+          purpose: 'publish'
+        })
+      );
+      await assertFails(getDoc(doc(adminDb, 'rankingsStagingLocks', 'hack_w10')));
+      await assertFails(setDoc(doc(adminDb, 'rankingsStagingLocks', 'hack_w10'), { lockId: 'x' }));
+      await assertFails(getDoc(doc(adminDb, 'rankingsCleanupTasks', 'hack_w10')));
+      await assertFails(setDoc(doc(adminDb, 'rankingsCleanupTasks', 'hack_w10'), { status: 'done' }));
     });
 
     it('Workflow 11: Public/unauthenticated users can read published hackathons, published results, and normalized /entries', async () => {
@@ -2837,7 +2872,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await assertFails(getDoc(doc(org2Db, 'hackathonResults', hackId)));
       await assertFails(getDoc(doc(org2Db, 'hackathonResults', hackId, 'entries', 'sub_1')));
 
-      // Organizer atomically publishes results
+      // Direct client publication by organizer or admin MUST fail
       const pubBatch = writeBatch(org1Db);
       pubBatch.update(doc(org1Db, 'hackathonResults', hackId), {
         published: true,
@@ -2852,7 +2887,31 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'completed',
         updatedAt: serverTimestamp()
       });
-      await assertSucceeds(pubBatch.commit());
+      await assertFails(pubBatch.commit());
+
+      await assertFails(
+        updateDoc(doc(org1Db, 'hackathons', hackId), {
+          resultsPublished: true,
+          status: 'completed',
+          updatedAt: serverTimestamp()
+        })
+      );
+
+      // Simulate trusted server-side Admin SDK publication to verify post-publish readability
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        const now = Timestamp.now();
+        await updateDoc(doc(sdb, 'hackathonResults', hackId), {
+          published: true,
+          publishedAt: now,
+          updatedAt: now
+        });
+        await updateDoc(doc(sdb, 'hackathons', hackId), {
+          resultsPublished: true,
+          status: 'completed',
+          updatedAt: now
+        });
+      });
 
       // Published results & /entries readable by public, participant, judge, and organizer
       const pubAnonSnap = await assertSucceeds(getDoc(doc(anonDb, 'hackathonResults', hackId)));
@@ -5492,7 +5551,7 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       await assertFails(getDoc(doc(anonDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
       await assertFails(getDoc(doc(pDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));
 
-      // Atomic publish locks parent + all /entries/*
+      // Direct client publication MUST fail; simulate server-side Admin SDK publication
       const pubBatch = writeBatch(orgDb);
       pubBatch.update(doc(orgDb, 'hackathonResults', 'hack_norm'), {
         published: true,
@@ -5507,7 +5566,22 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         status: 'completed',
         updatedAt: serverTimestamp()
       });
-      await assertSucceeds(pubBatch.commit());
+      await assertFails(pubBatch.commit());
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const sdb = ctx.firestore();
+        const now = Timestamp.now();
+        await updateDoc(doc(sdb, 'hackathonResults', 'hack_norm'), {
+          published: true,
+          publishedAt: now,
+          updatedAt: now
+        });
+        await updateDoc(doc(sdb, 'hackathons', 'hack_norm'), {
+          resultsPublished: true,
+          status: 'completed',
+          updatedAt: now
+        });
+      });
 
       // Published parent & entries readable by public and participants; locked against organizer tampering
       await assertSucceeds(getDoc(doc(anonDb, 'hackathonResults', 'hack_norm', 'entries', 'sub_30')));

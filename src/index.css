@@ -1,30 +1,51 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-    --font-sans: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-sans: 'DM Sans', 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Official image-approved Midnight Aurora design tokens */
-    --ml-navy: #080F1A;
-    --ml-card: #0D172A;
-    --ml-card-secondary: #111F38;
-    --ml-purple-surface: #1A2450;
-    --ml-text: #E6F1FF;
-    --ml-text-secondary: #94A3B8;
-    --ml-border: #263653;
-    --ml-button-secondary: #101C33;
-    --ml-purple: #7C3AED;
-    --ml-indigo: #1A56DC;
-    --ml-blue: #1A56DC;
-    --ml-cyan: #38BDF8;
-    --ml-light-blue: #38BDF8;
-    --ml-sun: #F59E0B;
-    --ml-success: #10B981;
-    --ml-warning: #F59E0B;
-    --ml-error: #EF4444;
+    /* Official Arctic Ice Light Mode Color Palette */
+    --ai-bg: #F8FAFC;
+    --ai-card: #FFFFFF;
+    --ai-border: #E2E8F0;
+    --ai-text: #0F172A;
+    --ai-text-secondary: #64748B;
+    --ai-sky: #0EA5E9;
+    --ai-indigo: #6366F1;
+    --ai-badge-bg: #E0F2FE;
+    --ai-badge-text: #0284C7;
+    --ai-danger: #EF4444;
+    --ai-gradient: linear-gradient(90deg, #0EA5E9 0%, #6366F1 100%);
+
+    /* Mapped aliases for shared helper compatibility */
+    --ma-bg: var(--ai-bg);
+    --ma-card: var(--ai-card);
+    --ma-card-secondary: var(--ai-bg);
+    --ma-purple-surface: var(--ai-badge-bg);
+    --ma-text: var(--ai-text);
+    --ma-text-secondary: var(--ai-text-secondary);
+    --ma-border: var(--ai-border);
+    --ma-btn-secondary: var(--ai-card);
+    --ma-purple: var(--ai-indigo);
+    --ma-indigo: var(--ai-indigo);
+    --ma-blue: var(--ai-sky);
+    --ma-cyan: var(--ai-sky);
+    --ma-light-blue: var(--ai-sky);
+    --ma-gradient: var(--ai-gradient);
+
+    --ml-navy: var(--ai-bg);
+    --ml-card: var(--ai-card);
+    --ml-card-secondary: var(--ai-bg);
+    --ml-purple-surface: var(--ai-badge-bg);
+    --ml-text: var(--ai-text);
+    --ml-text-secondary: var(--ai-text-secondary);
+    --ml-border: var(--ai-border);
+    --ml-purple: var(--ai-indigo);
+    --ml-blue: var(--ai-sky);
+    --ml-cyan: var(--ai-sky);
+    --ml-gradient: var(--ai-gradient);
   }
 
   html {
@@ -32,16 +53,22 @@
     scroll-behavior: smooth;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    color-scheme: light;
   }
 
-  body {
+  body,
+  #root {
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: #F8FAFC;
+    color: #0F172A;
   }
 
   html[dir="rtl"] body {
-    font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -53,7 +80,7 @@
   html[dir="rtl"] h3,
   html[dir="rtl"] h4,
   html[dir="rtl"] .font-display {
-    font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
   }
 
   code, pre, .font-mono {
@@ -67,32 +94,34 @@
     touch-action: manipulation;
   }
 
+  ::selection {
+    background: #E0F2FE;
+    color: #0284C7;
+  }
+
   :focus-visible {
-    outline: 2px solid rgba(26, 86, 220, 0.9);
+    outline: 2px solid #0EA5E9;
     outline-offset: 2px;
   }
 }
 
-/* Midnight Aurora surface & accent utilities */
 .ml-card {
-  background-color: #0D172A;
-  border-color: #263653;
-  box-shadow: 0 10px 30px -18px rgba(8, 15, 26, 0.42);
-}
-
-.dark .ml-card {
-  background: linear-gradient(160deg, #0D172A 0%, #111F38 100%);
-  border-color: #263653;
+  background: #FFFFFF;
+  border-color: #E2E8F0;
+  border-radius: 18px;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-    0 20px 45px -20px rgba(56, 189, 248, 0.18);
+    0 12px 32px -16px rgba(15, 23, 42, 0.08),
+    0 4px 14px -6px rgba(14, 165, 233, 0.08);
 }
 
 .ml-ambient-canvas {
+  background-color: #F8FAFC;
   background-image:
-    radial-gradient(circle at 15% 5%, rgba(124, 58, 237, 0.20), transparent 40%),
-    radial-gradient(circle at 85% 10%, rgba(56, 189, 248, 0.16), transparent 35%),
-    radial-gradient(circle at 50% 100%, rgba(26, 86, 220, 0.16), transparent 45%);
+    radial-gradient(ellipse 62% 42% at 6% 4%, rgba(224, 242, 254, 0.85), transparent 62%),
+    radial-gradient(ellipse 56% 38% at 94% 6%, rgba(99, 102, 241, 0.07), transparent 58%),
+    radial-gradient(ellipse 85% 42% at 50% 102%, rgba(14, 165, 233, 0.09), transparent 62%),
+    radial-gradient(ellipse 55% 36% at 12% 96%, rgba(224, 242, 254, 0.75), transparent 58%),
+    radial-gradient(ellipse 50% 34% at 88% 94%, rgba(99, 102, 241, 0.06), transparent 56%);
 }
 
 .tabular-nums {
@@ -117,67 +146,59 @@
   }
 }
 
-/* Component-level Midnight Aurora tokens. Applied by shared UI primitives and page shells. */
+/* Component-level Arctic Ice Light Mode helpers */
 @layer components {
-  html.dark .ml-theme-shell { background-color: var(--ml-navy) !important; color: var(--ml-text); }
-  html.dark .ml-theme-card { background-color: var(--ml-card) !important; border-color: var(--ml-border) !important; box-shadow: 0 14px 38px rgb(2 8 23 / 0.18); }
-  html.dark .ml-theme-panel { background-color: var(--ml-card-secondary) !important; border-color: var(--ml-border) !important; }
-  html.dark .ml-theme-field { background-color: #0A1426 !important; border-color: #263653 !important; color: var(--ml-text) !important; }
-  html.dark .ml-theme-gradient { background-color: transparent !important; background-image: linear-gradient(110deg, #1A56DC, #7C3AED) !important; border-color: rgb(124 58 237 / 0.48); color: #E6F1FF !important; }
-  html.dark .ml-theme-gradient:hover { filter: brightness(1.08); }
-  html.dark .ml-theme-active { background-image: linear-gradient(110deg, #1A56DC, #7C3AED) !important; color: #E6F1FF !important; box-shadow: 0 8px 24px rgb(26 86 220 / 0.24); }
-  html.dark .ml-theme-icon { background-color: rgb(26 36 80 / 0.76) !important; color: var(--ml-light-blue) !important; border: 1px solid rgb(56 189 248 / 0.14); }
-  html.dark .ml-theme-hover:hover { background-color: rgb(17 31 56 / 0.82) !important; color: #E6F1FF !important; }
-  html.dark .ml-theme-divider { border-color: var(--ml-border) !important; }
-  html.dark input.ml-theme-field:focus, html.dark select.ml-theme-field:focus, html.dark textarea.ml-theme-field:focus { border-color: var(--ml-purple) !important; box-shadow: 0 0 0 3px rgb(124 58 237 / 0.18); outline: none; }
-}
-
-/* Global Midnight Aurora dark-mode canvas and surface defaults. */
-@layer base {
-  html.dark, html.dark body, html.dark #root {
-    background-color: var(--ml-navy);
-    color: var(--ml-text);
+  .ml-theme-shell {
+    background-color: var(--ai-bg);
+    color: var(--ai-text);
   }
-  html.dark ::selection { background: rgb(124 58 237 / 0.36); color: #E6F1FF; }
-  html.dark :focus-visible { outline-color: var(--ml-cyan); }
-}
-
-
-/*
- * Live surface bridge: map the existing dark-mode utility classes used by
- * the current pages to the official Midnight Aurora design tokens.
- * This intentionally targets presentation classes only; no app logic changes.
- */
-@layer utilities {
-  html.dark [class*="dark:bg-[#081020]"] {
-    background-color: var(--ml-navy) !important;
+  .ml-theme-card {
+    background: var(--ai-card);
+    border-color: var(--ai-border);
+    border-radius: 18px;
+    box-shadow:
+      0 12px 32px -16px rgba(15, 23, 42, 0.08),
+      0 4px 14px -6px rgba(14, 165, 233, 0.08);
   }
-
-  html.dark [class*="dark:bg-[#091224]"],
-  html.dark [class*="dark:bg-[#0B1427]"],
-  html.dark [class*="dark:bg-[#0D1629]"],
-  html.dark [class*="dark:bg-[#0D1A33]"],
-  html.dark [class*="dark:bg-[#111C33]"] {
-    background-color: var(--ml-card) !important;
+  .ml-theme-panel {
+    background-color: var(--ai-bg);
+    border-color: var(--ai-border);
   }
-
-  html.dark [class*="dark:bg-[#070E1C]"],
-  html.dark [class*="dark:bg-[#0B1324]"],
-  html.dark [class*="dark:bg-[#111D38]"],
-  html.dark [class*="dark:bg-[#13203B]"] {
-    background-color: var(--ml-card-secondary) !important;
+  .ml-theme-field {
+    background-color: var(--ai-card);
+    border-color: var(--ai-border);
+    color: var(--ai-text);
   }
-
-  html.dark [class*="dark:border-[#3B82F6]"] {
-    border-color: var(--ml-border) !important;
+  .ml-theme-gradient {
+    background-image: var(--ai-gradient);
+    border-color: transparent;
+    color: #FFFFFF;
   }
-
-  html.dark [class*="dark:text-[#F8FAFC]"] {
-    color: var(--ml-text) !important;
+  .ml-theme-gradient:hover {
+    filter: brightness(1.06);
   }
-
-  html.dark [class*="dark:hover:bg-[#13203B]"]:hover,
-  html.dark [class*="dark:hover:bg-[#111D38]"]:hover {
-    background-color: var(--ml-card-secondary) !important;
+  .ml-theme-active {
+    background-image: var(--ai-gradient);
+    color: #FFFFFF;
+    box-shadow: 0 8px 20px -6px rgba(14, 165, 233, 0.35);
+  }
+  .ml-theme-icon {
+    background-color: var(--ai-badge-bg);
+    color: var(--ai-sky);
+    border: 1px solid var(--ai-border);
+  }
+  .ml-theme-hover:hover {
+    background-color: var(--ai-bg);
+    color: var(--ai-text);
+  }
+  .ml-theme-divider {
+    border-color: var(--ai-border);
+  }
+  input.ml-theme-field:focus,
+  select.ml-theme-field:focus,
+  textarea.ml-theme-field:focus {
+    border-color: var(--ai-sky);
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+    outline: none;
   }
 }

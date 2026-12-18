@@ -513,8 +513,12 @@ describe('Registration Resolution & Team Creation Authorization (10 Scenarios)',
 describe('Registration Approval Integrity & Transactional Transition Guards', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
+    mockTxGet.mockReset();
     mockAuthState.currentUser = null;
     mockSetDoc.mockResolvedValue(undefined);
+    mockWriteBatchCommit.mockResolvedValue(undefined);
     mockTxUpdate.mockReturnValue(undefined);
   });
 
@@ -636,7 +640,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ id: regId, userId: uid, status: 'approved' })
     });
 
     await expect(
@@ -684,18 +688,18 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ id: regId, userId: uid, status: 'approved' })
     });
-    await expect(updateRegistrationStatus(regId, 'withdrawn')).rejects.toThrow(
-      /Explicit participant confirmation is required/i
-    );
+    await expect(
+      updateRegistrationStatus(regId, 'withdrawn', { actorRole: 'participant' })
+    ).rejects.toThrow(/Explicit participant confirmation is required/i);
     expect(mockTxUpdate).not.toHaveBeenCalled();
 
     // Case 4: Stale reapplyForHackathon cannot revert an 'approved' registration back to 'pending'
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ id: regId, userId: uid, status: 'approved' })
     });
     await expect(
       reapplyForHackathon(regId, { preferredTrack: 'AI', motivation: 'Retry' })
@@ -777,7 +781,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
     mockTxGet.mockResolvedValueOnce({
       exists: () => true,
       id: regId,
-      data: () => ({ status: 'approved' })
+      data: () => ({ id: regId, userId: uid, status: 'approved' })
     });
 
     const result = await withdrawParticipantRegistration({

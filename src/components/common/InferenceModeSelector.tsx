@@ -34,16 +34,16 @@ export function InferenceModeSelector({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+          <span className="text-xs font-medium text-[#64748B]">
             {t.ai.modeLabel}
           </span>
           {locked && (
-            <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+            <span className="font-mono text-[11px] font-semibold text-[#0284C7]">
               {lockedNotice || 'LOCKED: ONLY_IN_CLOUD'}
             </span>
           )}
         </div>
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-[#3B82F6]/25 bg-slate-100 dark:bg-[#070E1C] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1">
           {modes.map((m) => {
             const isDisabled = locked && m.value !== mode;
             return (
@@ -57,12 +57,12 @@ export function InferenceModeSelector({
                     onChange(m.value);
                   }
                 }}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   mode === m.value
-                    ? 'bg-gradient-to-r from-[#8B5CF6] to-[#3B82F6] text-[#F8FAFC] shadow-sm'
+                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-[0_4px_12px_-2px_rgba(14,165,233,0.35)]'
                     : isDisabled
-                      ? 'text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed'
-                      : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC]'
+                      ? 'text-[#64748B]/40 opacity-50 cursor-not-allowed'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
                 }`}
               >
                 {m.label}
@@ -73,16 +73,16 @@ export function InferenceModeSelector({
       </div>
 
       {needsConsentWarning && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-amber-200 bg-amber-50 p-3 text-xs text-[#0F172A]">
           <div className="flex items-start gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
             <span>{t.ai.consentNotice}</span>
           </div>
           {onGrantConsent && (
             <button
               type="button"
               onClick={() => void onGrantConsent()}
-              className="rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#3B82F6] px-3 py-1.5 text-xs font-semibold text-[#F8FAFC] hover:brightness-110 whitespace-nowrap shrink-0"
+              className="rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 whitespace-nowrap shrink-0 shadow-[0_4px_14px_-4px_rgba(14,165,233,0.45)]"
             >
               {t.ai.consentGrantBtn}
             </button>

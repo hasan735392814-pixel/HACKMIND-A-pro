@@ -94,20 +94,20 @@ export function RegistrationDiagnosticPanel({
   return (
     <section
       aria-label="Temporary Registration Diagnostic Panel"
-      className="rounded-2xl border border-amber-500/45 bg-amber-50/60 dark:bg-[#0A1326]/95 p-5 space-y-5 text-xs shadow-sm"
+      className="ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 space-y-5 text-xs"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-amber-500/30 pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Bug className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">
+            <Bug className="h-4 w-4 text-amber-600" />
+            <h2 className="font-display text-sm font-bold text-[#0F172A]">
               Temporary Registration Diagnostic Panel (Read-Only)
             </h2>
-            <span className="rounded-lg bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+            <span className="rounded-full bg-[#E0F2FE] border border-[#0EA5E9]/25 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0284C7]">
               NO WRITES · SELF-UID ONLY
             </span>
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+          <p className="text-[11px] text-[#64748B]">
             Reads only your authenticated account&apos;s registration documents and surfaces raw
             Firestore errors without modifying data or rules.
             {lastRunAt ? ` Last checked: ${lastRunAt}` : ''}
@@ -118,30 +118,30 @@ export function RegistrationDiagnosticPanel({
           type="button"
           disabled={running}
           onClick={() => void runDiagnostics()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-white dark:bg-[#070E1C] px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50 transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:border-[#0EA5E9]/50 hover:bg-[#F8FAFC] disabled:opacity-50 transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${running ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 text-[#0EA5E9] ${running ? 'animate-spin' : ''}`} />
           <span>{running ? 'Inspecting...' : 'Re-run Read-Only Check'}</span>
         </button>
       </div>
 
       {/* 1. Authenticated User & 2. Selected Hackathon */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#070E1C] p-3.5 space-y-1.5">
-          <div className="font-semibold text-slate-800 dark:text-slate-200">
+        <div className="rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5">
+          <div className="font-semibold text-[#0F172A]">
             1. Current Authenticated User
           </div>
           <div className="grid grid-cols-[150px_1fr] gap-y-1 text-[11px]">
-            <span className="text-slate-500">Firebase Auth UID:</span>
-            <span className="font-mono break-all text-slate-900 dark:text-[#F8FAFC]">{user.uid}</span>
-            <span className="text-slate-500">Signed-in status:</span>
-            <span className="font-mono text-emerald-600 dark:text-emerald-400">Signed In</span>
-            <span className="text-slate-500">Email verification:</span>
+            <span className="text-[#64748B]">Firebase Auth UID:</span>
+            <span className="font-mono break-all text-[#0F172A]">{user.uid}</span>
+            <span className="text-[#64748B]">Signed-in status:</span>
+            <span className="font-mono text-emerald-600">Signed In</span>
+            <span className="text-[#64748B]">Email verification:</span>
             <span
               className={`font-mono font-semibold ${
                 emailVerified
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-red-600 dark:text-red-400'
+                  ? 'text-emerald-600'
+                  : 'text-[#EF4444]'
               }`}
             >
               {emailVerified ? 'Verified (true)' : 'Unverified (false)'}
@@ -149,21 +149,21 @@ export function RegistrationDiagnosticPanel({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#070E1C] p-3.5 space-y-1.5">
-          <div className="font-semibold text-slate-800 dark:text-slate-200">
+        <div className="rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5">
+          <div className="font-semibold text-[#0F172A]">
             2. Selected Hackathon &amp; Firestore Target
           </div>
           <div className="grid grid-cols-[150px_1fr] gap-y-1 text-[11px]">
-            <span className="text-slate-500">Hackathon title:</span>
-            <span className="font-medium text-slate-900 dark:text-[#F8FAFC]">
+            <span className="text-[#64748B]">Hackathon title:</span>
+            <span className="font-medium text-[#0F172A]">
               {selectedHackathon?.title || '(None selected)'}
             </span>
-            <span className="text-slate-500">Hackathon doc ID:</span>
-            <span className="font-mono break-all text-slate-900 dark:text-[#F8FAFC]">
+            <span className="text-[#64748B]">Hackathon doc ID:</span>
+            <span className="font-mono break-all text-[#0F172A]">
               {selectedHackathon?.id || selectedHackathonId || '(empty)'}
             </span>
-            <span className="text-slate-500">Firestore database ID:</span>
-            <span className="font-mono text-slate-900 dark:text-[#F8FAFC]">
+            <span className="text-[#64748B]">Firestore database ID:</span>
+            <span className="font-mono text-[#0F172A]">
               {fbConfig.firestoreDatabaseId} (project: {fbConfig.projectId})
             </span>
           </div>
@@ -171,12 +171,12 @@ export function RegistrationDiagnosticPanel({
       </div>
 
       {/* 3. Registration Records Table */}
-      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#070E1C] p-3.5 space-y-3">
+      <div className="rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-semibold text-slate-800 dark:text-slate-200">
+          <div className="font-semibold text-[#0F172A]">
             3. Registration Records (`where(&apos;userId&apos;, &apos;==&apos;, uid)`)
           </div>
-          <div className="font-mono text-[11px] text-slate-600 dark:text-slate-400">
+          <div className="font-mono text-[11px] text-[#64748B]">
             {queryResult
               ? `Total returned: ${queryResult.records.length} · Matching selected hackathon: ${analysis?.matchingSelectedCount ?? 0}`
               : 'Loading...'}
@@ -184,20 +184,20 @@ export function RegistrationDiagnosticPanel({
         </div>
 
         {queryResult?.errorCode && (
-          <div className="rounded border border-red-500/40 bg-red-500/10 p-2.5 text-[11px] text-red-700 dark:text-red-300 font-mono">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[11px] text-rose-700 font-mono">
             <strong>Query Error:</strong> code={queryResult.errorCode} · message=
             {queryResult.errorMessage}
           </div>
         )}
 
         {analysis && analysis.duplicateGroups.length > 0 && (
-          <div className="rounded border border-amber-500/50 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200 space-y-1">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800 space-y-1">
             <div className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>Duplicate Registration Records Detected ({analysis.duplicateGroups.length} group(s)):</span>
             </div>
             {analysis.duplicateGroups.map((grp) => (
-              <div key={grp.key} className="font-mono text-[11px] ps-5">
+              <div key={grp.key} className="font-mono text-[11px] ps-5 text-[#0F172A]">
                 hackathonId={grp.hackathonId} · userId={grp.userId} → {grp.records.length} docs:{' '}
                 {grp.records.map((r) => `${r.docId} (${r.status})`).join(' | ')}
                 {grp.hasMixedStatuses ? ' [MIXED STATUSES]' : ''}
@@ -207,14 +207,14 @@ export function RegistrationDiagnosticPanel({
         )}
 
         {queryResult && !queryResult.errorCode && queryResult.records.length === 0 ? (
-          <p className="text-[11px] text-slate-500 font-mono">
+          <p className="text-[11px] text-[#64748B] font-mono">
             Zero registration documents returned for userId=&quot;{user.uid}&quot;.
           </p>
         ) : queryResult && queryResult.records.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse text-[11px]">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#3B82F6]/20 text-slate-500">
+                <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                   <th className="py-1.5 pe-3">Exact Doc ID</th>
                   <th className="py-1.5 pe-3">Document Path</th>
                   <th className="py-1.5 pe-3">hackathonId</th>
@@ -235,27 +235,27 @@ export function RegistrationDiagnosticPanel({
                   return (
                     <tr
                       key={rec.docPath}
-                      className={`border-b border-slate-100 dark:border-[#3B82F6]/15 font-mono ${
+                      className={`border-b border-[#E2E8F0] font-mono ${
                         matchesSelected
-                          ? 'bg-blue-500/10 text-slate-900 dark:text-white'
-                          : 'text-slate-600 dark:text-slate-400'
+                          ? 'bg-[#E0F2FE]/60 text-[#0F172A]'
+                          : 'text-[#64748B]'
                       }`}
                     >
                       <td className="py-1.5 pe-3 align-top">
                         <div>{rec.docId}</div>
                         <div className="text-[10px]">
                           {matchesSelected && (
-                            <span className="text-blue-600 dark:text-blue-400 me-1.5">
+                            <span className="text-[#0284C7] me-1.5">
                               [selected hackathon]
                             </span>
                           )}
                           {matchesCompositeId && (
-                            <span className="text-emerald-600 dark:text-emerald-400">
+                            <span className="text-emerald-600">
                               [exact composite ID]
                             </span>
                           )}
                           {rec.dataId && rec.dataId !== rec.docId && (
-                            <span className="text-red-600 dark:text-red-400">
+                            <span className="text-[#EF4444]">
                               [data.id={rec.dataId} != doc.id]
                             </span>
                           )}
@@ -281,52 +281,52 @@ export function RegistrationDiagnosticPanel({
       </div>
 
       {/* 4. Verification Diagnostics */}
-      <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#070E1C] p-3.5 space-y-2">
-        <div className="font-semibold text-slate-800 dark:text-slate-200">
+      <div className="rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
+        <div className="font-semibold text-[#0F172A]">
           4. Composite Verification Diagnostics (`verifyUserRegistrationApproved`)
         </div>
         {compositeResult ? (
           <div className="space-y-2 text-[11px]">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 font-mono">
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Expected composite ID:</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 font-mono text-[#0F172A]">
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Expected composite ID:</span>
                 <span className="break-all text-end">
                   {compositeResult.expectedCompositeId || '(none)'}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Exact document exists:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Exact document exists:</span>
                 <span>
                   {compositeResult.exists === null
                     ? 'Read Failed (see error)'
                     : String(compositeResult.exists)}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">userId matches:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">userId matches:</span>
                 <span>
                   {String(compositeResult.userIdMatches)} (stored:{' '}
                   {compositeResult.storedUserId ?? 'null'})
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">hackathonId matches:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">hackathonId matches:</span>
                 <span>
                   {String(compositeResult.hackathonIdMatches)} (stored:{' '}
                   {compositeResult.storedHackathonId ?? 'null'})
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Actual stored status:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Actual stored status:</span>
                 <span className="font-semibold">{compositeResult.storedStatus ?? 'null'}</span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Final verification result:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Final verification result:</span>
                 <span
                   className={`font-semibold ${
                     compositeResult.verifyFnResult
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-red-600 dark:text-red-400'
+                      ? 'text-emerald-600'
+                      : 'text-[#EF4444]'
                   }`}
                 >
                   {String(compositeResult.verifyFnResult)}
@@ -335,7 +335,7 @@ export function RegistrationDiagnosticPanel({
             </div>
 
             {compositeResult.errorCode && (
-              <div className="rounded border border-red-500/40 bg-red-500/10 p-2.5 text-red-700 dark:text-red-300 font-mono">
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-rose-700 font-mono">
                 <strong>Firestore Read Error:</strong> path=&quot;{compositeResult.documentPath}&quot;
                 {' · '}code=&quot;{compositeResult.errorCode}&quot;
                 {' · '}message=&quot;{compositeResult.errorMessage}&quot;
@@ -343,70 +343,70 @@ export function RegistrationDiagnosticPanel({
             )}
           </div>
         ) : (
-          <p className="text-[11px] text-slate-500">Running verification probe...</p>
+          <p className="text-[11px] text-[#64748B]">Running verification probe...</p>
         )}
       </div>
 
       {/* 5. Compare Registration Sources + Exact Summary */}
       {analysis && compositeResult && (
-        <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-white dark:bg-[#070E1C] p-3.5 space-y-3">
-          <div className="font-semibold text-slate-800 dark:text-slate-200">
+        <div className="rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
+          <div className="font-semibold text-[#0F172A]">
             5. Source Comparison (Discover Hackathons vs Builder Workspace)
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
-            <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1">
-              <div className="font-semibold text-slate-700 dark:text-slate-300">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px] text-[#0F172A]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-2.5 space-y-1">
+              <div className="font-semibold text-[#0F172A]">
                 Discover Hackathons (Map → Last Wins)
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 docId: {analysis.discoverResolvedRecord?.docId || 'none'}
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 status: {analysis.discoverResolvedRecord?.status || 'none'}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1">
-              <div className="font-semibold text-slate-700 dark:text-slate-300">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-2.5 space-y-1">
+              <div className="font-semibold text-[#0F172A]">
                 Builder UI (.find → First Wins)
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 fresh docId: {analysis.builderQueryFirstRecord?.docId || 'none'}
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 fresh status: {analysis.builderQueryFirstRecord?.status || 'none'}
               </div>
-              <div className="font-mono text-slate-500">
+              <div className="font-mono text-[#64748B]">
                 state cached status: {analysis.builderStateResolvedRecord?.status || 'none'} (
                 {analysis.builderStateCount} cached)
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1">
-              <div className="font-semibold text-slate-700 dark:text-slate-300">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-2.5 space-y-1">
+              <div className="font-semibold text-[#0F172A]">
                 Duplicate / Consistency Checks
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 duplicatesForSelected: {String(analysis.duplicatesForSelected)}
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 firstVsLastMismatch: {String(analysis.firstVsLastMismatch)}
               </div>
-              <div className="font-mono">
+              <div className="font-mono text-[#64748B]">
                 queryAndStateMismatch: {String(analysis.queryAndStateMismatch)}
               </div>
             </div>
           </div>
 
           <div
-            className={`rounded-lg border p-3 flex items-start gap-2 text-[11px] ${
+            className={`rounded-xl border p-3 flex items-start gap-2 text-[11px] ${
               compositeResult.verifyFnResult && !analysis.firstVsLastMismatch
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
-                : 'border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
             }`}
           >
             {compositeResult.verifyFnResult && !analysis.firstVsLastMismatch ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
             ) : (
-              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#EF4444]" />
             )}
             <div className="space-y-1">
               <div className="font-semibold">Live Diagnostic Determination:</div>
@@ -422,29 +422,29 @@ export function RegistrationDiagnosticPanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-[#3B82F6]/20 p-2.5 space-y-1.5 text-[11px]">
-            <div className="font-semibold text-slate-700 dark:text-slate-300">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-2.5 space-y-1.5 text-[11px] text-[#0F172A]">
+            <div className="font-semibold text-[#0F172A]">
               6. Team Creation Rule &amp; Payload Readiness (`firestore.rules` vs `createTeamWithLeader`)
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 font-mono">
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Hackathon organizerId:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Hackathon organizerId:</span>
                 <span className="break-all text-end">
                   {selectedHackathon?.organizerId || '(missing)'}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Rule registration path:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Rule registration path:</span>
                 <span className="break-all text-end">
                   {compositeResult.documentPath || '(none)'}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">hasApprovedRegistration():</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">hasApprovedRegistration():</span>
                 <span>{String(compositeResult.verificationResult)}</span>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-100 dark:border-[#3B82F6]/15 py-1">
-                <span className="text-slate-500 font-sans">Payload omits registrationId:</span>
+              <div className="flex justify-between gap-2 border-b border-[#E2E8F0] py-1">
+                <span className="text-[#64748B] font-sans">Payload omits registrationId:</span>
                 <span>{String(analysis.approvedCompositeMatchExists)}</span>
               </div>
             </div>

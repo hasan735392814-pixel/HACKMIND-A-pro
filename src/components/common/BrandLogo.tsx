@@ -7,7 +7,7 @@ interface BrandLogoProps {
 export function BrandLogo({ className = '', iconSize = 30, showText = true }: BrandLogoProps) {
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
-      {/* HACKMIND AI PRO Neural Brain Emblem (Royal Purple #8B5CF6 -> Electric Blue #3B82F6 -> Tech Cyan #06B6DA) */}
+      {/* HACKMIND AI PRO Arctic Ice Neural Brain Emblem (#0EA5E9 -> #6366F1) */}
       <svg
         width={iconSize}
         height={iconSize}
@@ -15,17 +15,16 @@ export function BrandLogo({ className = '', iconSize = 30, showText = true }: Br
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0 drop-shadow-[0_0_12px_rgba(59,130,246,0.45)]"
+        className="shrink-0"
       >
         <defs>
           <linearGradient id="hm-brain-grad" x1="6" y1="22" x2="38" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#8B5CF6" />
-            <stop offset="50%" stopColor="#3B82F6" />
-            <stop offset="100%" stopColor="#06B6DA" />
+            <stop offset="0%" stopColor="#0EA5E9" />
+            <stop offset="100%" stopColor="#6366F1" />
           </linearGradient>
           <radialGradient id="hm-brain-glow" cx="22" cy="22" r="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#6366F1" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#081020" stopOpacity="0" />
+            <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#F8FAFC" stopOpacity="0" />
           </radialGradient>
         </defs>
 
@@ -42,14 +41,14 @@ export function BrandLogo({ className = '', iconSize = 30, showText = true }: Br
         {/* Left Neural Circuit Traces */}
         <path
           d="M20.5 14H16.5L14.5 16M20.5 21H14M20.5 27H16L14.5 28.5"
-          stroke="#8B5CF6"
+          stroke="#0EA5E9"
           strokeWidth="1.7"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="14.5" cy="16" r="1.4" fill="#8B5CF6" />
+        <circle cx="14.5" cy="16" r="1.4" fill="#0EA5E9" />
         <circle cx="13.5" cy="21" r="1.4" fill="#6366F1" />
-        <circle cx="14.5" cy="28.5" r="1.4" fill="#8B5CF6" />
+        <circle cx="14.5" cy="28.5" r="1.4" fill="#0EA5E9" />
 
         {/* Right Hemisphere Outer Shell */}
         <path
@@ -62,20 +61,20 @@ export function BrandLogo({ className = '', iconSize = 30, showText = true }: Br
         {/* Right Neural Circuit Traces */}
         <path
           d="M23.5 14H27.5L29.5 16M23.5 21H30M23.5 27H28L29.5 28.5"
-          stroke="#06B6DA"
+          stroke="#6366F1"
           strokeWidth="1.7"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="29.5" cy="16" r="1.4" fill="#06B6DA" />
-        <circle cx="30.5" cy="21" r="1.4" fill="#3B82F6" />
-        <circle cx="29.5" cy="28.5" r="1.4" fill="#06B6DA" />
+        <circle cx="29.5" cy="16" r="1.4" fill="#6366F1" />
+        <circle cx="30.5" cy="21" r="1.4" fill="#0EA5E9" />
+        <circle cx="29.5" cy="28.5" r="1.4" fill="#6366F1" />
       </svg>
 
       {showText && (
-        <span className="font-display text-base font-extrabold tracking-tight text-slate-900 dark:text-[#F8FAFC] flex items-center gap-1.5">
+        <span className="font-display text-base font-extrabold tracking-tight text-[#0F172A] flex items-center gap-1.5">
           <span>HACKMIND</span>
-          <span className="bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] bg-clip-text text-transparent">
             AI PRO
           </span>
         </span>

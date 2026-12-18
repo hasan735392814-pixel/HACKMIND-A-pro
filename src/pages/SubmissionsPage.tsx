@@ -163,7 +163,7 @@ function SubmissionsPageInner() {
     return { hacks, tms, projs, subs, loadErrors };
   }, [user]);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (selectSubmissionId?: string) => {
     const data = await fetchSubmissionWorkspace();
     if (!data) return;
     setErrorMsg(data.loadErrors.length > 0 ? data.loadErrors.join(' · ') : '');
@@ -171,6 +171,15 @@ function SubmissionsPageInner() {
     setTeams(data.tms);
     setProjects(data.projs);
     setSubmissions(data.subs);
+    if (selectSubmissionId) {
+      const savedSub = data.subs.find((s) => s.id === selectSubmissionId);
+      if (savedSub) {
+        setEditingSub(savedSub);
+        selectedProjectIdRef.current = savedSub.projectId;
+        setSelectedProjectId(savedSub.projectId);
+        return;
+      }
+    }
     if (data.projs.length > 0 && !selectedProjectIdRef.current) {
       const firstId = data.projs[0].id;
       selectedProjectIdRef.current = firstId;
@@ -335,6 +344,22 @@ function SubmissionsPageInner() {
       return;
     }
 
+    if (!editingSub) {
+      const duplicateSub = submissions.find(
+        (s) =>
+          s.projectId === project.id ||
+          (Boolean(team.id) && s.teamId === team.id && s.hackathonId === hackathon.id)
+      );
+      if (duplicateSub) {
+        setErrorMsg(
+          locale === 'ar'
+            ? `يوجد تسليم مسجّل بالفعل لهذا المشروع أو الفريق ("${duplicateSub.title}"). افتح التسليم الحالي لتعديله بدلاً من إنشاء نسخة مكررة.`
+            : `A submission already exists for this project or team ("${duplicateSub.title}"). Open and edit the existing submission instead of creating a duplicate.`
+        );
+        return;
+      }
+    }
+
     if (editingSub && (editingSub.status === 'under_review' || editingSub.status === 'evaluated')) {
       setErrorMsg(
         locale === 'ar'
@@ -440,7 +465,7 @@ function SubmissionsPageInner() {
         }).catch(() => {});
       }
 
-      await loadAll();
+      await loadAll(subId);
       setFeedback(
         finalSubmit
           ? locale === 'ar'
@@ -461,6 +486,16 @@ function SubmissionsPageInner() {
   const selectedHackObj = hackathons.find(
     (h) => h.id === (editingSub?.hackathonId || selectedProjObj?.hackathonId)
   );
+  const existingSubmissionForSelectedProject =
+    !editingSub && selectedProjObj
+      ? submissions.find(
+          (s) =>
+            s.projectId === selectedProjObj.id ||
+            (Boolean(selectedProjObj.teamId) &&
+              s.teamId === selectedProjObj.teamId &&
+              s.hackathonId === selectedProjObj.hackathonId)
+        ) || null
+      : null;
 
   return (
     <div className="space-y-6">
@@ -501,7 +536,7 @@ function SubmissionsPageInner() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
               {locale === 'ar' ? 'تسليمات الفريق' : 'Team Submissions'} ({submissions.length})
             </h2>
             {editingSub && (
@@ -545,19 +580,19 @@ function SubmissionsPageInner() {
                   key={sub.id}
                   type="button"
                   onClick={() => loadSubmissionForEdit(sub)}
-                  className={`w-full text-start rounded-2xl border p-4 space-y-1.5 min-h-[44px] transition-all ${
+                  className={`w-full text-start rounded-[18px] border p-4 space-y-1.5 min-h-[44px] transition-all ${
                     editingSub?.id === sub.id
-                      ? 'border-[#8B5CF6]/60 bg-[#8B5CF6]/10 shadow-sm shadow-[#8B5CF6]/15'
-                      : `${CARD_CLS} hover:border-[#3B82F6]/45`
+                      ? 'border-[#0EA5E9] bg-[#E0F2FE]/60 shadow-sm'
+                      : `${CARD_CLS} hover:border-[#0EA5E9]/60`
                   }`}
                 >
                   <StatusChip tone={subTone}>
                     {formatSubmissionStatus(sub.status, locale)}
                   </StatusChip>
-                  <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                  <div className="font-semibold text-sm text-[#0F172A]">
                     {sub.title}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-[#64748B]">
                     {sub.teamName} · {sub.track}
                   </div>
                 </button>
@@ -571,18 +606,37 @@ function SubmissionsPageInner() {
           className={`lg:col-span-8 ${CARD_CLS} p-5 sm:p-6 space-y-4`}
         >
           {selectedHackObj && (
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{selectedHackObj.title}</span>
-              <span className="font-mono text-slate-500 dark:text-[#94A3B8] tabular-nums">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[#0F172A]">{selectedHackObj.title}</span>
+              <span className="font-mono text-[#0284C7] tabular-nums">
                 {locale === 'ar' ? 'موعد التسليم:' : 'Due:'}{' '}
                 {selectedHackObj.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
               </span>
             </div>
           )}
 
+          {existingSubmissionForSelectedProject && (
+            <StatusAlert
+              tone="warning"
+              action={
+                <button
+                  type="button"
+                  onClick={() => loadSubmissionForEdit(existingSubmissionForSelectedProject)}
+                  className={BTN_SECONDARY_CLS}
+                >
+                  {locale === 'ar' ? 'فتح التسليم الحالي' : 'Open Existing Submission'}
+                </button>
+              }
+            >
+              {locale === 'ar'
+                ? `يوجد تسليم مسجل بالفعل لهذا المشروع أو الفريق ("${existingSubmissionForSelectedProject.title}"). قم بتعديله بدلاً من إنشاء نسخة مكررة.`
+                : `A submission already exists for this project or team ("${existingSubmissionForSelectedProject.title}"). Edit it instead of creating a duplicate.`}
+            </StatusAlert>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'المشروع المرتبط' : 'Linked Project'}
               </label>
               <select
@@ -602,7 +656,7 @@ function SubmissionsPageInner() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'مسار المنافسة' : 'Competition Track'}
               </label>
               <input
@@ -617,7 +671,7 @@ function SubmissionsPageInner() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'عنوان المشروع' : 'Project Title'}
               </label>
               <input
@@ -629,7 +683,7 @@ function SubmissionsPageInner() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'ملخص قصير (حد أقصى 300 حرف)' : 'Short Pitch (max 300 chars)'}
               </label>
               <input
@@ -644,7 +698,7 @@ function SubmissionsPageInner() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-xs font-medium text-[#64748B] mb-1">
               {locale === 'ar' ? 'الوصف التقني الكامل' : 'Full Technical Description'}
             </label>
             <textarea
@@ -657,7 +711,7 @@ function SubmissionsPageInner() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'وصف المشكلة' : 'Problem Statement'}
               </label>
               <textarea
@@ -668,7 +722,7 @@ function SubmissionsPageInner() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'الحل المقترح' : 'Proposed Solution'}
               </label>
               <textarea
@@ -682,7 +736,7 @@ function SubmissionsPageInner() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'رابط مستودع GitHub' : 'GitHub Repository URL'}
               </label>
               <input
@@ -694,7 +748,7 @@ function SubmissionsPageInner() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'رابط العرض المباشر' : 'Live Demo URL'}
               </label>
               <input
@@ -706,7 +760,7 @@ function SubmissionsPageInner() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'رابط فيديو العرض' : 'Demo Video URL'}
               </label>
               <input
@@ -721,7 +775,7 @@ function SubmissionsPageInner() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar'
                   ? 'التقنيات المستخدمة (مفصولة بفاصلة)'
                   : 'Technologies (comma-separated)'}
@@ -734,7 +788,7 @@ function SubmissionsPageInner() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar'
                   ? 'روابط صور الواجهة (حتى 6 روابط، كل رابط في سطر)'
                   : 'Screenshot URLs (up to 6, one per line)'}
@@ -752,14 +806,14 @@ function SubmissionsPageInner() {
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || Boolean(existingSubmissionForSelectedProject)}
               className={BTN_SECONDARY_CLS}
             >
               {locale === 'ar' ? 'حفظ المسودة' : 'Save Draft'}
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || Boolean(existingSubmissionForSelectedProject)}
               onClick={(e) => void handleSaveSubmission(e, true)}
               className={BTN_PRIMARY_CLS}
             >

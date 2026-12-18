@@ -3,7 +3,7 @@
 This document summarizes the controls represented in the current repository. The executable policy is `firestore.rules`; review and test that file whenever authorization or data models change. See `security_spec.md` for the adversarial test scenarios.
 
 ## Identity and role boundaries
-- **No client-granted administrator access:** `isAdmin()` requires a verified signed-in user and an existing `/admins/{uid}` document. The `/admins` collection denies client create, update, and delete operations. Initial administrator records therefore require a trusted out-of-band action, such as the Firebase Console.
+- **No client-granted administrator access:** `isAdmin()` requires a verified signed-in user and an existing `/admins/{uid}` document. The `/admins` collection denies client create, update, and delete operations. Initial administrator records therefore require a trusted out-of-band action, such as `npm run bootstrap:admin` (`scripts/bootstrapFirstAdmin.ts` via Firebase Admin SDK + ADC) or the Firebase Console.
 - **Approved roles are distinct from requested roles:** a user's requested role does not itself grant organizer or judge privileges. Organizer authorization checks the approved role or administrator status.
 - **Email verification:** the rules use the Firebase Auth `email_verified` claim in protected operations. Exact permissions remain collection- and operation-specific; do not interpret this as a claim that every read requires a verified email.
 

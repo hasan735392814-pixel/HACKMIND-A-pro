@@ -77,17 +77,17 @@ export function QuotaAndJobControlBar({
 
   return (
     <section className={`${CARD_CLS} p-4 sm:p-5 space-y-5`}>
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-[#06B6DA] shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <ShieldCheck className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+            <h2 className="text-sm font-semibold text-[#0F172A]">
               {isAr
                 ? 'التحكم في الأدلة وحماية حصة Gemini 4 Hydrogen'
                 : 'Evidence Pipeline & Gemini 4 Hydrogen Quota Guard'}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B]">
             {isAr
               ? 'وضع الأمان للحصة مُفعّل افتراضياً: لا تُرسل أي طلبات Gemini تلقائياً عند فتح الصفحة أو جمع الأدلة.'
               : 'QUOTA-SAFE MODE is enabled by default: zero automatic Gemini requests run on page load, navigation, or evidence collection.'}
@@ -98,8 +98,8 @@ export function QuotaAndJobControlBar({
           <span
             className={
               guardState.quotaSafeMode && !explicitAuthorized
-                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                : 'font-semibold text-amber-700 dark:text-amber-400'
+                ? 'font-semibold text-emerald-700'
+                : 'font-semibold text-amber-700'
             }
           >
             {guardState.quotaSafeMode && !explicitAuthorized
@@ -108,16 +108,16 @@ export function QuotaAndJobControlBar({
                 ? 'مُصرّح لمرة واحدة'
                 : 'SINGLE-RUN AUTHORIZED'}
           </span>
-          <span className="text-slate-300 dark:text-[#3B82F6]/30">·</span>
-          <span className="text-slate-600 dark:text-[#94A3B8]">
+          <span className="text-[#E2E8F0]">·</span>
+          <span className="text-[#64748B]">
             {isAr ? 'طلبات الجلسة:' : 'Requests:'} {guardState.requestsSentSession}
           </span>
-          <span className="text-slate-300 dark:text-[#3B82F6]/30">·</span>
-          <span className="text-slate-600 dark:text-[#94A3B8]">
+          <span className="text-[#E2E8F0]">·</span>
+          <span className="text-[#64748B]">
             {isAr ? 'إصابات الكاش:' : 'Cache hits:'} {guardState.cacheHitsSession}
           </span>
-          <span className="text-slate-300 dark:text-[#3B82F6]/30">·</span>
-          <span className="text-slate-700 dark:text-[#F8FAFC]">{jobStatus}</span>
+          <span className="text-[#E2E8F0]">·</span>
+          <span className="text-[#0284C7]">{jobStatus}</span>
         </div>
       </div>
 
@@ -130,7 +130,7 @@ export function QuotaAndJobControlBar({
             onClick={() => onCollectEvidence(false)}
             className={BTN_SECONDARY_CLS}
           >
-            <Play className="h-3.5 w-3.5 text-[#06B6DA]" />
+            <Play className="h-3.5 w-3.5 text-[#0EA5E9]" />
             <span>
               {isCollecting
                 ? isAr
@@ -151,9 +151,9 @@ export function QuotaAndJobControlBar({
               type="button"
               disabled={isBusy}
               onClick={() => onCollectEvidence(true)}
-              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 px-3 py-2 text-xs font-medium text-[#6366F1] dark:text-[#C4B5FD] hover:bg-[#8B5CF6]/20 disabled:opacity-50"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#E0F2FE] px-4 py-2 text-xs font-medium text-[#0284C7] hover:bg-[#E0F2FE]/80 disabled:opacity-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-3.5 w-3.5 text-[#0EA5E9]" />
               <span className="font-mono tabular-nums">
                 {isAr
                   ? `استئناف (${checkpoint!.completedBatches}/${checkpoint!.totalBatches})`
@@ -166,7 +166,7 @@ export function QuotaAndJobControlBar({
             <button
               type="button"
               onClick={onCancelJob}
-              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-red-500/40 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-500/10"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
             >
               <Square className="h-3.5 w-3.5" />
               <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
@@ -176,12 +176,12 @@ export function QuotaAndJobControlBar({
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {batchProgress && batchProgress.total > 0 && (
-            <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+            <span className="font-mono tabular-nums text-[#64748B]">
               {isAr ? 'الدفعات:' : 'Batches:'} {batchProgress.completed}/{batchProgress.total}
             </span>
           )}
           {hasCacheHit && (
-            <span className="inline-flex items-center gap-1 font-mono text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 font-mono text-emerald-700">
               <Database className="h-3.5 w-3.5" />
               <span>{isAr ? 'متوفر في الكاش (0 طلبات)' : 'Cached analysis available (0 calls)'}</span>
             </span>
@@ -191,7 +191,7 @@ export function QuotaAndJobControlBar({
               type="button"
               disabled={isBusy}
               onClick={onClearCache}
-              className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50"
+              className="inline-flex items-center gap-1 text-[#64748B] hover:text-rose-700 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>{isAr ? 'مسح الكاش' : 'Clear Cache'}</span>
@@ -202,7 +202,7 @@ export function QuotaAndJobControlBar({
               type="button"
               disabled={isBusy}
               onClick={onClearCheckpoint}
-              className="text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
+              className="text-[#64748B] hover:text-[#0F172A] disabled:opacity-50"
             >
               {isAr ? 'حذف نقطة الاستئناف' : 'Clear Checkpoint'}
             </button>
@@ -211,7 +211,7 @@ export function QuotaAndJobControlBar({
       </div>
 
       {/* Step 2: Explicit Authorization Gate for Gemini 4 Hydrogen (Locked ONLY_IN_CLOUD) */}
-      <div className="pt-4 border-t border-slate-200 dark:border-[#3B82F6]/20 space-y-4">
+      <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
         <InferenceModeSelector
           mode={InferenceMode.ONLY_IN_CLOUD}
           onChange={onModeChange}
@@ -226,13 +226,13 @@ export function QuotaAndJobControlBar({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-[#94A3B8] cursor-pointer select-none max-w-2xl">
+          <label className="flex items-start gap-2.5 text-xs text-[#64748B] cursor-pointer select-none max-w-2xl">
             <input
               type="checkbox"
               checked={explicitAuthorized}
               disabled={isBusy}
               onChange={(e) => onToggleAuthorizeGemini(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-[#3B82F6]/35 accent-[#8B5CF6]"
+              className="mt-0.5 h-4 w-4 rounded border-[#E2E8F0] accent-[#6366F1]"
             />
             <span>
               {isAr
@@ -247,7 +247,7 @@ export function QuotaAndJobControlBar({
                 type="button"
                 disabled={isBusy || !hasBundle}
                 onClick={onLoadCachedRecommendation}
-                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-500/5 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/15 disabled:opacity-50"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
               >
                 <Database className="h-3.5 w-3.5" />
                 <span>{isAr ? 'تحميل التوصية المخزنة (0 طلب)' : 'Load Cached Recommendation'}</span>
@@ -281,13 +281,13 @@ export function QuotaAndJobControlBar({
         </div>
 
         {cacheKey && (
-          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+          <p className="text-[11px] font-mono text-[#64748B] truncate">
             Cache Key: {cacheKey}
           </p>
         )}
 
         {guardState.quotaStopped && (
-          <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300 pt-1">
+          <div className="flex items-start gap-2 text-xs text-rose-700 pt-1">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
             <span>
               {isAr
@@ -298,8 +298,8 @@ export function QuotaAndJobControlBar({
         )}
 
         {statusMessage && (
-          <div className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <div className="flex items-start gap-2 text-xs text-[#0F172A] pt-1">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
             <span>{statusMessage}</span>
           </div>
         )}

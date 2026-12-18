@@ -300,7 +300,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function canUpdateSubmission\(\)[\s\S]*\(isAdmin\(\) && isHackathonNotClosedIfExists\(oldData\.hackathonId\)\)/
     );
     expect(rulesText).toMatch(
-      /match \/hackathonResults\/\{hackathonId\}[\s\S]*function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*isHackathonPublishableState\(get\(hackPath\)\.data, data\.published\)/
+      /match \/hackathonResults\/\{hackathonId\}[\s\S]*function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*data\.published == false[\s\S]*!\('publishedAt' in data\)[\s\S]*isHackathonDraftResultsWritable\(get\(hackPath\)\.data\)/
     );
 
     // 5. Sponsors create role restriction to sponsor/organizer/admin
@@ -333,8 +333,34 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function isValidHackathonResults\(data\)[\s\S]*\(!data\.published \|\| \(total >= 1 && topLen >= 1\)\)/
     );
     expect(rulesText).toMatch(
-      /match \/hackathons\/\{hackathonId\}[\s\S]*allow update:[\s\S]*\(!existing\(\)\.resultsPublished \|\| incoming\(\)\.resultsPublished == true\)/
+      /match \/hackathons\/\{hackathonId\}[\s\S]*allow update:[\s\S]*incoming\(\)\.resultsPublished == false[\s\S]*isAdmin\(\) &&[\s\S]*incoming\(\)\.resultsPublished == existing\(\)\.resultsPublished/
     );
+  });
+
+  it('blocks direct client publication of hackathonResults and hackathons.resultsPublished and keeps rankingsVerificationNonces default-deny', () => {
+    const hackBlock = rulesText.match(/match \/hackathons\/\{hackathonId\}[\s\S]*?\n {4}\}/)?.[0] || '';
+    const resBlock = rulesText.match(/match \/hackathonResults\/\{hackathonId\}[\s\S]*?\n {4}\}/)?.[0] || '';
+    expect(hackBlock).not.toBe('');
+    expect(resBlock).not.toBe('');
+
+    // Organizer update branch cannot touch resultsPublished and requires resultsPublished == false
+    expect(hackBlock).toContain('incoming().resultsPublished == false');
+    expect(hackBlock).not.toMatch(/affectedKeys\(\)\.hasOnly\(\[[^\]]*'resultsPublished'/);
+    // Admin update branch cannot transition resultsPublished false -> true or true -> false
+    expect(hackBlock).toContain('incoming().resultsPublished == existing().resultsPublished');
+    expect(hackBlock).not.toContain('getAfter(/databases/$(database)/documents/hackathonResults/$(hackathonId))');
+
+    // Clients (organizer & admin) cannot create or update hackathonResults with published == true or publishedAt
+    expect(resBlock).toMatch(/function canCreateHackathonResults\(\)[\s\S]*data\.published == false[\s\S]*!\('publishedAt' in data\)/);
+    expect(resBlock).toMatch(/function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*data\.published == false[\s\S]*!\('publishedAt' in data\)/);
+    expect(resBlock).not.toMatch(/function canUpdateHackathonResults\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\[[^\]]*'published'/);
+    expect(resBlock).not.toMatch(/function canUpdateHackathonResults\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\[[^\]]*'publishedAt'/);
+    expect(resBlock).not.toContain('isHackathonPublishedAfter');
+
+    // Server-only collections must never have client match/allow blocks
+    expect(rulesText).not.toContain('rankingsVerificationNonces');
+    expect(rulesText).not.toContain('rankingsStagingLocks');
+    expect(rulesText).not.toContain('rankingsCleanupTasks');
   });
 });
 

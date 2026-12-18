@@ -79,7 +79,11 @@ export function SponsorAnalyticsPage() {
       setResults(data.res);
       setSponsors(data.spns);
       if (data.hacks.length > 0) {
-        setHackathonId((prev) => prev || data.hacks[0].id);
+        setHackathonId((prev) =>
+          prev && data.hacks.some((h) => h.id === prev) ? prev : data.hacks[0].id
+        );
+      } else {
+        setHackathonId('');
       }
     },
     []
@@ -253,8 +257,8 @@ export function SponsorAnalyticsPage() {
           {/* Technology & Track Trends */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className={`${CARD_CLS} p-6 space-y-4`}>
-              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
-                <BarChart3 className="h-4 w-4 text-[#06B6DA]" />
+              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
+                <BarChart3 className="h-4 w-4 text-[#0EA5E9]" />
                 <span>{locale === 'ar' ? 'اتجاهات التقنيات' : 'Technology Trends'}</span>
               </h2>
               <HorizontalBarChart
@@ -274,7 +278,7 @@ export function SponsorAnalyticsPage() {
             </div>
 
             <div className={`${CARD_CLS} p-6 space-y-4`}>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              <h2 className="font-display text-base font-semibold text-[#0F172A]">
                 {locale === 'ar' ? 'توزيع مسارات المنافسة' : 'Competition Track Distribution'}
               </h2>
               <HorizontalBarChart
@@ -295,7 +299,7 @@ export function SponsorAnalyticsPage() {
           {/* Published Outcomes (PII-Free) */}
           {results.length > 0 && (
             <div className={`${CARD_CLS} p-6 space-y-4`}>
-              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-[#F8FAFC]">
+              <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
                 <Trophy className="h-4 w-4 text-amber-500" />
                 <span>
                   {locale === 'ar' ? 'نتائج الفرق الفائزة المنشورة (دون بيانات شخصية)' : 'Published Competition Outcomes (PII-Free)'}
@@ -305,9 +309,9 @@ export function SponsorAnalyticsPage() {
                 {results.map((res) => (
                   <div
                     key={res.hackathonId}
-                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-4 space-y-2 text-xs"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs"
                   >
-                    <div className="font-semibold text-slate-900 dark:text-white">
+                    <div className="font-semibold text-[#0F172A]">
                       {hackathonTitleById.get(res.hackathonId) || res.hackathonId}
                     </div>
                     <div className="space-y-1">
@@ -318,11 +322,11 @@ export function SponsorAnalyticsPage() {
                         .slice(0, 3)
                         .map((r) => (
                           <div key={r.submissionId} className="flex items-center justify-between gap-2">
-                            <span className="text-slate-700 dark:text-slate-300">
-                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">#{r.rank}</span>{' '}
+                            <span className="text-[#64748B]">
+                              <span className="font-mono font-bold text-amber-600">#{r.rank}</span>{' '}
                               {r.projectTitle} ({r.teamName})
                             </span>
-                            <span className="font-mono tabular-nums text-slate-500">{r.averageScore.toFixed(1)}</span>
+                            <span className="font-mono tabular-nums text-[#0284C7]">{r.averageScore.toFixed(1)}</span>
                           </div>
                         ))}
                     </div>
@@ -341,7 +345,7 @@ export function SponsorAnalyticsPage() {
           className={`lg:col-span-5 ${CARD_CLS} p-5 space-y-3`}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
               {editingSponsorId
                 ? locale === 'ar'
                   ? 'تعديل طلب الرعاية المعلق'
@@ -360,7 +364,7 @@ export function SponsorAnalyticsPage() {
               </button>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+          <p className="text-[11px] text-[#64748B]">
             {locale === 'ar'
               ? 'تبدأ الطلبات بحالة المراجعة المعلقة. منظم الهاكاثون فقط يمكنه الموافقة وتحديد فئة الرعاية الرسمية.'
               : 'Requests start in pending review. Only the hackathon organizer can approve partnerships and assign the official tier.'}
@@ -423,13 +427,13 @@ export function SponsorAnalyticsPage() {
 
         <div className="lg:col-span-7 space-y-4">
           <div className={`${CARD_CLS} p-5 space-y-3`}>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
               {locale === 'ar'
                 ? `شراكات الرعاية المعتمدة (${approvedPartnerships.length})`
                 : `Approved Sponsorship Partnerships (${approvedPartnerships.length})`}
             </h2>
             {approvedPartnerships.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B]">
                 {locale === 'ar'
                   ? 'لا توجد شراكات رعاية معتمدة من المنظمين بعد.'
                   : 'No organizer-approved sponsorship partnerships yet.'}
@@ -439,11 +443,11 @@ export function SponsorAnalyticsPage() {
                 {approvedPartnerships.map((sp) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
-                      <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">{sp.organizationName}</div>
-                      <div className="text-slate-500 dark:text-[#94A3B8]">
+                      <div className="font-semibold text-[#0F172A]">{sp.organizationName}</div>
+                      <div className="text-[#64748B]">
                         {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
                         {sp.notes ? ` · ${sp.notes}` : ''}
                       </div>
@@ -458,13 +462,13 @@ export function SponsorAnalyticsPage() {
           </div>
 
           <div className={`${CARD_CLS} p-5 space-y-3`}>
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <h2 className="font-display text-sm font-semibold text-[#0F172A]">
               {locale === 'ar'
                 ? `الطلبات المعلقة والمراجعة (${pendingOrRejectedRequests.length})`
                 : `Pending & Reviewed Requests (${pendingOrRejectedRequests.length})`}
             </h2>
             {pendingOrRejectedRequests.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B]">
                 {locale === 'ar'
                   ? 'لا توجد طلبات رعاية معلقة أو مرفوضة.'
                   : 'No pending or declined sponsorship requests.'}
@@ -474,11 +478,11 @@ export function SponsorAnalyticsPage() {
                 {pendingOrRejectedRequests.map((sp) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50/70 dark:bg-[#070E1C] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
-                      <div className="font-semibold text-slate-900 dark:text-white">{sp.organizationName}</div>
-                      <div className="text-slate-500">
+                      <div className="font-semibold text-[#0F172A]">{sp.organizationName}</div>
+                      <div className="text-[#64748B]">
                         {hackathonTitleById.get(sp.hackathonId) || sp.hackathonId}
                         {sp.notes ? ` · ${sp.notes}` : ''}
                       </div>

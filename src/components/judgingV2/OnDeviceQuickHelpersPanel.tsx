@@ -123,20 +123,20 @@ export function OnDeviceQuickHelpersPanel({
 
   return (
     <section className={`${CARD_CLS} p-5 space-y-4`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[#3B82F6]/20 pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-[#06B6DA] shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+            <Cpu className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+            <h2 className="text-sm font-semibold text-[#0F172A]">
               {t.ai.onDeviceHelpersTitle}
             </h2>
           </div>
-          <p className="text-xs text-slate-600 dark:text-[#94A3B8] max-w-3xl">
+          <p className="text-xs text-[#64748B] max-w-3xl">
             {t.ai.onDeviceHelpersDesc}
           </p>
         </div>
 
-        <span className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+        <span className="font-mono text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
           {t.ai.helperQuotaSafeNote}
         </span>
       </div>
@@ -149,10 +149,10 @@ export function OnDeviceQuickHelpersPanel({
             type="button"
             disabled={running}
             onClick={() => handleSelectTask(def.key)}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
               selectedTask === def.key
-                ? 'border-[#06B6DA]/60 bg-[#06B6DA]/12 text-[#06B6DA]'
-                : 'border-slate-200 dark:border-[#3B82F6]/20 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#070E1C]'
+                ? 'border-transparent bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
+                : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:border-[#0EA5E9]/50 hover:text-[#0F172A]'
             }`}
           >
             {def.label}
@@ -163,9 +163,9 @@ export function OnDeviceQuickHelpersPanel({
           type="button"
           disabled={running}
           onClick={() => handleLoadContextSnippet()}
-          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 px-2.5 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#070E1C] whitespace-nowrap shrink-0 transition-colors"
+          className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-mono text-[#0284C7] hover:border-[#0EA5E9]/50 hover:bg-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors"
         >
-          <FileText className="h-3 w-3" />
+          <FileText className="h-3 w-3 text-[#0EA5E9]" />
           <span>{isAr ? 'تعبئة مقتطف من الأدلة' : 'Load Evidence Snippet'}</span>
         </button>
       </div>
@@ -191,7 +191,7 @@ export function OnDeviceQuickHelpersPanel({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#94A3B8]">
+          <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
             {inputText.trim().length} / 4500 {isAr ? 'حرف (حد المعالجة المحلية)' : 'chars (on-device budget)'}
           </span>
           <button
@@ -207,11 +207,11 @@ export function OnDeviceQuickHelpersPanel({
       </div>
 
       {result && (
-        <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-[#3B82F6]/20">
+        <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
           <InferenceResultBanner result={result} />
 
           {result.ok && result.data && (
-            <div className="rounded-xl border border-slate-200 dark:border-[#3B82F6]/20 bg-slate-50 dark:bg-[#070E1C] p-3 text-xs space-y-2">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-2">
               {selectedTask === 'evidence_criteria_classify' &&
               Array.isArray(result.data.classifications) ? (
                 <div className="space-y-1.5">
@@ -227,16 +227,16 @@ export function OnDeviceQuickHelpersPanel({
                     return (
                       <div
                         key={`${item.criterionId || 'c'}_${idx}`}
-                        className="flex flex-wrap items-baseline justify-between gap-2 border-b last:border-b-0 border-slate-200 dark:border-[#3B82F6]/15 pb-1.5 last:pb-0"
+                        className="flex flex-wrap items-baseline justify-between gap-2 border-b last:border-b-0 border-[#E2E8F0] pb-1.5 last:pb-0"
                       >
-                        <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                        <div className="font-semibold text-[#0F172A]">
                           {def ? (isAr ? def.nameAr : `${def.name} (${def.weightPercent}%)`) : item.criterionId}
                         </div>
-                        <span className="font-mono text-[11px] text-[#06B6DA]">
+                        <span className="font-mono text-[11px] text-[#0284C7]">
                           {item.relevance || 'n/a'}
                         </span>
                         {item.rationale && (
-                          <p className="w-full text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="w-full text-[11px] text-[#64748B]">
                             {item.rationale}
                           </p>
                         )}
@@ -245,7 +245,7 @@ export function OnDeviceQuickHelpersPanel({
                   })}
                 </div>
               ) : (
-                <pre className="font-mono text-[11px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap overflow-auto max-h-56">
+                <pre className="font-mono text-[11px] text-[#0F172A] whitespace-pre-wrap overflow-auto max-h-56">
                   {JSON.stringify(result.data, null, 2)}
                 </pre>
               )}

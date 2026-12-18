@@ -38,16 +38,20 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP')
 }));
 
+let mockCurrentUser = {
+  uid: 'user_actor_1',
+  emailVerified: true,
+  getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+};
+
 vi.mock('../../src/services/firebase/config', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/firebase/config')>();
   return {
     ...actual,
     db: {},
     auth: {
-      currentUser: {
-        uid: 'user_actor_1',
-        emailVerified: true,
-        getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+      get currentUser() {
+        return mockCurrentUser;
       }
     }
   };
@@ -66,8 +70,16 @@ import {
 describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockBatchCommit.mockResolvedValue(undefined);
+    mockGetDoc.mockReset();
+    mockGetDocs.mockReset();
+    mockGetDoc.mockResolvedValue({ exists: () => false });
     mockGetDocs.mockResolvedValue({ docs: [] });
+    mockBatchCommit.mockResolvedValue(undefined);
+    mockCurrentUser = {
+      uid: 'user_actor_1',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
     setActorAuthorizationContext({
       uid: 'user_actor_1',
       isAdmin: false,
@@ -77,11 +89,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   });
 
   it('blocks hackathon organizers and active assigned judges from registering as participants, while allowing declined judges', async () => {
-    // 1. Organizer registering in own hackathon -> rejected
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_1', organizerId: 'user_actor_1', status: 'published' })
-    });
+    // 1. Organizer registering in own hackathon -> rejected fail-fast before Firestore reads
     await expect(
       registerForHackathon({
         hackathonId: 'hack_1',
@@ -145,6 +153,11 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   });
 
   it('blocks assigning an already-approved participant as a judge in the same hackathon', async () => {
+    mockCurrentUser = {
+      uid: 'org_1',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
     setActorAuthorizationContext({
       uid: 'org_1',
       isAdmin: false,
@@ -186,6 +199,11 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
   });
 
   it('blocks assigning a judge when COI exists on the 5th submission via linked team leaderId/ownerId/memberIds or project owner', async () => {
+    mockCurrentUser = {
+      uid: 'org_1',
+      emailVerified: true,
+      getIdTokenResult: vi.fn(async () => ({ claims: { email_verified: true } }))
+    };
     setActorAuthorizationContext({
       uid: 'org_1',
       isAdmin: false,
@@ -373,7 +391,7 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     mockGetDoc
       .mockResolvedValueOnce({
         exists: () => true,
-        data: () => ({ id: 'proj_new', teamId: 'team_1' })
+        data: () => ({ id: 'proj_new', teamId: 'team_1', ownerId: 'user_actor_1' })
       })
       .mockResolvedValueOnce({
         exists: () => true,
@@ -426,6 +444,80 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     mockGetDocs.mockResolvedValue({ docs: [] });
 
     await expect(deleteFormingTeam('team_teammate_proj')).rejects.toThrow(/another member owns a project/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+
+  it('rejects duplicate submission creation for same projectId or same teamId + hackathonId', async () => {
+    setActorAuthorizationContext({
+      uid: 'user_actor_1',
+      isAdmin: false,
+      approvedRole: 'participant',
+      emailVerified: true
+    });
+
+    const baseSubmission = {
+      id: 'sub_dup_new',
+      hackathonId: 'hack_1',
+      organizerId: 'org_other',
+      teamId: 'team_1',
+      teamName: 'Alpha Team',
+      projectId: 'proj_1',
+      ownerId: 'user_actor_1',
+      memberIds: ['user_actor_1'],
+      memberNames: ['Actor One'],
+      title: 'Duplicate Attempt',
+      shortDescription: 'Testing duplicate protection',
+      fullDescription: 'Full description',
+      problemStatement: 'Problem',
+      proposedSolution: 'Solution',
+      technologies: ['React'],
+      githubUrl: '',
+      demoUrl: '',
+      videoUrl: '',
+      screenshotUrls: [],
+      track: 'AI',
+      status: 'draft' as const
+    };
+
+    // Case 1: Matching existing projectId
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'sub_existing_proj',
+          data: () => ({
+            id: 'sub_existing_proj',
+            projectId: 'proj_1',
+            teamId: 'team_other',
+            hackathonId: 'hack_2'
+          })
+        }
+      ]
+    });
+
+    await expect(saveSubmission(baseSubmission, true)).rejects.toThrow(
+      /A submission already exists for this project or team in this hackathon/i
+    );
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+
+    // Case 2: Matching existing teamId + hackathonId even with a different projectId
+    vi.clearAllMocks();
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'sub_existing_team',
+          data: () => ({
+            id: 'sub_existing_team',
+            projectId: 'proj_other',
+            teamId: 'team_1',
+            hackathonId: 'hack_1'
+          })
+        }
+      ]
+    });
+
+    await expect(
+      saveSubmission({ ...baseSubmission, id: 'sub_dup_team', projectId: 'proj_2' }, true)
+    ).rejects.toThrow(/A submission already exists for this project or team in this hackathon/i);
     expect(mockBatchCommit).not.toHaveBeenCalled();
   });
 });

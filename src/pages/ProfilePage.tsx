@@ -13,6 +13,7 @@ import type {
   TeamPreference
 } from '../types/domain';
 import { isValidHttpUrl } from '../utils/validation';
+import { formatActionableError } from '../utils/registrationResolution';
 import {
   BTN_PRIMARY_CLS,
   CARD_CLS,
@@ -155,7 +156,12 @@ export function ProfilePage() {
         locale === 'ar' ? 'تم حفظ الملف الشخصي وإعدادات الخصوصية بنجاح.' : 'Profile and privacy settings saved.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save profile');
+      setErrorMsg(
+        formatActionableError(
+          err,
+          locale === 'ar' ? 'تعذر حفظ الملف الشخصي.' : 'Failed to save profile'
+        )
+      );
     } finally {
       setSaving(false);
     }
@@ -194,13 +200,13 @@ export function ProfilePage() {
 
       <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
         <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+          <h2 className="font-display text-base font-semibold text-[#0F172A]">
             {locale === 'ar' ? 'الهوية المهنية والمهارات' : 'Builder Identity & Skills'}
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'الاسم الكامل' : 'Full Name'}
               </label>
               <input
@@ -214,7 +220,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'المسمى المهني' : 'Professional Title'}
               </label>
               <input
@@ -228,7 +234,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {t.auth.roleLabel}
               </label>
               <select
@@ -241,15 +247,15 @@ export function ProfilePage() {
                 <option value="judge">{t.auth.roleJudge}</option>
                 <option value="sponsor">{t.auth.roleSponsor}</option>
               </select>
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
                 <span>
                   {t.auth.approvedRoleLabel}:{' '}
-                  <strong className="text-slate-700 dark:text-slate-200">
+                  <strong className="text-[#0F172A]">
                     {formatAccountRole(approvedRole, locale)}
                   </strong>
                 </span>
                 {requestedRole !== approvedRole && (
-                  <span className="text-amber-600 dark:text-amber-400">
+                  <span className="text-amber-600">
                     {locale === 'ar' ? 'بانتظار موافقة الإدارة' : 'Pending admin approval'}
                   </span>
                 )}
@@ -257,7 +263,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'مستوى الخبرة' : 'Experience Level'}
               </label>
               <select
@@ -273,7 +279,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'التفرغ' : 'Availability'}
               </label>
               <select
@@ -292,7 +298,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'تفضيل الفريق' : 'Team Preference'}
               </label>
               <select
@@ -315,7 +321,7 @@ export function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+            <label className="block text-xs font-medium text-[#64748B] mb-1">
               {locale === 'ar' ? 'نبذة تعريفية' : 'Biography'}
             </label>
             <textarea
@@ -329,7 +335,7 @@ export function ProfilePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'المهارات (مفصولة بفاصلة)' : 'Skills (comma-separated)'}
               </label>
               <input
@@ -342,7 +348,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'الأدوار المفضلة' : 'Preferred Roles (comma-separated)'}
               </label>
               <input
@@ -355,7 +361,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'الاهتمامات' : 'Interests (comma-separated)'}
               </label>
               <input
@@ -368,7 +374,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {locale === 'ar' ? 'لغات البرمجة والتواصل' : 'Preferred Languages'}
               </label>
               <input
@@ -383,7 +389,7 @@ export function ProfilePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 GitHub URL
               </label>
               <input
@@ -395,7 +401,7 @@ export function ProfilePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 LinkedIn URL
               </label>
               <input
@@ -407,7 +413,7 @@ export function ProfilePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[#64748B] mb-1">
                 Portfolio URL
               </label>
               <input
@@ -423,12 +429,12 @@ export function ProfilePage() {
 
         {/* Private Settings & AI Cloud Consent */}
         <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
+          <h2 className="font-display text-base font-semibold text-[#0F172A]">
             {locale === 'ar' ? 'إعدادات الخصوصية وموافقة الذكاء السحابي' : 'Privacy & Hybrid AI Consent'}
           </h2>
-          <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
+          <div className="text-xs text-[#64748B]">
             {locale === 'ar' ? 'البريد الإلكتروني الخاص:' : 'Private Email:'}{' '}
-            <span className="font-mono text-slate-800 dark:text-slate-200">{user?.email}</span>
+            <span className="font-mono text-[#0F172A]">{user?.email}</span>
           </div>
 
           <label className="flex items-start gap-3 text-sm cursor-pointer py-1">
@@ -436,15 +442,15 @@ export function ProfilePage() {
               type="checkbox"
               checked={aiCloudConsent}
               onChange={(e) => setAiCloudConsent(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 dark:border-[#3B82F6]/30 text-[#8B5CF6] focus:ring-[#8B5CF6]"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#E2E8F0] bg-[#FFFFFF] accent-[#0EA5E9] text-[#0EA5E9] focus:ring-[#0EA5E9]"
             />
             <span>
-              <span className="font-medium text-slate-900 dark:text-[#F8FAFC] block">
+              <span className="font-medium text-[#0F172A] block">
                 {locale === 'ar'
                   ? 'السماح بإرسال سياق المشروع إلى الذكاء الاصطناعي السحابي عند الحاجة'
                   : 'Allow Cloud Gemini AI processing when on-device inference is unavailable or cloud mode is selected'}
               </span>
-              <span className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              <span className="text-xs text-[#64748B]">
                 {locale === 'ar'
                   ? 'عند إلغاء التحديد، ستقتصر طلبات الذكاء الاصطناعي على وضع الجهاز المحلي فقط.'
                   : 'When disabled, cloud-routed AI requests are blocked until you explicitly consent.'}
@@ -457,24 +463,24 @@ export function ProfilePage() {
               type="checkbox"
               checked={notificationsEnabled}
               onChange={(e) => setNotificationsEnabled(e.target.checked)}
-              className="h-5 w-5 shrink-0 rounded border-slate-300 dark:border-[#3B82F6]/30 text-[#8B5CF6] focus:ring-[#8B5CF6]"
+              className="h-5 w-5 shrink-0 rounded border-[#E2E8F0] bg-[#FFFFFF] accent-[#0EA5E9] text-[#0EA5E9] focus:ring-[#0EA5E9]"
             />
-            <span className="font-medium text-slate-900 dark:text-[#F8FAFC]">
+            <span className="font-medium text-[#0F172A]">
               {locale === 'ar' ? 'تفعيل الإشعارات داخل التطبيق' : 'Enable in-app Firestore notifications'}
             </span>
           </label>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span className="text-xs font-medium text-[#64748B]">
               {locale === 'ar' ? 'لغة الواجهة:' : 'Interface Language:'}
             </span>
             <button
               type="button"
               onClick={() => setLocale('en')}
-              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
+              className={`rounded-full px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'en'
-                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
-                  : 'border border-slate-300 dark:border-[#3B82F6]/25 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#070E1C]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
+                  : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F8FAFC]'
               }`}
             >
               English (LTR)
@@ -482,15 +488,26 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setLocale('ar')}
-              className={`rounded-xl px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
+              className={`rounded-full px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'ar'
-                  ? 'bg-gradient-to-r from-[#8B5CF6] via-[#6366F1] to-[#3B82F6] text-white shadow-sm shadow-[#6366F1]/25'
-                  : 'border border-slate-300 dark:border-[#3B82F6]/25 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#070E1C]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
+                  : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F8FAFC]'
               }`}
             >
               العربية (RTL)
             </button>
           </div>
+        </div>
+
+        <div className={`${CARD_CLS} p-5 sm:p-6 space-y-2 text-xs text-[#64748B]`}>
+          <h2 className="font-display text-sm font-semibold text-[#0F172A]">
+            {locale === 'ar' ? 'ضوابط الحساب وحماية البيانات' : 'Account & Data Safeguards'}
+          </h2>
+          <p className="leading-relaxed">
+            {locale === 'ar'
+              ? 'يُمسح التخزين المحلي المؤقت للمسودات وبيانات الفحص تلقائياً عند تسجيل الخروج أو تبديل الحساب. ولحماية نزاهة سجلات التحكيم والتدقيق، يقتصر حذف سجلات الحسابات الدائمة على مسؤول المنصة بعد التحقق.'
+              : 'Local offline drafts and repository inspection caches are cleared automatically on sign-out or account switch. To preserve competition audit and judging integrity, permanent user record deletion is restricted to platform administrators.'}
+          </p>
         </div>
 
         <div className="flex justify-end">

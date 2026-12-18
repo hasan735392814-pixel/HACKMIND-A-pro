@@ -1,4 +1,8 @@
 import { createPublicKey, createVerify } from 'node:crypto';
+import {
+  EXPECTED_FIREBASE_PROJECT_ID,
+  isForbiddenFirebaseProjectId
+} from '../firebase/serverConfig.ts';
 
 const FIREBASE_SECURETOKEN_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -26,6 +30,7 @@ export interface VerifiedFirebaseTokenResult {
 
 export interface VerifyFirebaseTokenOptions {
   projectId?: string;
+  databaseId?: string;
   nowMs?: number;
   fetchCertsFn?: (forceRefresh: boolean) => Promise<Record<string, string>>;
   requireAuthorizedRole?: boolean;
@@ -233,6 +238,7 @@ async function checkTokenNotRevokedViaIdentityToolkit(params: {
 
 async function authorizeCallerRoleViaFirestore(params: {
   projectId: string;
+  databaseId: string;
   uid: string;
   idToken: string;
   allowedRoles: Set<string>;
@@ -248,7 +254,7 @@ async function authorizeCallerRoleViaFirestore(params: {
 > {
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     params.projectId
-  )}/databases/(default)/documents`;
+  )}/databases/${encodeURIComponent(params.databaseId)}/documents`;
   const headers = {
     Authorization: `Bearer ${params.idToken}`,
     Accept: 'application/json'
@@ -359,6 +365,28 @@ export async function verifyFirebaseIdTokenForServer(
   authorizationHeader: string | string[] | undefined,
   options?: VerifyFirebaseTokenOptions
 ): Promise<VerifiedFirebaseTokenResult> {
+  const configuredProjectId =
+    (options?.projectId ||
+      process.env.FIREBASE_PROJECT_ID ||
+      process.env.VITE_FIREBASE_PROJECT_ID ||
+      EXPECTED_FIREBASE_PROJECT_ID).trim();
+  if (isForbiddenFirebaseProjectId(configuredProjectId)) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'AUTH_SERVICE_UNAVAILABLE',
+      reason: `Forbidden Firebase project target (${configuredProjectId}) is strictly isolated.`
+    };
+  }
+  if (configuredProjectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'AUTH_SERVICE_UNAVAILABLE',
+      reason: `Unauthorized Firebase project target (${configuredProjectId}). Only ${EXPECTED_FIREBASE_PROJECT_ID} is permitted.`
+    };
+  }
+
   const token = extractBearerToken(authorizationHeader);
   if (!token) {
     return {
@@ -411,11 +439,13 @@ export async function verifyFirebaseIdTokenForServer(
 
   const nowMs = options?.nowMs ?? Date.now();
   const nowSec = Math.floor(nowMs / 1000);
-  const projectId =
-    (options?.projectId ||
-      process.env.FIREBASE_PROJECT_ID ||
-      process.env.VITE_FIREBASE_PROJECT_ID ||
-      'hackmind-ai-pro').trim();
+  const projectId = configuredProjectId;
+  const databaseId =
+    (options?.databaseId ||
+      process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+      process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+      '(default)').trim();
+
   const expectedIssuer = `https://securetoken.google.com/${projectId}`;
 
   if (
@@ -464,7 +494,7 @@ export async function verifyFirebaseIdTokenForServer(
   } catch {
     return {
       ok: false,
-      httpStatus: 401,
+      httpStatus: 503,
       code: 'AUTH_SERVICE_UNAVAILABLE',
       reason: 'Unable to retrieve Firebase public signing certificates for verification.'
     };
@@ -535,6 +565,7 @@ export async function verifyFirebaseIdTokenForServer(
       : ALLOWED_DEMO_PROBE_ROLES;
     const roleCheck = await authorizeCallerRoleViaFirestore({
       projectId,
+      databaseId,
       uid: payload.sub,
       idToken: token,
       allowedRoles,

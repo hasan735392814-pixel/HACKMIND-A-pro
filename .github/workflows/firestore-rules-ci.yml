@@ -9,10 +9,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_ENV: test
+  # Do NOT set FIREBASE_PROJECT_ID=demo-hackmind-test globally here because unit tests
+  # for server.ts / rankingsServerAdmin.ts enforce strict hackmind-ai-pro target validation.
+  # Emulator targeting is scoped strictly to the Firestore Emulator step via --project demo-hackmind-test.
+  FIREBASE_FIRESTORE_DATABASE_ID: (default)
+
 jobs:
   verify-security-rules:
-    name: Rules Lint, Typecheck, Unit Tests & Firestore Emulator Suite
+    name: Security Scans, Typecheck, Tests, Emulator & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -39,6 +51,58 @@ jobs:
           java -version
           ./node_modules/.bin/firebase --version
 
+      - name: Verify no firebase-admin imports in client src/
+        run: |
+          if grep -rnIE "from ['\"]firebase-admin|require\(['\"]firebase-admin" src/; then
+            echo "ERROR: firebase-admin must never be imported inside client src/."
+            exit 1
+          fi
+          echo "OK: No firebase-admin imports found in src/."
+
+      - name: Verify project isolation (hackmind-ai / hackmind-ai-final blocklisted only)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const allowedBlocklistFiles = new Set([
+              "src/services/firebase/serverConfig.ts",
+              "src/services/firebase/adminBootstrap.ts"
+            ]);
+            const skipDirs = new Set(["node_modules", "dist", ".git", "test-results", "docs"]);
+            const hits = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (skipDirs.has(entry.name)) continue;
+                const rel = path.posix.join(dir, entry.name);
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  walk(full);
+                } else if (/\.(ts|tsx|js|jsx|json|rules|yml|yaml|env|example)$/.test(entry.name) || entry.name === ".firebaserc" || entry.name === ".env.example") {
+                  if (rel.startsWith("tests/") || rel.startsWith(".github/")) continue;
+                  const content = fs.readFileSync(full, "utf8");
+                  if (/hackmind-ai-final|hackmind-ai(?![-a-z0-9])/i.test(content)) {
+                    hits.push(rel.replace(/^\.\//, ""));
+                  }
+                }
+              }
+            }
+            walk(".");
+            const unexpected = hits.filter((f) => !allowedBlocklistFiles.has(f));
+            if (unexpected.length > 0) {
+              console.error("ERROR: Unexpected references to protected original project in:", unexpected);
+              process.exit(1);
+            }
+            const firebaserc = JSON.parse(fs.readFileSync(".firebaserc", "utf8"));
+            if (firebaserc?.projects?.default !== "hackmind-ai-pro") {
+              console.error("ERROR: .firebaserc default project must be hackmind-ai-pro.");
+              process.exit(1);
+            }
+            console.log("OK: Project isolation verified (only hackmind-ai-pro targeted).");
+          '
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
       - name: Lint Firestore Security Rules
         run: npx eslint firestore.rules
 
@@ -49,7 +113,9 @@ jobs:
         run: npx vitest run tests/unit tests/integration tests/security/firestoreRulesSpec.test.ts --reporter=verbose
 
       - name: Run Firestore Emulator security & concurrency test suite
-        run: ./node_modules/.bin/firebase emulators:exec --project demo-hackmind-test --only firestore "npx vitest run tests/security/firestoreRules.emulator.test.ts --reporter=verbose --reporter=junit --outputFile=test-results/firestore-rules-junit.xml"
+        run: |
+          mkdir -p test-results
+          ./node_modules/.bin/firebase emulators:exec --project demo-hackmind-test --only firestore "npx vitest run tests/security/firestoreRules.emulator.test.ts --reporter=verbose --reporter=junit --outputFile=test-results/firestore-rules-junit.xml"
 
       - name: Publish Firestore Emulator test summary
         if: always()
@@ -68,8 +134,30 @@ jobs:
               const skip = [...xml.matchAll(/<testsuite[^>]*skipped="(\d+)"/g)].reduce((a, m) => a + Number(m[1]), 0);
               const pass = Math.max(0, total - fail - skip);
               fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- Emulator Test Cases: Total=${total}, Passed=${pass}, Failed=${fail}, Skipped=${skip}\n`);
+              if (total === 0) {
+                console.error("ERROR: Emulator JUnit report recorded 0 tests.");
+                process.exit(1);
+              }
+              if (skip > 0) {
+                console.error(`ERROR: Emulator JUnit report recorded ${skip} skipped test(s); emulator tests must not be silently skipped.`);
+                process.exit(1);
+              }
             '
+          else
+            echo "- Emulator Test Cases: JUnit report not generated" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Verify production build
-        run: npm run build
+        run: NODE_ENV=production npm run build
+
+      - name: Scan client bundle for server secrets and admin SDK leakage
+        run: |
+          if [ ! -d dist ]; then
+            echo "ERROR: dist/ directory missing after production build."
+            exit 1
+          fi
+          if grep -rnIE "RANKINGS_HMAC_SECRET|RANKINGS_HMAC_PREVIOUS_SECRETS|APP_CHECK_ENFORCEMENT_MODE|FIREBASE_APP_CHECK_ALLOWED_APP_IDS|SESSION_SECRET|FIREBASE_WEB_API_KEY|firebase-admin|rankingsVerificationNonces|rankingsStagingLocks|rankingsCleanupTasks|restoreSnapshots|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----" dist/; then
+            echo "ERROR: Sensitive server identifier or secret pattern detected in dist/."
+            exit 1
+          fi
+          echo "OK: Client bundle secret and server-internal scan passed."

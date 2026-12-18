@@ -380,7 +380,7 @@ describe('Role-specific OverviewDashboards, Team Leader badging, and RBAC enforc
     });
   });
 
-  it('toggles Midnight Luxury dark/light mode and Arabic RTL in DashboardLayout', () => {
+  it('preserves Arctic Ice light-only mode and toggles Arabic RTL in DashboardLayout', () => {
     render(
       <MemoryRouter initialEntries={['/app']}>
         <ThemeProvider>
@@ -394,9 +394,9 @@ describe('Role-specific OverviewDashboards, Team Leader badging, and RBAC enforc
     );
 
     const themeBtn = screen.getByRole('button', { name: /Toggle theme/i });
-    const initiallyDark = document.documentElement.classList.contains('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
     fireEvent.click(themeBtn);
-    expect(document.documentElement.classList.contains('dark')).toBe(!initiallyDark);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: /العربية/i }));
     expect(document.documentElement.dir).toBe('rtl');

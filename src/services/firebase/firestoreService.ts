@@ -3212,6 +3212,30 @@ export async function saveSubmission(
       memberIds: submission.memberIds,
       expectedActorUid: submission.ownerId
     });
+    if (isNew && submission.ownerId) {
+      const existingQ = query(
+        collection(db, 'submissions'),
+        where('memberIds', 'array-contains', submission.ownerId),
+        limit(normalizeQueryLimit(DEFAULT_QUERY_LIMIT))
+      );
+      const existingSnap = await getDocs(existingQ);
+      const duplicate = existingSnap.docs
+        .map((d) => d.data() as Partial<ProjectSubmission>)
+        .find(
+          (s) =>
+            s.id !== submission.id &&
+            ((Boolean(submission.projectId) && s.projectId === submission.projectId) ||
+              (Boolean(submission.teamId) &&
+                Boolean(submission.hackathonId) &&
+                s.teamId === submission.teamId &&
+                s.hackathonId === submission.hackathonId))
+        );
+      if (duplicate) {
+        throw new Error(
+          'A submission already exists for this project or team in this hackathon. Open and edit the existing submission instead.'
+        );
+      }
+    }
     const batch = writeBatch(db);
     const refId = `sub_${submission.id}`;
     if (isNew) {
@@ -4292,6 +4316,11 @@ export async function saveHackathonResults(
     const actor = await assertAuthorizedMutation('results:publish', {
       organizerId: results.organizerId
     });
+    if (results.published) {
+      throw new Error(
+        'Official results publication must be executed through the server-authoritative /api/rankings/publish endpoint with a valid serverVerificationToken. Client-side published writes are blocked.'
+      );
+    }
     const rawList = Array.isArray(results.rankings) ? results.rankings : [];
     const seenIds = new Set<string>();
     const normalizedList: RankedSubmissionResult[] = [];
@@ -4835,6 +4864,7 @@ export async function adminListAllAuditLogs(
   try {
     const q = query(
       collection(db, 'auditLogs'),
+      orderBy('createdAt', 'desc'),
       limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
     );
     const snap = await getDocs(q);
