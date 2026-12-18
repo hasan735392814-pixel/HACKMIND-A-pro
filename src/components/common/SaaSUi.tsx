@@ -18,7 +18,7 @@ export function PageHeader({
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1">
       <div className="flex items-start gap-3.5 min-w-0">
         {icon && (
-          <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9]">
+          <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] text-[#2563EB] shadow-[0_8px_18px_-8px_rgba(37,99,235,0.28)]">
             {icon}
           </div>
         )}
@@ -56,20 +56,20 @@ export function StatusAlert({
 }) {
   const styles: Record<AlertTone, string> = {
     error:
-      'border-rose-200 bg-rose-50 text-rose-800',
+      'border-rose-200 bg-rose-50/90 text-rose-800',
     success:
-      'border-emerald-200 bg-emerald-50 text-emerald-800',
+      'border-[#38BDF8]/40 bg-[#EFF6FF]/90 text-[#0F172A]',
     warning:
-      'border-amber-200 bg-amber-50 text-amber-900',
+      'border-[#7C3AED]/30 bg-[#EDE9FE]/75 text-[#0F172A]',
     info:
-      'border-[#BAE6FD] bg-[#E0F2FE]/65 text-[#0F172A]'
+      'border-[#DBEAFE] bg-[#EFF6FF]/80 text-[#0F172A]'
   };
 
   const iconStyles: Record<AlertTone, string> = {
-    error: 'text-[#EF4444]',
-    success: 'text-emerald-600',
-    warning: 'text-amber-600',
-    info: 'text-[#0EA5E9]'
+    error: 'text-rose-600',
+    success: 'text-[#2563EB]',
+    warning: 'text-[#7C3AED]',
+    info: 'text-[#3B82F6]'
   };
 
   const Icon =
@@ -84,7 +84,7 @@ export function StatusAlert({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`flex flex-wrap items-start justify-between gap-3 rounded-[18px] border px-4 py-3 text-xs leading-relaxed shadow-[0_8px_24px_-14px_rgba(15,23,42,0.08)] ${styles[tone]}`}
+      className={`flex flex-wrap items-start justify-between gap-3 rounded-[20px] border px-4 py-3 text-xs leading-relaxed backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(37,99,235,0.14)] ${styles[tone]}`}
     >
       <div className="flex items-start gap-2.5 min-w-0 flex-1">
         <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${iconStyles[tone]}`} />
@@ -92,6 +92,37 @@ export function StatusAlert({
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
+  );
+}
+
+export function ToastBanner({
+  tone = 'info',
+  message,
+  onDismiss
+}: {
+  tone?: AlertTone;
+  message: string;
+  onDismiss?: () => void;
+}) {
+  if (!message) return null;
+  return (
+    <StatusAlert
+      tone={tone}
+      action={
+        onDismiss ? (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss message"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#64748B] hover:bg-white/80 hover:text-[#0F172A]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : undefined
+      }
+    >
+      <span>{message}</span>
+    </StatusAlert>
   );
 }
 
@@ -108,17 +139,17 @@ export function StatusChip({
 }) {
   const tones: Record<ChipTone, string> = {
     neutral:
-      'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]',
+      'border-[#DBEAFE] bg-[#F8FAFC] text-[#64748B]',
     info:
-      'border-[#0EA5E9]/25 bg-[#E0F2FE] text-[#0284C7]',
+      'border-[#38BDF8]/40 bg-[#EFF6FF] text-[#2563EB]',
     success:
-      'border-emerald-200 bg-emerald-50 text-emerald-700',
+      'border-[#3B82F6]/30 bg-[#DBEAFE]/75 text-[#2563EB]',
     warning:
-      'border-amber-200 bg-amber-50 text-amber-800',
+      'border-[#7C3AED]/30 bg-[#EDE9FE]/80 text-[#7C3AED]',
     danger:
       'border-rose-200 bg-rose-50 text-rose-700',
     accent:
-      'border-[#6366F1]/25 bg-[#E0F2FE] text-[#0284C7]'
+      'border-[#4F46E5]/30 bg-[#EEF2FF] text-[#4F46E5]'
   };
 
   return (
@@ -144,13 +175,13 @@ export function KpiStatCard({
   hasError?: boolean;
 }) {
   return (
-    <div className="ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-4 sm:p-5 flex flex-col justify-between gap-2.5 transition-all hover:border-[#0EA5E9]/45">
+    <div className="ml-card nc-card-lift rounded-[20px] border border-[#DBEAFE] bg-white/70 backdrop-blur-xl p-4 sm:p-5 flex flex-col justify-between gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-[#64748B] truncate">
           {label}
         </span>
         {icon && (
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9]">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] text-[#2563EB] shadow-sm">
             {icon}
           </span>
         )}
@@ -158,14 +189,16 @@ export function KpiStatCard({
       <div
         className={`font-display font-bold tabular-nums tracking-tight ${
           hasError
-            ? 'text-sm text-[#EF4444]'
+            ? 'text-sm text-rose-600'
             : 'text-2xl sm:text-3xl text-[#0F172A]'
         }`}
       >
         {value}
       </div>
       {hint && (
-        <div className="text-[11px] text-[#64748B] truncate">{hint}</div>
+        <div className="inline-flex w-fit items-center rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB] truncate">
+          {hint}
+        </div>
       )}
     </div>
   );
@@ -195,10 +228,10 @@ export function HorizontalBarChart({
 
   const globalMax = Math.max(1, ...items.map((item) => item.max ?? item.value));
   const fillTones: Record<NonNullable<BarChartDatum['tone']>, string> = {
-    indigo: 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1]',
-    emerald: 'bg-gradient-to-r from-[#0EA5E9] to-[#0284C7]',
-    amber: 'bg-gradient-to-r from-amber-400 to-amber-500',
-    blue: 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1]',
+    indigo: 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED]',
+    emerald: 'bg-gradient-to-r from-[#38BDF8] via-[#3B82F6] to-[#2563EB]',
+    amber: 'bg-gradient-to-r from-[#7C3AED] to-[#9333EA]',
+    blue: 'bg-gradient-to-r from-[#3B82F6] to-[#4F46E5]',
     slate: 'bg-[#64748B]'
   };
 
@@ -219,7 +252,7 @@ export function HorizontalBarChart({
               </span>
             </div>
             <div
-              className="h-2 w-full overflow-hidden rounded-full bg-[#F8FAFC] border border-[#E2E8F0]"
+              className="h-2 w-full overflow-hidden rounded-full bg-[#EFF6FF] border border-[#DBEAFE]"
               role="progressbar"
               aria-label={item.label}
               aria-valuenow={item.value}
@@ -242,7 +275,7 @@ export function SkeletonBlock({ className = '' }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-xl bg-[#E2E8F0]/75 ${className}`}
+      className={`animate-pulse rounded-2xl bg-[#DBEAFE]/70 ${className}`}
     />
   );
 }
@@ -254,7 +287,7 @@ export function DashboardSkeleton() {
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-4 space-y-3"
+            className="ml-card rounded-[20px] border border-[#DBEAFE] bg-white/70 p-4 space-y-3"
           >
             <SkeletonBlock className="h-3 w-24" />
             <SkeletonBlock className="h-7 w-16" />
@@ -262,12 +295,12 @@ export function DashboardSkeleton() {
         ))}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 space-y-3">
+        <div className="lg:col-span-7 ml-card rounded-[20px] border border-[#DBEAFE] bg-white/70 p-5 space-y-3">
           <SkeletonBlock className="h-5 w-44" />
           <SkeletonBlock className="h-12 w-full" />
           <SkeletonBlock className="h-12 w-full" />
         </div>
-        <div className="lg:col-span-5 ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 space-y-3">
+        <div className="lg:col-span-5 ml-card rounded-[20px] border border-[#DBEAFE] bg-white/70 p-5 space-y-3">
           <SkeletonBlock className="h-5 w-36" />
           <SkeletonBlock className="h-24 w-full" />
         </div>
@@ -318,13 +351,13 @@ export function ConfirmDialog({
       aria-labelledby="saas-confirm-dialog-title"
     >
       <div
-        className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm"
+        className="fixed inset-0 bg-[#0F172A]/25 backdrop-blur-sm"
         onClick={() => {
           if (!busy) onCancel();
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 shadow-xl space-y-4">
+      <div className="relative z-10 w-full max-w-md ml-card rounded-[20px] border border-[#DBEAFE] bg-white/92 backdrop-blur-xl p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <h2
             id="saas-confirm-dialog-title"
@@ -337,7 +370,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label={cancelLabel}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -362,8 +395,8 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#FFFFFF] disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap ${
               tone === 'danger'
-                ? 'bg-[#EF4444] hover:bg-rose-600 shadow-[0_6px_16px_-4px_rgba(239,68,68,0.45)]'
-                : 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] hover:brightness-105 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.45)]'
+                ? 'bg-rose-600 hover:bg-rose-500 shadow-[0_6px_16px_-4px_rgba(225,29,72,0.45)]'
+                : 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] hover:brightness-105 shadow-[0_10px_24px_-6px_rgba(37,99,235,0.45)]'
             }`}
           >
             {confirmLabel}
@@ -386,12 +419,12 @@ export function EmptyStateCard({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-[18px] border border-dashed border-[#E2E8F0] bg-[#FFFFFF] p-8 text-center space-y-3 shadow-[0_10px_28px_-18px_rgba(15,23,42,0.08)]">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9]">
+    <div className="rounded-[20px] border border-dashed border-[#DBEAFE] bg-white/70 backdrop-blur-xl p-8 text-center space-y-3 shadow-[0_14px_34px_-18px_rgba(37,99,235,0.14)]">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] text-[#2563EB]">
         {icon}
       </div>
       <div className="space-y-1 max-w-md mx-auto">
-        <h3 className="font-display text-sm font-semibold text-[#0F172A]">
+        <h3 className="font-display text-sm font-bold text-[#0F172A]">
           {title}
         </h3>
         <p className="text-xs text-[#64748B] leading-relaxed">{description}</p>
@@ -401,19 +434,19 @@ export function EmptyStateCard({
   );
 }
 
-export const CARD_CLS = 'ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF]';
+export const CARD_CLS = 'ml-card rounded-[20px] border border-[#DBEAFE] bg-white/70 backdrop-blur-xl';
 
 export const INPUT_CLS =
-  'w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 sm:py-2 text-sm text-[#0F172A] placeholder:text-[#64748B]/70 focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
+  'w-full rounded-2xl border border-[#DBEAFE] bg-white/90 px-3.5 py-2.5 sm:py-2 text-sm text-[#0F172A] placeholder:text-[#64748B]/75 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
 
 export const SELECT_CLS =
-  'rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 sm:py-2 text-xs sm:text-sm text-[#0F172A] focus:border-[#0EA5E9] focus:ring-2 focus:ring-[#0EA5E9]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
+  'rounded-2xl border border-[#DBEAFE] bg-white/90 px-3.5 py-2.5 sm:py-2 text-xs sm:text-sm text-[#0F172A] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none disabled:opacity-60 min-h-[44px] sm:min-h-[38px] transition-colors';
 
 export const BTN_PRIMARY_CLS =
-  'inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_8px_20px_-6px_rgba(14,165,233,0.48)] hover:brightness-105 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_10px_24px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
 
 export const BTN_ACCENT_CLS =
-  'inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_8px_20px_-6px_rgba(99,102,241,0.45)] hover:brightness-105 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#3B82F6] via-[#7C3AED] to-[#9333EA] px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_10px_24px_-6px_rgba(124,58,237,0.45)] hover:brightness-105 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
 
 export const BTN_SECONDARY_CLS =
-  'inline-flex items-center justify-center gap-2 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#0EA5E9]/50 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap';
+  'inline-flex items-center justify-center gap-2 rounded-full border border-[#DBEAFE] bg-white/80 backdrop-blur-md px-5 py-2.5 sm:py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#FFFFFF] hover:border-[#3B82F6]/45 disabled:opacity-50 transition-all min-h-[44px] sm:min-h-[38px] whitespace-nowrap shadow-sm';

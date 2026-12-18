@@ -38,12 +38,12 @@ export function InferenceModeSelector({
             {t.ai.modeLabel}
           </span>
           {locked && (
-            <span className="font-mono text-[11px] font-semibold text-[#0284C7]">
+            <span className="font-mono text-[11px] font-semibold text-[#2563EB]">
               {lockedNotice || 'LOCKED: ONLY_IN_CLOUD'}
             </span>
           )}
         </div>
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#DBEAFE] bg-white/75 backdrop-blur-md p-1">
           {modes.map((m) => {
             const isDisabled = locked && m.value !== mode;
             return (
@@ -59,7 +59,7 @@ export function InferenceModeSelector({
                 }}
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   mode === m.value
-                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-[0_4px_12px_-2px_rgba(14,165,233,0.35)]'
+                    ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] shadow-[0_8px_18px_-4px_rgba(37,99,235,0.42)]'
                     : isDisabled
                       ? 'text-[#64748B]/40 opacity-50 cursor-not-allowed'
                       : 'text-[#64748B] hover:text-[#0F172A]'
@@ -73,16 +73,16 @@ export function InferenceModeSelector({
       </div>
 
       {needsConsentWarning && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-amber-200 bg-amber-50 p-3 text-xs text-[#0F172A]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 backdrop-blur-md p-3.5 text-xs text-[#0F172A]">
           <div className="flex items-start gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#7C3AED]" />
             <span>{t.ai.consentNotice}</span>
           </div>
           {onGrantConsent && (
             <button
               type="button"
               onClick={() => void onGrantConsent()}
-              className="rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 whitespace-nowrap shrink-0 shadow-[0_4px_14px_-4px_rgba(14,165,233,0.45)]"
+              className="rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 whitespace-nowrap shrink-0 shadow-[0_8px_18px_-4px_rgba(37,99,235,0.45)]"
             >
               {t.ai.consentGrantBtn}
             </button>

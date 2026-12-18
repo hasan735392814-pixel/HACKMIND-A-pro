@@ -36,22 +36,22 @@ export function InferenceStatusBadge({
   > = {
     'ON-DEVICE': {
       classes:
-        'border-emerald-200 bg-emerald-50 text-emerald-700',
+        'border-[#38BDF8]/40 bg-[#EFF6FF] text-[#2563EB]',
       Icon: Cpu,
       labelAr: 'على الجهاز (ON-DEVICE)'
     },
     CLOUD: {
-      classes: 'border-[#0EA5E9]/25 bg-[#E0F2FE] text-[#0284C7]',
+      classes: 'border-[#3B82F6]/30 bg-[#DBEAFE]/75 text-[#2563EB]',
       Icon: Cloud,
       labelAr: 'السحابة (CLOUD)'
     },
     'FALLBACK TO CLOUD': {
-      classes: 'border-amber-200 bg-amber-50 text-amber-800',
+      classes: 'border-[#4F46E5]/30 bg-[#EEF2FF] text-[#4F46E5]',
       Icon: AlertTriangle,
       labelAr: 'تحويل إلى السحابة (FALLBACK TO CLOUD)'
     },
     'LOCAL MODEL UNAVAILABLE': {
-      classes: 'border-amber-200 bg-amber-50 text-amber-800',
+      classes: 'border-[#7C3AED]/30 bg-[#EDE9FE]/80 text-[#7C3AED]',
       Icon: AlertTriangle,
       labelAr: 'النموذج المحلي غير متاح (LOCAL MODEL UNAVAILABLE)'
     },

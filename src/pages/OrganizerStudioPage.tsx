@@ -1639,7 +1639,7 @@ export function OrganizerStudioPage() {
       />
 
       {/* Scrollable Horizontal Tabs */}
-      <div className="flex overflow-x-auto no-scrollbar border-b border-[#E2E8F0] -mx-1 px-1">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-[#DBEAFE] -mx-1 px-1">
         {tabItems.map((tab) => (
           <button
             key={tab.key}
@@ -1647,7 +1647,7 @@ export function OrganizerStudioPage() {
             onClick={() => setActiveTab(tab.key)}
             className={`shrink-0 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
               activeTab === tab.key
-                ? 'border-[#0EA5E9] text-[#0F172A]'
+                ? 'border-[#2563EB] text-[#0F172A]'
                 : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
             }`}
           >
@@ -1710,9 +1710,9 @@ export function OrganizerStudioPage() {
                   return (
                     <div
                       key={h.id}
-                      className={`rounded-[18px] border p-4 transition-colors space-y-3 ${
+                      className={`rounded-[20px] border p-4 transition-colors space-y-3 ${
                         editingId === h.id
-                          ? 'bg-[#E0F2FE]/60 border-[#0EA5E9] shadow-sm'
+                          ? 'bg-[#DBEAFE]/70 border-[#3B82F6] shadow-sm'
                           : CARD_CLS
                       }`}
                     >
@@ -1729,10 +1729,10 @@ export function OrganizerStudioPage() {
                           {h.title}
                         </div>
                       </button>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DBEAFE]">
                         <Link
                           to={`/app/hackathons/${h.id}`}
-                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#0EA5E9] transition-colors"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#2563EB] transition-colors"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                           <span>{locale === 'ar' ? 'معاينة الصفحة' : 'Event Page'}</span>
@@ -1744,7 +1744,7 @@ export function OrganizerStudioPage() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handlePublishDraft(h)}
-                                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-[#0284C7] hover:underline disabled:opacity-50"
+                                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-[#2563EB] hover:underline disabled:opacity-50"
                               >
                                 {locale === 'ar' ? 'نشر الآن' : 'Publish'}
                               </button>
@@ -1771,7 +1771,7 @@ export function OrganizerStudioPage() {
           <div className="lg:col-span-8 space-y-6">
             <div className={`${CARD_CLS} p-5 space-y-4`}>
               <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#0F172A]">
-                <Sparkles className="h-4 w-4 text-[#0EA5E9]" />
+                <Sparkles className="h-4 w-4 text-[#2563EB]" />
                 <span>{locale === 'ar' ? 'منشئ الهاكاثون بالذكاء الهجين' : 'AI Hackathon Builder (Review Before Publish)'}</span>
               </div>
               <InferenceModeSelector
@@ -1799,7 +1799,7 @@ export function OrganizerStudioPage() {
               </div>
               {aiResult && <InferenceResultBanner result={aiResult} />}
               {pendingAIDraft && (
-                <div className="rounded-xl border border-[#BAE6FD] bg-[#E0F2FE]/60 p-4 space-y-3 text-xs shadow-sm">
+                <div className="rounded-2xl border border-[#38BDF8]/45 bg-[#EFF6FF] p-4 space-y-3 text-xs shadow-sm">
                   <div className="font-semibold text-[#0F172A]">
                     {locale === 'ar' ? 'مسودة جاهزة لمراجعة المنظم' : 'Draft Ready for Organizer Review'}
                   </div>
@@ -1828,7 +1828,7 @@ export function OrganizerStudioPage() {
               onSubmit={(e) => void handleSaveHackathon(e)}
               className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DBEAFE]">
                 <span className="font-display text-sm font-semibold text-[#0F172A]">
                   {editingId
                     ? locale === 'ar'
@@ -2188,7 +2188,7 @@ export function OrganizerStudioPage() {
                     <span
                       className={`font-mono tabular-nums ${
                         validateRubricWeights(rubric).valid
-                          ? 'text-emerald-600'
+                          ? 'text-[#2563EB]'
                           : 'text-rose-600'
                       }`}
                     >
@@ -2199,7 +2199,7 @@ export function OrganizerStudioPage() {
                         <button
                           type="button"
                           onClick={() => setRubric(cloneCanonicalDefaultRubric())}
-                          className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-3 py-1 text-[11px] font-medium hover:bg-[#F8FAFC] transition-colors"
+                          className="rounded-full border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-3 py-1 text-[11px] font-medium hover:bg-[#EFF6FF] transition-colors"
                         >
                           {locale === 'ar' ? 'استعادة الافتراضي (25/30/25/20)' : 'Reset Default (25/30/25/20)'}
                         </button>
@@ -2221,9 +2221,9 @@ export function OrganizerStudioPage() {
                                     ]
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-3 py-1 text-[11px] font-medium hover:bg-[#F8FAFC] transition-colors"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-3 py-1 text-[11px] font-medium hover:bg-[#EFF6FF] transition-colors"
                           >
-                            <Plus className="h-3 w-3 text-[#0EA5E9]" />
+                            <Plus className="h-3 w-3 text-[#2563EB]" />
                             <span>{locale === 'ar' ? 'إضافة معيار' : 'Add Criterion'}</span>
                           </button>
                         )}
@@ -2232,7 +2232,7 @@ export function OrganizerStudioPage() {
                   </div>
                 </div>
                 {isEditingRubricLocked && !isEditingLockedCompleted && (
-                  <p className="text-[11px] text-amber-600">
+                  <p className="text-[11px] text-[#7C3AED]">
                     {locale === 'ar'
                       ? 'تم قفل معايير التحكيم لأن الهاكاثون دخل مرحلة التحكيم للحفاظ على نزاهة الدرجات.'
                       : 'Judging rubric is locked during the judging phase to preserve scoring integrity.'}
@@ -2246,7 +2246,7 @@ export function OrganizerStudioPage() {
                 {rubric.map((crit, idx) => (
                   <div
                     key={crit.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl border border-[#E2E8F0] p-2.5 sm:border-0 sm:p-0"
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl border border-[#DBEAFE] p-2.5 sm:border-0 sm:p-0"
                   >
                     <input
                       type="text"
@@ -2257,7 +2257,7 @@ export function OrganizerStudioPage() {
                         next[idx] = { ...crit, name: e.target.value };
                         setRubric(next);
                       }}
-                      className="sm:col-span-4 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-2.5 py-1.5 text-xs focus:border-[#0EA5E9] focus:outline-none disabled:opacity-60"
+                      className="sm:col-span-4 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-2.5 py-1.5 text-xs focus:border-[#3B82F6] focus:outline-none disabled:opacity-60"
                     />
                     <input
                       type="text"
@@ -2268,7 +2268,7 @@ export function OrganizerStudioPage() {
                         next[idx] = { ...crit, description: e.target.value };
                         setRubric(next);
                       }}
-                      className="sm:col-span-5 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-2.5 py-1.5 text-xs focus:border-[#0EA5E9] focus:outline-none disabled:opacity-60"
+                      className="sm:col-span-5 w-full min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-2.5 py-1.5 text-xs focus:border-[#3B82F6] focus:outline-none disabled:opacity-60"
                     />
                     <div className="sm:col-span-3 flex items-center justify-between sm:justify-end gap-2">
                       <input
@@ -2283,7 +2283,7 @@ export function OrganizerStudioPage() {
                           next[idx] = { ...crit, weight: Number(e.target.value) };
                           setRubric(next);
                         }}
-                        className="flex-1 sm:w-20 min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-2.5 py-1.5 text-xs font-mono tabular-nums focus:border-[#0EA5E9] focus:outline-none disabled:opacity-60"
+                        className="flex-1 sm:w-20 min-h-[40px] sm:min-h-[34px] rounded-xl border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-2.5 py-1.5 text-xs font-mono tabular-nums focus:border-[#3B82F6] focus:outline-none disabled:opacity-60"
                       />
                       {!isEditingRubricLocked && rubric.length > 1 && (
                         <button
@@ -2348,7 +2348,7 @@ export function OrganizerStudioPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                       <th className="py-2.5 text-start">{locale === 'ar' ? 'المشارك' : 'Participant'}</th>
                       <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
                       <th className="py-2.5 text-start hidden lg:table-cell">{locale === 'ar' ? 'المسار' : 'Track'}</th>
@@ -2369,14 +2369,14 @@ export function OrganizerStudioPage() {
                               ? 'neutral'
                               : 'warning';
                       return (
-                        <tr key={reg.id} className="border-b border-[#E2E8F0] last:border-b-0">
+                        <tr key={reg.id} className="border-b border-[#DBEAFE] last:border-b-0">
                           <td className="py-3">
                             <div className="font-medium text-[#0F172A]">
                               {reg.userName}
                               {reg.userTitle ? <span className="text-[#64748B]"> · {reg.userTitle}</span> : null}
                             </div>
                             {dupCount > 1 && (
-                              <div className="text-[10px] font-mono text-amber-600">
+                              <div className="text-[10px] font-mono text-[#7C3AED]">
                                 ({dupCount} {locale === 'ar' ? 'سجلات' : 'records'})
                               </div>
                             )}
@@ -2400,7 +2400,7 @@ export function OrganizerStudioPage() {
                                 type="button"
                                 disabled={busy || reg.status === 'withdrawn'}
                                 onClick={() => void handleRegistrationReview(reg, 'approved')}
-                                className="inline-flex min-h-[36px] items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                                className="inline-flex min-h-[36px] items-center rounded-full border border-[#38BDF8]/45 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE]/70 disabled:opacity-40 transition-colors"
                               >
                                 {t.common.approve}
                               </button>
@@ -2448,7 +2448,7 @@ export function OrganizerStudioPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                       <th className="py-2.5 text-start">{locale === 'ar' ? 'الجهة' : 'Organization'}</th>
                       <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
                       <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
@@ -2465,7 +2465,7 @@ export function OrganizerStudioPage() {
                             ? 'danger'
                             : 'warning';
                       return (
-                        <tr key={sp.id} className="border-b border-[#E2E8F0] last:border-b-0">
+                        <tr key={sp.id} className="border-b border-[#DBEAFE] last:border-b-0">
                           <td className="py-3">
                             <div className="font-medium text-[#0F172A]">{sp.organizationName}</div>
                             <div className="md:hidden text-[11px] text-[#64748B] mt-0.5">
@@ -2504,7 +2504,7 @@ export function OrganizerStudioPage() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleSponsorReview(sp, 'approved')}
-                                className="inline-flex min-h-[36px] items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                className="inline-flex min-h-[36px] items-center rounded-full border border-[#38BDF8]/45 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE]/70 disabled:opacity-50 transition-colors"
                               >
                                 {t.common.approve}
                               </button>
@@ -2556,7 +2556,7 @@ export function OrganizerStudioPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                       <th className="py-2.5 text-start">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
                       <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
                       <th className="py-2.5 text-start hidden lg:table-cell">{locale === 'ar' ? 'المسار' : 'Track'}</th>
@@ -2566,7 +2566,7 @@ export function OrganizerStudioPage() {
                   </thead>
                   <tbody>
                     {teams.map((tm) => (
-                      <tr key={tm.id} className="border-b border-[#E2E8F0] last:border-b-0">
+                      <tr key={tm.id} className="border-b border-[#DBEAFE] last:border-b-0">
                         <td className="py-3">
                           <div className="font-semibold text-[#0F172A]">{tm.name}</div>
                           <div className="md:hidden text-[11px] text-[#64748B] mt-0.5">
@@ -2610,7 +2610,7 @@ export function OrganizerStudioPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                       <th className="py-2.5 text-start">{locale === 'ar' ? 'المشروع' : 'Submission'}</th>
                       <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
                       <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
@@ -2620,7 +2620,7 @@ export function OrganizerStudioPage() {
                   </thead>
                   <tbody>
                     {submissions.map((sub) => (
-                      <tr key={sub.id} className="border-b border-[#E2E8F0] last:border-b-0">
+                      <tr key={sub.id} className="border-b border-[#DBEAFE] last:border-b-0">
                         <td className="py-3">
                           <div className="font-semibold text-[#0F172A]">{sub.title}</div>
                           <div className="sm:hidden text-[11px] text-[#64748B] mt-0.5">
@@ -2632,13 +2632,13 @@ export function OrganizerStudioPage() {
                         <td className="py-3">
                           <div className="flex flex-wrap items-center gap-2">
                             {sub.githubUrl && (
-                              <a href={sub.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#0284C7] hover:underline">
+                              <a href={sub.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
                                 <span>GitHub</span>
                                 <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
                             {sub.demoUrl && (
-                              <a href={sub.demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#0284C7] hover:underline">
+                              <a href={sub.demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
                                 <span>Demo</span>
                                 <ExternalLink className="h-3 w-3" />
                               </a>
@@ -2741,7 +2741,7 @@ export function OrganizerStudioPage() {
                 </div>
               )}
               {judges.filter((j) => j.uid !== (selectedHackObj?.organizerId || user?.uid)).length === 0 && (
-                <p className="mt-1.5 text-[11px] text-amber-600">
+                <p className="mt-1.5 text-[11px] text-[#7C3AED]">
                   {locale === 'ar'
                     ? 'لا يوجد محكمون مستقلون مؤهلون (مستبعداً منظم الهاكاثون). يمكن للمستخدمين طلب دور محكم من ملفهم الشخصي وموافقة المسؤول.'
                     : 'No independent eligible judge accounts found (hackathon organizer excluded). Users can request the Judge role in Profile and await admin approval.'}
@@ -2767,10 +2767,10 @@ export function OrganizerStudioPage() {
                   return (
                     <label
                       key={sub.id}
-                      className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs transition-colors ${
+                      className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]/60 px-3.5 py-2.5 text-xs transition-colors ${
                         isSelectedHackathonJudgingClosed
                           ? 'opacity-60 cursor-not-allowed'
-                          : 'cursor-pointer hover:border-[#0EA5E9] hover:bg-[#E0F2FE]/40'
+                          : 'cursor-pointer hover:border-[#3B82F6] hover:bg-[#DBEAFE]/50'
                       }`}
                     >
                       <span className="flex items-center gap-3 min-w-0">
@@ -2783,7 +2783,7 @@ export function OrganizerStudioPage() {
                               checked ? prev.filter((id) => id !== sub.id) : [...prev, sub.id]
                             )
                           }
-                          className="h-4 w-4 accent-[#0EA5E9]"
+                          className="h-4 w-4 accent-[#2563EB]"
                         />
                         <span className="font-semibold text-[#0F172A] truncate">{sub.title}</span>
                         <span className="text-[#64748B] shrink-0">
@@ -2819,7 +2819,7 @@ export function OrganizerStudioPage() {
               : assignments;
             if (visibleAssignments.length === 0) return null;
             return (
-              <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
+              <div className="pt-4 border-t border-[#DBEAFE] space-y-2.5">
                 <div className="text-xs font-semibold text-[#0F172A]">
                   {locale === 'ar' ? 'التكليفات النشطة' : 'Active Assignments'}
                 </div>
@@ -2829,7 +2829,7 @@ export function OrganizerStudioPage() {
                   return (
                     <div
                       key={a.id}
-                      className="text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+                      className="text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]/60 p-3"
                     >
                       <span>
                         <span className="font-semibold text-[#0F172A]">{a.judgeName}</span> ·{' '}
@@ -2877,7 +2877,7 @@ export function OrganizerStudioPage() {
         <div className={`${CARD_CLS} p-5 sm:p-6 space-y-5`}>
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <h2 className="font-display text-lg font-semibold flex items-center gap-2 text-[#0F172A]">
-              <Trophy className="h-5 w-5 text-amber-500 shrink-0" />
+              <Trophy className="h-5 w-5 text-[#7C3AED] shrink-0" />
               <span>
                 {locale === 'ar'
                   ? 'محرك التحكيم العادل والترتيب'
@@ -3002,7 +3002,7 @@ export function OrganizerStudioPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                     <th className="py-2.5 text-start">#</th>
                     <th className="py-2.5 text-start">{locale === 'ar' ? 'المشروع' : 'Project'}</th>
                     <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الفريق' : 'Team'}</th>
@@ -3014,8 +3014,8 @@ export function OrganizerStudioPage() {
                 </thead>
                 <tbody>
                   {computedRankings.map((r) => (
-                    <tr key={r.submissionId} className="border-b border-[#E2E8F0] last:border-b-0">
-                      <td className="py-3 font-mono font-bold tabular-nums text-amber-600">#{r.rank}</td>
+                    <tr key={r.submissionId} className="border-b border-[#DBEAFE] last:border-b-0">
+                      <td className="py-3 font-mono font-bold tabular-nums text-[#7C3AED]">#{r.rank}</td>
                       <td className="py-3">
                         <div className="font-semibold text-[#0F172A]">{r.projectTitle}</div>
                         <div className="sm:hidden text-[11px] text-[#64748B] mt-0.5">
@@ -3024,9 +3024,9 @@ export function OrganizerStudioPage() {
                       </td>
                       <td className="py-3 hidden sm:table-cell text-[#64748B]">{r.teamName}</td>
                       <td className="py-3 text-end font-mono tabular-nums font-semibold text-[#0F172A]">{r.averageScore.toFixed(2)}</td>
-                      <td className="py-3 text-end font-mono tabular-nums hidden md:table-cell text-[#0284C7]">{r.normalizedScore.toFixed(2)}</td>
+                      <td className="py-3 text-end font-mono tabular-nums hidden md:table-cell text-[#2563EB]">{r.normalizedScore.toFixed(2)}</td>
                       <td className="py-3 text-end font-mono tabular-nums hidden sm:table-cell text-[#64748B]">{r.judgeCount}</td>
-                      <td className={`py-3 ps-4 hidden lg:table-cell ${r.anomalyFlag ? 'text-amber-700' : 'text-[#64748B]'}`}>
+                      <td className={`py-3 ps-4 hidden lg:table-cell ${r.anomalyFlag ? 'text-[#7C3AED]' : 'text-[#64748B]'}`}>
                         {r.explanation}
                       </td>
                     </tr>
@@ -3037,7 +3037,7 @@ export function OrganizerStudioPage() {
           )}
 
           {judgeComparisons.length > 0 && (
-            <div className="pt-5 border-t border-[#E2E8F0] space-y-4">
+            <div className="pt-5 border-t border-[#DBEAFE] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-base font-semibold text-[#0F172A]">
@@ -3070,10 +3070,10 @@ export function OrganizerStudioPage() {
                 {judgeComparisons.map((comp) => (
                   <div
                     key={comp.submissionId}
-                    className={`rounded-[18px] border p-4 space-y-3 ${
+                    className={`rounded-[20px] border p-4 space-y-3 ${
                       comp.hasHighDisagreement
-                        ? 'border-amber-200 bg-amber-50'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                        ? 'border-[#7C3AED]/30 bg-[#EDE9FE]/70'
+                        : 'border-[#DBEAFE] bg-[#EFF6FF]/60'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -3132,8 +3132,8 @@ export function OrganizerStudioPage() {
                             key={cs.criterionId}
                             className={`rounded-xl border px-2.5 py-2 text-[11px] ${
                               cs.spread >= 20
-                                ? 'border-amber-200 bg-amber-50'
-                                : 'border-[#E2E8F0] bg-[#FFFFFF]'
+                                ? 'border-[#7C3AED]/30 bg-[#EDE9FE]/70'
+                                : 'border-[#DBEAFE] bg-white/90'
                             }`}
                           >
                             <div className="font-medium text-[#64748B] truncate">
@@ -3144,7 +3144,7 @@ export function OrganizerStudioPage() {
                               <span
                                 className={
                                   cs.spread >= 20
-                                    ? 'text-amber-600 font-semibold'
+                                    ? 'text-[#7C3AED] font-semibold'
                                     : 'text-[#64748B]'
                                 }
                               >

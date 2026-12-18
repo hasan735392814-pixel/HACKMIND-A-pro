@@ -454,7 +454,7 @@ export function DiscoveryPage() {
       <div className={`${CARD_CLS} p-4 space-y-3`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
           <div className="relative lg:col-span-5">
-            <Search className="h-4 w-4 text-[#0EA5E9] absolute top-3.5 sm:top-2.5 start-3 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#3B82F6] absolute top-3.5 sm:top-2.5 start-3 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -514,7 +514,7 @@ export function DiscoveryPage() {
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1 font-semibold text-[#0284C7] hover:text-[#0EA5E9] hover:underline min-h-[32px]"
+              className="inline-flex items-center gap-1 font-semibold text-[#2563EB] hover:text-[#3B82F6] hover:underline min-h-[32px]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{locale === 'ar' ? 'إعادة تعيين الفلاتر' : 'Reset filters'}</span>
@@ -535,7 +535,7 @@ export function DiscoveryPage() {
       ) : viewState === 'permission_denied' ||
         viewState === 'network_failure' ||
         viewState === 'invalid_data' ? (
-        <div className="rounded-[18px] border border-rose-200 bg-rose-50 p-6 space-y-3">
+        <div className="rounded-[20px] border border-rose-200 bg-rose-50/90 p-6 space-y-3">
           <div className="text-sm font-semibold text-rose-700">
             {viewState === 'permission_denied'
               ? locale === 'ar'
@@ -607,7 +607,7 @@ export function DiscoveryPage() {
             return (
               <div
                 key={h.id}
-                className={`${CARD_CLS} p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#0EA5E9]`}
+                className={`${CARD_CLS} p-5 sm:p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#3B82F6]`}
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2 text-xs text-[#64748B]">
@@ -623,8 +623,8 @@ export function DiscoveryPage() {
                       aria-label={locale === 'ar' ? 'حفظ الهاكاثون' : 'Bookmark hackathon'}
                       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
                         isSaved
-                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
-                          : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0284C7]'
+                          ? 'bg-gradient-to-r from-[#3B82F6] to-[#4F46E5] text-[#FFFFFF] shadow-sm'
+                          : 'text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#2563EB]'
                       }`}
                     >
                       <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
@@ -634,7 +634,7 @@ export function DiscoveryPage() {
                   <h3 className="font-display text-lg font-semibold text-[#0F172A] leading-snug">
                     <Link
                       to={`/app/hackathons/${h.id}`}
-                      className="hover:text-[#0EA5E9] transition"
+                      className="hover:text-[#3B82F6] transition"
                     >
                       {h.title}
                     </Link>
@@ -650,7 +650,7 @@ export function DiscoveryPage() {
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-[#DBEAFE] flex items-center justify-between gap-2">
                   <span className="text-xs text-[#64748B] truncate">
                     {existingReg
                       ? locale === 'ar'
@@ -688,7 +688,7 @@ export function DiscoveryPage() {
       {/* Details & Registration Modal */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/40 p-0 sm:p-4 overflow-y-auto backdrop-blur-sm">
-          <div className={`${CARD_CLS} max-w-2xl w-full rounded-t-[18px] sm:rounded-[18px] p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl`}>
+          <div className={`${CARD_CLS} max-w-2xl w-full rounded-t-[20px] sm:rounded-[20px] p-5 sm:p-6 space-y-5 sm:my-8 max-h-[92dvh] overflow-y-auto shadow-2xl`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs text-[#64748B]">
@@ -704,7 +704,7 @@ export function DiscoveryPage() {
                   to={`/app/hackathons/${selected.id}`}
                   className={BTN_SECONDARY_CLS}
                 >
-                  <ExternalLink className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                  <ExternalLink className="h-3.5 w-3.5 text-[#3B82F6]" />
                   <span>{locale === 'ar' ? 'صفحة الفعالية' : 'Full Page'}</span>
                 </Link>
                 <button
@@ -714,7 +714,7 @@ export function DiscoveryPage() {
                     setSelected(null);
                   }}
                   aria-label={t.common.close}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -726,15 +726,15 @@ export function DiscoveryPage() {
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                 <div className="text-[#64748B]">{locale === 'ar' ? 'البداية' : 'Start'}</div>
                 <div className="font-mono mt-1 tabular-nums text-[#0F172A]">{selected.startDate || 'TBD'}</div>
               </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                 <div className="text-[#64748B]">{locale === 'ar' ? 'النهاية' : 'End'}</div>
                 <div className="font-mono mt-1 tabular-nums text-[#0F172A]">{selected.endDate || 'TBD'}</div>
               </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                 <div className="text-[#64748B]">
                   {locale === 'ar' ? 'إغلاق التسجيل' : 'Reg Deadline'}
                 </div>
@@ -742,11 +742,11 @@ export function DiscoveryPage() {
                   {selected.registrationDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                 <div className="text-[#64748B]">
                   {locale === 'ar' ? 'موعد التسليم' : 'Submission Due'}
                 </div>
-                <div className="font-mono mt-1 tabular-nums text-[#0284C7]">
+                <div className="font-mono mt-1 tabular-nums text-[#2563EB]">
                   {selected.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
                 </div>
               </div>
@@ -755,8 +755,8 @@ export function DiscoveryPage() {
             {(selected.prizes?.length > 0 || selected.eligibility || selected.rules) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {selected.prizes?.length > 0 && (
-                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
-                    <div className="font-semibold text-amber-600">
+                  <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
+                    <div className="font-semibold text-[#4F46E5]">
                       {locale === 'ar' ? 'الجوائز' : 'Prizes'}
                     </div>
                     <p className="text-[#64748B]">
@@ -765,7 +765,7 @@ export function DiscoveryPage() {
                   </div>
                 )}
                 {selected.eligibility && (
-                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                  <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                     <div className="font-semibold text-[#0F172A]">
                       {locale === 'ar' ? 'شروط الأهلية' : 'Eligibility'}
                     </div>
@@ -773,7 +773,7 @@ export function DiscoveryPage() {
                   </div>
                 )}
                 {selected.rules && (
-                  <div className="sm:col-span-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                  <div className="sm:col-span-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                     <div className="font-semibold text-[#0F172A]">
                       {locale === 'ar' ? 'القواعد' : 'Competition Rules'}
                     </div>
@@ -790,14 +790,14 @@ export function DiscoveryPage() {
                 <h3 className="text-xs font-semibold text-[#0F172A]">
                   {locale === 'ar' ? 'معايير التحكيم' : 'Judging Rubric'}
                 </h3>
-                <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+                <div className="divide-y divide-[#DBEAFE] rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]">
                   {selected.rubric.map((r) => (
                     <div key={r.id} className="p-3 flex items-center justify-between gap-3 text-xs">
                       <div>
                         <div className="font-semibold text-[#0F172A]">{r.name}</div>
                         <div className="text-[#64748B]">{r.description}</div>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums text-[#0284C7]">
+                      <span className="font-mono font-semibold tabular-nums text-[#2563EB]">
                         {r.weight}%
                       </span>
                     </div>
@@ -810,7 +810,7 @@ export function DiscoveryPage() {
             {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
             {selectedReg && (
-              <div className="rounded-xl border border-[#BAE6FD] bg-[#E0F2FE]/60 p-3 text-xs font-medium text-[#0F172A] space-y-2.5">
+              <div className="rounded-xl border border-[#60A5FA] bg-[#DBEAFE]/60 p-3 text-xs font-medium text-[#0F172A] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1.5">
                     <span>
@@ -838,19 +838,19 @@ export function DiscoveryPage() {
                       <div className="flex flex-wrap gap-2 pt-1">
                         <Link
                           to="/app/builder"
-                          className="rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:brightness-110"
+                          className="rounded-full bg-gradient-to-r from-[#3B82F6] to-[#4F46E5] px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:brightness-110"
                         >
                           {locale === 'ar' ? 'مساحة البناء' : 'Builder Workspace'}
                         </Link>
                         <Link
                           to="/app/teams"
-                          className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                          className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
                         >
                           {locale === 'ar' ? 'الفرق' : 'Teams'}
                         </Link>
                         <Link
                           to="/app/submissions"
-                          className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                          className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
                         >
                           {locale === 'ar' ? 'التسليمات' : 'Submissions'}
                         </Link>
@@ -866,7 +866,7 @@ export function DiscoveryPage() {
                           type="button"
                           disabled={submitting}
                           onClick={() => void handleConfirmPendingReg(selectedReg, selected)}
-                          className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:bg-emerald-500 disabled:opacity-50"
+                          className="rounded-full bg-gradient-to-r from-[#2563EB] to-[#4F46E5] px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] hover:brightness-110 disabled:opacity-50"
                         >
                           {locale === 'ar' ? 'تأكيد وتفعيل' : 'Confirm & Activate'}
                         </button>
@@ -877,7 +877,7 @@ export function DiscoveryPage() {
                           type="button"
                           disabled={submitting}
                           onClick={() => setConfirmWithdrawRegId(selectedReg.id)}
-                          className="rounded-full border border-amber-300 bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50"
+                          className="rounded-full border border-[#7C3AED]/35 bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#7C3AED] hover:bg-[#EDE9FE]/60"
                         >
                           {locale === 'ar' ? 'سحب التسجيل' : 'Withdraw'}
                         </button>
@@ -895,7 +895,7 @@ export function DiscoveryPage() {
                   </div>
                 </div>
                 {confirmWithdrawRegId === selectedReg.id && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-3 text-[11px] text-[#4C1D95] flex flex-wrap items-center justify-between gap-2">
                     <span>
                       {selectedReg.status === 'approved'
                         ? locale === 'ar'
@@ -910,7 +910,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleWithdraw(selectedReg)}
-                        className="rounded-full bg-amber-600 px-3 py-1 font-semibold text-[#FFFFFF] hover:bg-amber-700 disabled:opacity-50"
+                        className="rounded-full bg-[#7C3AED] px-3 py-1 font-semibold text-[#FFFFFF] hover:bg-[#6D28D9] disabled:opacity-50"
                       >
                         {locale === 'ar' ? 'تأكيد السحب' : 'Confirm Withdraw'}
                       </button>
@@ -918,7 +918,7 @@ export function DiscoveryPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => setConfirmWithdrawRegId(null)}
-                        className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                        className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1 font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
                       >
                         {t.common.cancel}
                       </button>
@@ -929,7 +929,7 @@ export function DiscoveryPage() {
             )}
 
             {!canSelfRegisterSelected && !selectedReg && (
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {isSelectedOwnOrganizer
                     ? locale === 'ar'
@@ -948,7 +948,7 @@ export function DiscoveryPage() {
             )}
 
             {canShowRegistrationForm && (
-              <div className="space-y-3 border-t border-[#E2E8F0] pt-4">
+              <div className="space-y-3 border-t border-[#DBEAFE] pt-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#64748B] mb-1">

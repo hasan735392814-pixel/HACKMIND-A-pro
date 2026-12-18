@@ -77,13 +77,13 @@ export function HumanScoringPanel({
 
   return (
     <section className={`${CARD_CLS} p-4 sm:p-5 space-y-5`}>
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#DBEAFE] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             {isLocked ? (
-              <Lock className="h-4 w-4 text-emerald-600 shrink-0" />
+              <Lock className="h-4 w-4 text-[#2563EB] shrink-0" />
             ) : (
-              <ShieldCheck className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+              <ShieldCheck className="h-4 w-4 text-[#3B82F6] shrink-0" />
             )}
             <h2 className="text-sm font-semibold text-[#0F172A]">
               {isCustomRubric
@@ -102,7 +102,7 @@ export function HumanScoringPanel({
           </p>
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#64748B] pt-0.5">
             <span className="inline-flex items-center gap-1">
-              <Cloud className="h-3.5 w-3.5 text-[#0EA5E9]" />
+              <Cloud className="h-3.5 w-3.5 text-[#3B82F6]" />
               <span>
                 {evaluation.syncState === 'synced'
                   ? isAr
@@ -122,7 +122,7 @@ export function HumanScoringPanel({
               </span>
             </span>
             {evaluation.convertedFromScale === '0_to_10' && (
-              <span className="text-amber-700">
+              <span className="text-[#7C3AED]">
                 {isAr
                   ? 'تم تحويل الدرجات التاريخية (0–10) غير تدميرياً إلى مقياس 0–100'
                   : 'Historical 0–10 scores normalized non-destructively to 0–100'}
@@ -168,8 +168,8 @@ export function HumanScoringPanel({
       )}
 
       {evaluation.needsFinalizingRecovery && !isLocked && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+        <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-3 text-xs text-[#4C1D95] flex items-start gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#7C3AED]" />
           <span>
             {isAr
               ? 'انقطعت عملية الإرسال النهائي السابقة قبل الاكتمال. تم استرجاع الدرجات المحفوظة في Firestore — راجعها ثم اضغط "اعتماد النتيجة النهائية الرسمية" أو "حفظ المسودة".'
@@ -179,7 +179,7 @@ export function HumanScoringPanel({
       )}
 
       {!canApproveAsJudge && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
+        <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 text-xs text-[#64748B]">
           {isAr
             ? 'للقراءة فقط: يجب قبول تكليف التحكيم لهذا المشروع دون تعارض مصالح قبل إدخال أو اعتماد الدرجات.'
             : 'Read-only preview: an accepted, unconflicted judge assignment covering this submission is required to submit official evaluations.'}
@@ -187,8 +187,8 @@ export function HumanScoringPanel({
       )}
 
       {isHackathonClosed && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 flex items-center gap-2">
-          <Lock className="h-4 w-4 shrink-0 text-amber-600" />
+        <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-3 text-xs text-[#4C1D95] flex items-center gap-2">
+          <Lock className="h-4 w-4 shrink-0 text-[#7C3AED]" />
           <span>
             {isAr
               ? 'التحكيم مغلق: هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، ولا يمكن تعديل الدرجات أو إرسال تقييمات جديدة.'
@@ -198,7 +198,7 @@ export function HumanScoringPanel({
       )}
 
       {isEvaluationApproved && (
-        <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
+        <div className="flex items-center gap-2 text-xs font-medium text-[#2563EB]">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>
             {isAr
@@ -210,16 +210,16 @@ export function HumanScoringPanel({
 
       {/* Submission-level Conflict of Interest Declaration */}
       {onToggleCoi && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 space-y-2.5">
           <label className="flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer">
             <input
               type="checkbox"
               checked={isCoi}
               disabled={isLocked || !canApproveAsJudge || saving}
               onChange={(e) => onToggleCoi(e.target.checked)}
-              className="accent-[#6366F1]"
+              className="accent-[#4F46E5]"
             />
-            <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
+            <ShieldAlert className="h-4 w-4 text-[#7C3AED] shrink-0" />
             <span>
               {isAr
                 ? 'الإبلاغ عن تعارض مصالح لهذا التسليم (يُستبعد من الترتيب دون درجات)'
@@ -237,14 +237,14 @@ export function HumanScoringPanel({
                   ? 'اشرح سبب تعارض المصالح (مطلوب)...'
                   : 'Describe the conflict of interest reason (required)...'
               }
-              className="w-full rounded-xl border border-amber-300 bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-amber-400/40 disabled:opacity-60"
+              className="w-full rounded-xl border border-[#7C3AED]/40 bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 disabled:opacity-60"
             />
           )}
         </div>
       )}
 
       {!isCoi && (
-        <div className="divide-y divide-[#E2E8F0]">
+        <div className="divide-y divide-[#DBEAFE]">
           {criteriaDefs.map((def) => {
             const entry = evaluation.criteria[def.id] || {
               criterionId: def.id,
@@ -265,7 +265,7 @@ export function HumanScoringPanel({
                       <h3 className="text-sm font-semibold text-[#0F172A]">
                         {isAr ? def.nameAr : def.name}
                       </h3>
-                      <span className="font-mono tabular-nums text-xs font-semibold rounded-full bg-[#E0F2FE] px-2 py-0.5 text-[#0284C7]">
+                      <span className="font-mono tabular-nums text-xs font-semibold rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[#2563EB]">
                         {def.weightPercent}%
                       </span>
                     </div>
@@ -310,14 +310,14 @@ export function HumanScoringPanel({
                               onScoreChange(def.id, Math.max(0, Math.min(100, parsed)));
                             }
                           }}
-                          className="w-24 min-h-[44px] sm:min-h-[38px] rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 font-mono text-sm tabular-nums text-[#0F172A] focus:border-[#0EA5E9] focus:outline-none disabled:opacity-60"
+                          className="w-24 min-h-[44px] sm:min-h-[38px] rounded-xl border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1.5 font-mono text-sm tabular-nums text-[#0F172A] focus:border-[#3B82F6] focus:outline-none disabled:opacity-60"
                         />
                         {!isLocked && canApproveAsJudge && numericVal !== null && (
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() => onScoreChange(def.id, null)}
-                            className="min-h-[44px] sm:min-h-[38px] rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#64748B] hover:border-[#0EA5E9]/50 hover:text-[#0F172A] disabled:opacity-50"
+                            className="min-h-[44px] sm:min-h-[38px] rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#64748B] hover:border-[#3B82F6]/50 hover:text-[#0F172A] disabled:opacity-50"
                           >
                             {isAr ? 'مسح' : 'Clear'}
                           </button>
@@ -328,7 +328,7 @@ export function HumanScoringPanel({
                       <div className="text-[11px] text-[#64748B]">
                         {isAr ? 'المساهمة الموزونة' : 'Weighted'}
                       </div>
-                      <div className="font-mono text-sm font-semibold tabular-nums text-[#0284C7] py-1.5">
+                      <div className="font-mono text-sm font-semibold tabular-nums text-[#2563EB] py-1.5">
                         +{contribution}
                       </div>
                     </div>
@@ -355,7 +355,7 @@ export function HumanScoringPanel({
         </div>
       )}
 
-      <div className="border-t border-[#E2E8F0] pt-4 space-y-2">
+      <div className="border-t border-[#DBEAFE] pt-4 space-y-2">
         <label className="block text-xs font-medium text-[#64748B]">
           {isAr ? 'ملاحظات المحكم العامة' : 'Overall Human Judge Comments'}
         </label>
@@ -378,7 +378,7 @@ export function HumanScoringPanel({
           role={actionFeedback.type === 'error' ? 'alert' : 'status'}
           className={`text-xs font-medium ${
             actionFeedback.type === 'ok'
-              ? 'text-emerald-700'
+              ? 'text-[#2563EB]'
               : 'text-rose-700'
           }`}
         >
@@ -392,7 +392,7 @@ export function HumanScoringPanel({
           onClick={onExportAuditJson}
           className={BTN_SECONDARY_CLS}
         >
-          <Download className="h-3.5 w-3.5 text-[#0EA5E9]" />
+          <Download className="h-3.5 w-3.5 text-[#3B82F6]" />
           <span>{isAr ? 'تصدير سجل التحكيم JSON' : 'Export Evidence & Score JSON'}</span>
         </button>
 
@@ -403,7 +403,7 @@ export function HumanScoringPanel({
             onClick={onSaveDraft}
             className={BTN_SECONDARY_CLS}
           >
-            <Save className="h-3.5 w-3.5 text-[#6366F1]" />
+            <Save className="h-3.5 w-3.5 text-[#4F46E5]" />
             <span>{saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ المسودة' : 'Save Draft'}</span>
           </button>
 
@@ -411,7 +411,7 @@ export function HumanScoringPanel({
             type="button"
             disabled={!canFinalize}
             onClick={onApproveOfficial}
-            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] px-5 py-2 text-xs font-semibold hover:brightness-105 shadow-[0_6px_18px_-4px_rgba(14,165,233,0.45)] disabled:opacity-50 transition-all"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] px-5 py-2 text-xs font-semibold hover:brightness-105 shadow-[0_8px_20px_-4px_rgba(37,99,235,0.40)] disabled:opacity-50 transition-all"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>

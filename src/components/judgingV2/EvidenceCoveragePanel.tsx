@@ -42,13 +42,13 @@ type StatusFilter = 'ALL' | EvidenceStatus;
 function statusColorClass(status: EvidenceStatus): string {
   switch (status) {
     case 'VERIFIED':
-      return 'text-emerald-700';
+      return 'text-[#2563EB]';
     case 'PARTIALLY_VERIFIED':
-      return 'text-[#0284C7]';
+      return 'text-[#4F46E5]';
     case 'FAILED':
       return 'text-rose-700';
     default:
-      return 'text-amber-700';
+      return 'text-[#7C3AED]';
   }
 }
 
@@ -73,7 +73,7 @@ export function EvidenceCoveragePanel({
   if (!bundle) {
     return (
       <section className={`${CARD_CLS} p-6 text-center space-y-2`}>
-        <FileCode2 className="h-6 w-6 text-[#0EA5E9] mx-auto" />
+        <FileCode2 className="h-6 w-6 text-[#3B82F6] mx-auto" />
         <h3 className="text-sm font-semibold text-[#0F172A]">
           {isAr ? 'لم يتم جمع حزمة الأدلة بعد' : 'No Evidence Bundle Collected Yet'}
         </h3>
@@ -161,7 +161,7 @@ export function EvidenceCoveragePanel({
     <div className="space-y-5">
       {/* Repository Coverage & Epistemic Rules */}
       <section className={`${CARD_CLS} p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DBEAFE] pb-3">
           <div className="space-y-0.5">
             <h2 className="text-sm font-semibold text-[#0F172A]">
               {isAr ? 'تغطية المستودع والأدلة المستخلصة' : 'Repository Coverage & Verifiable Evidence'}
@@ -189,9 +189,9 @@ export function EvidenceCoveragePanel({
                 type="button"
                 disabled={isCollecting}
                 onClick={onInspectAdditional}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#0284C7] hover:border-[#0EA5E9] hover:bg-[#F8FAFC] disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#2563EB] hover:border-[#3B82F6] hover:bg-[#EFF6FF] disabled:opacity-50 transition-colors"
               >
-                <RefreshCw className={`h-3.5 w-3.5 text-[#0EA5E9] ${isCollecting ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 text-[#3B82F6] ${isCollecting ? 'animate-spin' : ''}`} />
                 <span>
                   {isAr
                     ? 'فحص الملفات المتبقية وتوسيع المقتطعة (0 Gemini)'
@@ -216,7 +216,7 @@ export function EvidenceCoveragePanel({
         <p className="text-xs text-[#64748B]">{coverage.note}</p>
 
         {preservedVersions.length > 0 && (
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] font-mono text-[#64748B]">
+          <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-2 text-[11px] font-mono text-[#64748B]">
             {isAr
               ? `تم حفظ ${preservedVersions.length} نسخة سابقة/متعارضة في السجل (النشطة حالياً: ${activeCollectorVersion}): `
               : `Preserved ${preservedVersions.length} superseded/legacy version(s) cleanly (Active: ${activeCollectorVersion}): `}
@@ -232,10 +232,10 @@ export function EvidenceCoveragePanel({
 
         {/* Server Endpoints vs Client-Side API Helpers */}
         {(apiEndpointsDetected.length > 0 || clientApiHelpersDetected.length > 0) && (
-          <div className="border-t border-[#E2E8F0] pt-3 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="border-t border-[#DBEAFE] pt-3 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="space-y-1.5">
               <div className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                <Server className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                <Server className="h-3.5 w-3.5 text-[#3B82F6]" />
                 <span>
                   {isAr ? 'نقاط النهاية الخادمية / Edge Functions' : 'Server API Endpoints & Edge Functions'} (
                   <span className="font-mono tabular-nums">{apiEndpointsDetected.length}</span>)
@@ -258,7 +258,7 @@ export function EvidenceCoveragePanel({
 
             <div className="space-y-1.5">
               <div className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5 text-[#6366F1]" />
+                <Globe className="h-3.5 w-3.5 text-[#4F46E5]" />
                 <span>
                   {isAr ? 'دوال اتصال عميل (ليست خادماً)' : 'Client-Side API Helpers (Browser Fetch — Not Server Routes)'} (
                   <span className="font-mono tabular-nums">{clientApiHelpersDetected.length}</span>)
@@ -283,7 +283,7 @@ export function EvidenceCoveragePanel({
 
         {/* Itemized Skipped Source Files vs Excluded Non-Source Files (Reconciled 1-to-1) */}
         {(skippedFilesList.length > 0 || totalExcludedNonSourcePaths > 0) && skippedBreakdown && (
-          <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
+          <div className="border-t border-[#DBEAFE] pt-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] font-mono tabular-nums text-[#64748B] space-y-0.5">
                 <div>
@@ -304,7 +304,7 @@ export function EvidenceCoveragePanel({
               <button
                 type="button"
                 onClick={() => setShowSkippedDetails((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#0EA5E9] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline"
               >
                 <span>
                   {showSkippedDetails
@@ -331,8 +331,8 @@ export function EvidenceCoveragePanel({
                     onClick={() => setPathListTab('skipped')}
                     className={`rounded-full px-3 py-1 transition-all ${
                       pathListTab === 'skipped'
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] font-semibold shadow-sm'
-                        : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A]'
+                        ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] font-semibold shadow-sm'
+                        : 'border border-[#DBEAFE] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A]'
                     }`}
                   >
                     {isAr
@@ -344,8 +344,8 @@ export function EvidenceCoveragePanel({
                     onClick={() => setPathListTab('excluded')}
                     className={`rounded-full px-3 py-1 transition-all ${
                       pathListTab === 'excluded'
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] font-semibold shadow-sm'
-                        : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A]'
+                        ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] font-semibold shadow-sm'
+                        : 'border border-[#DBEAFE] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A]'
                     }`}
                   >
                     {isAr
@@ -354,23 +354,23 @@ export function EvidenceCoveragePanel({
                   </button>
                 </div>
 
-                <div className="max-h-56 overflow-y-auto rounded-xl border border-[#E2E8F0]">
+                <div className="max-h-56 overflow-y-auto rounded-xl border border-[#DBEAFE]">
                   <table className="w-full text-start text-[11px] font-mono">
-                    <thead className="bg-[#F8FAFC] text-[#64748B]">
+                    <thead className="bg-[#EFF6FF] text-[#64748B]">
                       <tr>
                         <th className="py-1.5 px-2.5 text-start">{isAr ? 'المسار' : 'Path'}</th>
                         <th className="py-1.5 px-2.5 text-start">{isAr ? 'التصنيف / السبب' : 'Reason'}</th>
                         <th className="py-1.5 px-2.5 text-end">{isAr ? 'الحجم' : 'Bytes'}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
+                    <tbody className="divide-y divide-[#DBEAFE]">
                       {(pathListTab === 'skipped'
                         ? skippedFilesList
                         : [...excludedDocsList, ...excludedBinaryAndLockList]
                       ).map((sf) => (
                         <tr key={`${pathListTab}_${sf.path}_${sf.reason}`}>
                           <td className="py-1 px-2.5 text-[#0F172A]">{sf.path}</td>
-                          <td className="py-1 px-2.5 text-amber-700">{sf.reason}</td>
+                          <td className="py-1 px-2.5 text-[#7C3AED]">{sf.reason}</td>
                           <td className="py-1 px-2.5 text-end tabular-nums text-[#64748B]">
                             {sf.sizeBytes ?? '-'}
                           </td>
@@ -384,10 +384,10 @@ export function EvidenceCoveragePanel({
           </div>
         )}
 
-        <ul className="border-t border-[#E2E8F0] pt-3 space-y-1 text-[11px] text-[#64748B]">
+        <ul className="border-t border-[#DBEAFE] pt-3 space-y-1 text-[11px] text-[#64748B]">
           {epistemicNotices.map((notice) => (
             <li key={notice} className="flex items-start gap-1.5">
-              <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#0EA5E9]" />
+              <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#3B82F6]" />
               <span>{notice}</span>
             </li>
           ))}
@@ -399,7 +399,7 @@ export function EvidenceCoveragePanel({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0F172A] flex items-center gap-1.5">
-              <FlaskConical className="h-4 w-4 text-[#0EA5E9]" />
+              <FlaskConical className="h-4 w-4 text-[#3B82F6]" />
               <span>{isAr ? 'التحقق من الاختبارات المنفّذة' : 'Executed Test Verification'}</span>
             </h3>
             <span className={`text-xs font-mono font-semibold ${statusColorClass(testVerification.status)}`}>
@@ -441,10 +441,10 @@ export function EvidenceCoveragePanel({
           </div>
         </div>
 
-        <div className="space-y-3 border-t lg:border-t-0 lg:border-s border-[#E2E8F0] pt-4 lg:pt-0 lg:ps-6">
+        <div className="space-y-3 border-t lg:border-t-0 lg:border-s border-[#DBEAFE] pt-4 lg:pt-0 lg:ps-6">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0F172A] flex items-center gap-1.5">
-              <Globe className="h-4 w-4 text-[#6366F1]" />
+              <Globe className="h-4 w-4 text-[#4F46E5]" />
               <span>{isAr ? 'فحص التطبيق العام ومسارات المستخدم' : 'Public App Probe & Observable Workflows'}</span>
             </h3>
             <span className={`text-xs font-mono font-semibold ${statusColorClass(publicAppProbe.reachabilityStatus)}`}>
@@ -465,7 +465,7 @@ export function EvidenceCoveragePanel({
                   href={publicAppProbe.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[#0EA5E9] hover:underline"
+                  className="inline-flex items-center gap-1 text-[#2563EB] hover:underline"
                 >
                   <span>{isAr ? 'فتح الرابط العام' : 'Open Public URL'}</span>
                   <ExternalLink className="h-3 w-3" />
@@ -475,7 +475,7 @@ export function EvidenceCoveragePanel({
           </div>
           <p className="text-xs text-[#64748B]">{publicAppProbe.summary}</p>
 
-          <div className="space-y-2 pt-1 divide-y divide-[#E2E8F0]">
+          <div className="space-y-2 pt-1 divide-y divide-[#DBEAFE]">
             {workflowChecks.map((wf) => (
               <div key={wf.id} className="pt-2 first:pt-0 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -492,8 +492,8 @@ export function EvidenceCoveragePanel({
                           onClick={() => onUpdateWorkflowCheck(wf.id, st, wf.notes)}
                           className={`rounded-full px-2.5 py-0.5 transition-all disabled:opacity-50 ${
                             wf.status === st
-                              ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] font-semibold'
-                              : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                              ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] font-semibold'
+                              : 'text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                           }`}
                         >
                           {st === 'PARTIALLY_VERIFIED' ? 'PARTIAL' : st}
@@ -518,7 +518,7 @@ export function EvidenceCoveragePanel({
 
       {/* Filterable Evidence Findings Table */}
       <section className={`${CARD_CLS} p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DBEAFE] pb-3">
           <h3 className="text-sm font-semibold text-[#0F172A]">
             {isAr ? 'سجل الأدلة والملفات المستشهد بها' : 'Evidence Ledger & Line-Cited Findings'}
           </h3>
@@ -531,8 +531,8 @@ export function EvidenceCoveragePanel({
                   onClick={() => setStatusFilter(f)}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-mono font-medium transition-all ${
                     statusFilter === f
-                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
-                      : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                      ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] shadow-sm'
+                      : 'text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                   }`}
                 >
                   {f}
@@ -545,16 +545,16 @@ export function EvidenceCoveragePanel({
         <div className="overflow-x-auto">
           <table className="w-full text-start text-xs">
             <thead>
-              <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+              <tr className="border-b border-[#DBEAFE] text-[#64748B]">
                 <th className="py-2 pe-4 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
                 <th className="py-2 pe-4 text-start font-medium">{isAr ? 'الدليل' : 'Finding'}</th>
                 <th className="py-2 pe-4 text-start font-medium">{isAr ? 'المصدر والأسطر' : 'Source & Lines'}</th>
                 <th className="py-2 text-start font-medium">{isAr ? 'التفاصيل' : 'Detail'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-[#DBEAFE]">
               {filteredFindings.map((finding) => (
-                <tr key={finding.id} className="align-top hover:bg-[#F8FAFC] transition-colors">
+                <tr key={finding.id} className="align-top hover:bg-[#EFF6FF] transition-colors">
                   <td className="py-2.5 pe-4 whitespace-nowrap font-mono font-semibold">
                     <span className={`inline-flex items-center gap-1 ${statusColorClass(finding.status)}`}>
                       {finding.status === 'VERIFIED' ? (
@@ -576,7 +576,7 @@ export function EvidenceCoveragePanel({
                   <td className="py-2.5 pe-4 font-mono text-[#64748B]">
                     <div>{finding.sourceLabel}</div>
                     {finding.lineRange && (
-                      <div className="text-[11px] text-[#0284C7] tabular-nums">
+                      <div className="text-[11px] text-[#2563EB] tabular-nums">
                         {finding.lineRange}
                       </div>
                     )}
@@ -584,7 +584,7 @@ export function EvidenceCoveragePanel({
                   <td className="py-2.5 text-[#64748B]">
                     <div>{finding.detail}</div>
                     {finding.snippet && (
-                      <pre className="mt-1 overflow-x-auto rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1.5 font-mono text-[11px] text-[#0F172A]">
+                      <pre className="mt-1 overflow-x-auto rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] px-2.5 py-1.5 font-mono text-[11px] text-[#0F172A]">
                         {finding.snippet}
                       </pre>
                     )}

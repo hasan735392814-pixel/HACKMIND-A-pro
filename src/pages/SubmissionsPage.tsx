@@ -580,10 +580,10 @@ function SubmissionsPageInner() {
                   key={sub.id}
                   type="button"
                   onClick={() => loadSubmissionForEdit(sub)}
-                  className={`w-full text-start rounded-[18px] border p-4 space-y-1.5 min-h-[44px] transition-all ${
+                  className={`w-full text-start rounded-[20px] border p-4 space-y-1.5 min-h-[44px] transition-all ${
                     editingSub?.id === sub.id
-                      ? 'border-[#0EA5E9] bg-[#E0F2FE]/60 shadow-sm'
-                      : `${CARD_CLS} hover:border-[#0EA5E9]/60`
+                      ? 'border-[#2563EB] bg-[#DBEAFE]/60 shadow-sm'
+                      : `${CARD_CLS} hover:border-[#2563EB]/60`
                   }`}
                 >
                   <StatusChip tone={subTone}>
@@ -606,9 +606,9 @@ function SubmissionsPageInner() {
           className={`lg:col-span-8 ${CARD_CLS} p-5 sm:p-6 space-y-4`}
         >
           {selectedHackObj && (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#0F172A]">{selectedHackObj.title}</span>
-              <span className="font-mono text-[#0284C7] tabular-nums">
+              <span className="font-mono text-[#2563EB] tabular-nums">
                 {locale === 'ar' ? 'موعد التسليم:' : 'Due:'}{' '}
                 {selectedHackObj.submissionDeadline || (locale === 'ar' ? 'مفتوح' : 'Open')}
               </span>

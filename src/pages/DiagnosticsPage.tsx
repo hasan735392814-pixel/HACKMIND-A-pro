@@ -549,7 +549,7 @@ export function DiagnosticsPage() {
         aria-label={isAr ? 'تشخيصات النظام ووقت التشغيل' : 'System-Wide Runtime Diagnostics'}
         className="space-y-4"
       >
-        <div className="border-b border-[#E2E8F0] pb-2">
+        <div className="border-b border-[#DBEAFE] pb-2">
           <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-[#0F172A]">
             {isAr ? 'أولاً: تشخيصات النظام ووقت التشغيل (عامة للبيئة)' : 'System-Wide Runtime Diagnostics'}
           </h2>
@@ -571,14 +571,14 @@ export function DiagnosticsPage() {
               {fbConfig.appId || 'unset'}
             </div>
             {!fbConfig.configured && (
-              <p className="text-amber-600">
+              <p className="text-[#7C3AED]">
                 {isAr
                   ? `متغيرات البيئة المطلوبة في .env.local غير مضبوطة: ${fbConfig.missingKeys.join(', ')}`
                   : `Missing env vars in .env.local: ${fbConfig.missingKeys.join(', ')}`}
               </p>
             )}
             {fbConfig.appIdMismatch && (
-              <p className="text-amber-600">
+              <p className="text-[#7C3AED]">
                 {isAr
                   ? `تنبيه: App ID الفعلي (${fbConfig.appId}) يختلف عن appletConfig (${fbConfig.appletConfigAppId}).`
                   : `Note: Active VITE_FIREBASE_APP_ID (${fbConfig.appId}) differs from appletConfig (${fbConfig.appletConfigAppId}).`}
@@ -593,10 +593,10 @@ export function DiagnosticsPage() {
             )}
           </div>
           <span
-            className={`font-mono font-semibold px-2.5 py-1 rounded whitespace-nowrap ${
+            className={`font-mono font-semibold px-3 py-1 rounded-full whitespace-nowrap ${
               fbConfig.configured
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#38BDF8]/45'
+                : 'bg-[#EDE9FE]/70 text-[#7C3AED] border border-[#7C3AED]/30'
             }`}
           >
             {fbConfig.configured
@@ -613,7 +613,7 @@ export function DiagnosticsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className={`${CARD_CLS} p-4 space-y-1`}>
             <div className="text-xs text-[#64748B]">{t.ai.localAvailability}</div>
-            <div className="font-mono text-sm font-bold text-[#0284C7]">
+            <div className="font-mono text-sm font-bold text-[#2563EB]">
               {capability ? capability.localAvailability : isAr ? 'جارٍ الفحص...' : 'Checking...'}
             </div>
             <p className="text-[11px] text-[#64748B]">
@@ -670,7 +670,7 @@ export function DiagnosticsPage() {
                 disabled={appCheckProbing}
                 aria-busy={appCheckProbing}
                 onClick={() => void runLiveAppCheckProbe()}
-                className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] px-2.5 py-0.5 text-[10px] font-semibold hover:bg-[#F8FAFC] hover:border-[#0EA5E9] disabled:opacity-50 whitespace-nowrap transition-colors"
+                className="rounded-full border border-[#DBEAFE] bg-white/90 text-[#0F172A] px-2.5 py-0.5 text-[10px] font-semibold hover:bg-[#EFF6FF] hover:border-[#3B82F6] disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 {appCheckProbing
                   ? isAr
@@ -697,7 +697,7 @@ export function DiagnosticsPage() {
               <p
                 className={`text-[10px] font-mono ${
                   appCheckProbe.ok
-                    ? 'text-emerald-600'
+                    ? 'text-[#2563EB]'
                     : 'text-rose-600'
                 }`}
               >
@@ -719,7 +719,7 @@ export function DiagnosticsPage() {
                 ? 'بروتوكول التحقق الحقيقي من Gemini Nano على Desktop Chrome'
                 : 'Live Desktop Chrome Gemini Nano Verification Protocol'}
             </h3>
-            <span className="font-mono text-[10px] text-[#0284C7]">
+            <span className="font-mono text-[10px] text-[#2563EB]">
               {capability?.modelIdentityVerificationNote ||
                 (isAr
                   ? 'واجهة window.LanguageModel لا تكشف رقم إصدار Nano تلقائياً'
@@ -773,7 +773,7 @@ export function DiagnosticsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+            <div className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/60 p-3 space-y-1">
               <div className="text-[#64748B]">
                 {isAr ? 'المشروع والمسار' : 'Project & Collection Path'}
               </div>
@@ -789,11 +789,11 @@ export function DiagnosticsPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+            <div className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/60 p-3 space-y-1">
               <div className="text-[#64748B]">
                 {isAr ? 'عدد المستندات وتوزيع الحالات' : 'Retrieved Docs & Status Distribution'}
               </div>
-              <div className="font-mono font-semibold text-[#0284C7] tabular-nums">
+              <div className="font-mono font-semibold text-[#2563EB] tabular-nums">
                 {diagLoading
                   ? '...'
                   : `total=${firestoreDiag?.retrievedCount ?? 0} (published=${firestoreDiag?.statusDistribution.published ?? 0}, judging=${firestoreDiag?.statusDistribution.judging ?? 0}, completed=${firestoreDiag?.statusDistribution.completed ?? 0})`}
@@ -801,7 +801,7 @@ export function DiagnosticsPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1">
+          <div className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/60 p-3 text-xs space-y-1">
             <div className="text-[#64748B] font-semibold">
               {isAr ? 'أخطاء تنفيذ الاستعلامات' : 'Query Execution Errors'}
             </div>
@@ -810,7 +810,7 @@ export function DiagnosticsPage() {
                 {isAr ? 'جارٍ الفحص...' : 'Probing...'}
               </span>
             ) : !firestoreDiag || firestoreDiag.queryErrors.length === 0 ? (
-              <span className="font-mono text-emerald-600">
+              <span className="font-mono text-[#2563EB]">
                 {isAr ? 'لا توجد أخطاء (نجح الاستعلام)' : 'None (all status queries succeeded)'}
               </span>
             ) : (
@@ -831,7 +831,7 @@ export function DiagnosticsPage() {
         }
         className="space-y-4"
       >
-        <div className="border-b border-[#E2E8F0] pb-2">
+        <div className="border-b border-[#DBEAFE] pb-2">
           <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-[#0F172A]">
             {isAr
               ? 'ثانياً: تشخيصات الحساب الحالي وسجلاته التاريخية'
@@ -879,7 +879,7 @@ export function DiagnosticsPage() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div className={`${CARD_CLS} p-4`}>
             <div className="text-xs text-[#64748B]">{t.ai.localCount}</div>
-            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0284C7]">
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#2563EB]">
               {summary.totalLocalExecutions}
             </div>
           </div>
@@ -943,7 +943,7 @@ export function DiagnosticsPage() {
                   setClearFeedback(null);
                   setClearConfirmOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-1.5 text-xs text-[#0F172A] hover:border-rose-300 hover:text-rose-600 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white/90 px-3.5 py-1.5 text-xs text-[#0F172A] hover:border-rose-300 hover:text-rose-600 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>{isAr ? 'مسح سجلي المحلي' : 'Clear My Local History'}</span>
@@ -955,9 +955,9 @@ export function DiagnosticsPage() {
             <div
               role="region"
               aria-label={isAr ? 'تأكيد مسح السجل المحلي' : 'Confirm clearing local history'}
-              className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
             >
-              <span className="text-amber-800">
+              <span className="text-[#4C1D95]">
                 {isAr
                   ? `هل تريد مسح سجل المتصفح المحلي للحساب (${currentUid}) فقط؟ لن تتأثر الحسابات الأخرى.`
                   : `Clear local browser history for account (${currentUid}) only? Other accounts are unaffected.`}
@@ -966,14 +966,14 @@ export function DiagnosticsPage() {
                 <button
                   type="button"
                   onClick={handleConfirmClearHistory}
-                  className="rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:bg-red-500"
+                  className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:bg-rose-500"
                 >
                   {isAr ? 'تأكيد المسح' : 'Confirm Clear'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setClearConfirmOpen(false)}
-                  className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="rounded-full border border-[#DBEAFE] bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#EFF6FF]"
                 >
                   {isAr ? 'إلغاء' : 'Cancel'}
                 </button>
@@ -984,7 +984,7 @@ export function DiagnosticsPage() {
           {storageStatus.warningMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+              className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 px-3 py-2 text-xs text-[#4C1D95]"
             >
               {storageStatus.warningMessage}
             </div>
@@ -1003,7 +1003,7 @@ export function DiagnosticsPage() {
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+              className="rounded-xl border border-[#38BDF8]/45 bg-[#EFF6FF] px-3 py-2 text-xs text-[#2563EB]"
             >
               {clearFeedback}
             </div>
@@ -1023,7 +1023,7 @@ export function DiagnosticsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                  <tr className="border-b border-[#DBEAFE] bg-[#EFF6FF]/60 text-[#64748B]">
                     <th className="py-2.5 px-3 text-start">{isAr ? 'الوقت' : 'Time'}</th>
                     <th className="py-2.5 px-3 text-start">{isAr ? 'المهمة' : 'Task'}</th>
                     <th className="py-2.5 px-3 text-start">{isAr ? 'الوضع المطلوب' : 'Requested Mode'}</th>
@@ -1034,7 +1034,7 @@ export function DiagnosticsPage() {
                 </thead>
                 <tbody>
                   {summary.recentLogs.map((log) => (
-                    <tr key={log.id} className="border-b border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors">
+                    <tr key={log.id} className="border-b border-[#DBEAFE] hover:bg-[#EFF6FF]/60 transition-colors">
                       <td className="py-2.5 px-3 font-mono tabular-nums text-[#64748B]">
                         {new Date(log.executedAt).toLocaleTimeString()}
                       </td>
@@ -1056,7 +1056,7 @@ export function DiagnosticsPage() {
                       <td className="py-2.5 px-3 font-mono text-[#64748B] max-w-[200px] truncate">
                         {log.modelIdentifier}
                       </td>
-                      <td className="py-2.5 px-3 text-end font-mono tabular-nums text-[#0284C7]">{log.durationMs} ms</td>
+                      <td className="py-2.5 px-3 text-end font-mono tabular-nums text-[#2563EB]">{log.durationMs} ms</td>
                     </tr>
                   ))}
                 </tbody>

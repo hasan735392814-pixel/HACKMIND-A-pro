@@ -12,13 +12,13 @@ function renderStatusText(status: EligibilityStatus, isAr: boolean) {
     case 'PASS':
       return {
         label: isAr ? 'مستوفى (PASS)' : 'PASS',
-        cls: 'text-emerald-600',
+        cls: 'text-[#2563EB]',
         Icon: CheckCircle2
       };
     case 'FAIL':
       return {
         label: isAr ? 'غير مستوفى (FAIL)' : 'FAIL',
-        cls: 'text-[#EF4444]',
+        cls: 'text-rose-600',
         Icon: XCircle
       };
     case 'NOT_APPLICABLE':
@@ -30,7 +30,7 @@ function renderStatusText(status: EligibilityStatus, isAr: boolean) {
     default:
       return {
         label: isAr ? 'غير موثّق' : 'UNVERIFIED',
-        cls: 'text-amber-600',
+        cls: 'text-[#7C3AED]',
         Icon: HelpCircle
       };
   }
@@ -41,7 +41,7 @@ export function EligibilitySection({ locale, report }: Props) {
 
   return (
     <section className={`${CARD_CLS} p-5 space-y-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DBEAFE] pb-3">
         <div>
           <h2 className="text-sm font-semibold text-[#0F172A]">
             {isAr
@@ -56,18 +56,18 @@ export function EligibilitySection({ locale, report }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums">
-          <span className="text-emerald-600">
+          <span className="text-[#2563EB]">
             PASS: {report.summary.passCount}
           </span>
-          <span className="text-[#E2E8F0]">·</span>
-          <span className="text-[#EF4444]">
+          <span className="text-[#DBEAFE]">·</span>
+          <span className="text-rose-600">
             FAIL: {report.summary.failCount}
           </span>
-          <span className="text-[#E2E8F0]">·</span>
-          <span className="text-amber-600">
+          <span className="text-[#DBEAFE]">·</span>
+          <span className="text-[#7C3AED]">
             UNVERIFIED: {report.summary.unverifiedCount}
           </span>
-          <span className="text-[#E2E8F0]">·</span>
+          <span className="text-[#DBEAFE]">·</span>
           <span className="text-[#64748B]">
             N/A: {report.summary.notApplicableCount}
           </span>
@@ -77,7 +77,7 @@ export function EligibilitySection({ locale, report }: Props) {
       <div className="overflow-x-auto">
         <table className="w-full text-start text-xs">
           <thead>
-            <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+            <tr className="border-b border-[#DBEAFE] text-[#64748B]">
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'المعيار' : 'Check'}</th>
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
               <th className="py-2 pe-4 text-start font-medium">{isAr ? 'القيمة الفعلية' : 'Observed Value'}</th>
@@ -85,12 +85,12 @@ export function EligibilitySection({ locale, report }: Props) {
               <th className="py-2 text-start font-medium">{isAr ? 'ملاحظة' : 'Note'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0]">
+          <tbody className="divide-y divide-[#DBEAFE]">
             {report.checks.map((item) => {
               const st = renderStatusText(item.status, isAr);
               const Icon = st.Icon;
               return (
-                <tr key={item.id} className="align-top hover:bg-[#F8FAFC] transition-colors">
+                <tr key={item.id} className="align-top hover:bg-[#EFF6FF] transition-colors">
                   <td className="py-2.5 pe-4 font-medium text-[#0F172A] whitespace-nowrap">
                     {isAr ? item.labelAr : item.label}
                   </td>
@@ -100,7 +100,7 @@ export function EligibilitySection({ locale, report }: Props) {
                       <span>{st.label}</span>
                     </span>
                   </td>
-                  <td className="py-2.5 pe-4 font-mono text-[#0284C7]">
+                  <td className="py-2.5 pe-4 font-mono text-[#2563EB]">
                     {item.actualValue}
                   </td>
                   <td className="py-2.5 pe-4 text-[#64748B]">

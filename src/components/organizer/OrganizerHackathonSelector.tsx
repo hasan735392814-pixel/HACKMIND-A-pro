@@ -123,15 +123,15 @@ export function OrganizerHackathonSelector({
         <div
           role="status"
           aria-live="polite"
-          className="flex min-h-[44px] items-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#0F172A]"
+          className="flex min-h-[44px] items-center gap-2 rounded-[14px] border border-[#DBEAFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs text-[#0F172A]"
         >
-          <RefreshCw className="h-4 w-4 animate-spin text-[#0EA5E9] shrink-0" />
+          <RefreshCw className="h-4 w-4 animate-spin text-[#3B82F6] shrink-0" />
           <span>{locale === 'ar' ? 'جاري تحميل قائمة الهاكاثونات...' : 'Loading hackathons...'}</span>
         </div>
       ) : hackathons.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+        <div className="rounded-[14px] border border-dashed border-[#DBEAFE] bg-[#EFF6FF] p-3.5 space-y-2.5">
           <div className="flex items-start gap-2.5 text-xs text-[#64748B]">
-            <Calendar className="h-4 w-4 text-[#0EA5E9] shrink-0 mt-0.5" />
+            <Calendar className="h-4 w-4 text-[#3B82F6] shrink-0 mt-0.5" />
             <span>
               {locale === 'ar'
                 ? 'لا توجد هاكاثونات متاحة للاختيار حالياً. أنشئ هاكاثوناً جديداً من تبويب الفعاليات للبدء.'
@@ -195,7 +195,7 @@ export function OrganizerHackathonSelector({
           </select>
 
           {normalizedQuery && filteredHackathons.length === 0 && (
-            <div className="flex items-center justify-between gap-2 text-[11px] text-amber-700">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#7C3AED]">
               <span>
                 {locale === 'ar'
                   ? 'لا توجد هاكاثونات مطابقة لعبارة البحث.'
@@ -212,7 +212,7 @@ export function OrganizerHackathonSelector({
           )}
 
           {showOwnerBadge && selectedHackathon && (
-            <p className="text-[11px] text-[#0284C7]">
+            <p className="text-[11px] text-[#2563EB]">
               {locale === 'ar'
                 ? `المنظّم المالك: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`
                 : `Managed on behalf of organizer: ${selectedHackathon.organizerName || selectedHackathon.organizerId}`}

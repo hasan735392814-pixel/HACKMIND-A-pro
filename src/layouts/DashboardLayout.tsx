@@ -1,19 +1,22 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowRight,
   Award,
   BarChart3,
   Bell,
+  ChevronDown,
   Compass,
   FolderGit2,
   Globe,
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
+  Plus,
   Search,
   Send,
+  Settings,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -27,22 +30,52 @@ import { useTheme } from '../contexts/ThemeContext';
 import { listDerivedUserActivity, subscribeUserNotifications } from '../services/firebase/firestoreService';
 import type { AppNotification } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { RocketLaunchVisual } from '../components/dashboard/MidnightAuroraVisuals';
 import { formatAccountRole } from '../i18n/statusLabels';
 import { getWorkspaceNavCapabilities } from '../services/auth/rbac';
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, profile, isAdmin, emailVerified, resendVerification, reloadUserAndProfile, logout } = useAuth();
   const { locale, t, toggleLocale } = useLanguage();
-  const { theme, toggleTheme } = useTheme();
+  const { toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const avatarMenuRef = useRef<HTMLDivElement>(null);
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
   const [unreadState, setUnreadState] = useState<{ uid: string; count: number }>({
     uid: '',
     count: 0
   });
   const [verifyMsg, setVerifyMsg] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (e.key === 'Escape') {
+        setAvatarMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!avatarMenuOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (avatarMenuRef.current && !avatarMenuRef.current.contains(e.target as Node)) {
+        setAvatarMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [avatarMenuOpen]);
 
   useEffect(() => {
     if (!user) {
@@ -122,7 +155,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       ? [{ to: '/app/diagnostics', label: t.sidebar.diagnostics, icon: Activity }]
       : []),
     { to: '/app/notifications', label: t.sidebar.notifications, icon: Bell, badge: unreadCount },
-    { to: '/app/profile', label: t.sidebar.profile, icon: UserCircle }
+    { to: '/app/profile', label: t.sidebar.profile, icon: Settings }
   ];
 
   const handleResend = async () => {
@@ -139,6 +172,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   const handleSignOut = async () => {
+    setAvatarMenuOpen(false);
     await logout();
     navigate('/');
   };
@@ -154,31 +188,79 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   const displayName = profile?.displayName || user?.displayName || user?.email || 'User';
-  const avatarInitials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || 'HM';
+  const avatarInitials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'HM';
 
   const roleBadgeClass = isAdmin
-    ? 'bg-[#E0F2FE] text-[#0284C7] border border-[#0EA5E9]/30'
+    ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#3B82F6]/30'
     : approvedRole === 'organizer'
-      ? 'bg-[#E0F2FE] text-[#0284C7] border border-[#6366F1]/30'
+      ? 'bg-[#EEF2FF] text-[#4F46E5] border border-[#4F46E5]/30'
       : approvedRole === 'judge'
-        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+        ? 'bg-[#EDE9FE] text-[#7C3AED] border border-[#7C3AED]/30'
         : approvedRole === 'sponsor'
-          ? 'bg-[#E0F2FE] text-[#0284C7] border border-[#0EA5E9]/30'
-          : 'bg-[#E0F2FE] text-[#0284C7] border border-[#0EA5E9]/30';
+          ? 'bg-[#EFF6FF] text-[#3B82F6] border border-[#38BDF8]/40'
+          : 'bg-[#EFF6FF] text-[#2563EB] border border-[#DBEAFE]';
+
+  // Role-safe primary action in top navbar (matches reference image "+ New Submission" for participants/orgs/admins, and RBAC-safe targets for judge/sponsor)
+  const navbarAction = navCaps.showSubmissions
+    ? {
+        to: '/app/submissions',
+        label: locale === 'ar' ? 'تسليم جديد' : 'New Submission',
+        Icon: Plus
+      }
+    : effectiveRole === 'judge'
+      ? {
+          to: '/app/judging-v2',
+          label: locale === 'ar' ? 'قائمة التحكيم' : 'Judging Queue',
+          Icon: Award
+        }
+      : {
+          to: '/app/sponsors',
+          label: locale === 'ar' ? 'التحليلات' : 'Analytics',
+          Icon: BarChart3
+        };
+
+  const NavbarActionIcon = navbarAction.Icon;
+
+  const renderSidebarLaunchCard = (mobile = false) => (
+    <div className="mx-3 mb-3 rounded-[20px] border border-[#DBEAFE] bg-gradient-to-br from-[#FFFFFF] via-[#EFF6FF] to-[#EDE9FE]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_30px_-14px_rgba(37,99,235,0.20)]">
+      <div className="flex items-center gap-2.5">
+        <RocketLaunchVisual className="h-14 w-14 shrink-0" />
+        <div className="min-w-0">
+          <div className="font-display text-xs font-extrabold text-[#0F172A] leading-snug">
+            {locale === 'ar' ? 'ابتكر بذكاء وأسرع' : 'Build Smarter, Achieve More'}
+          </div>
+          <p className="mt-0.5 text-[11px] text-[#64748B] leading-snug">
+            {locale === 'ar'
+              ? 'انضم للهاكاثون القادم وحوّل أفكارك إلى واقع.'
+              : 'Join the next hackathon and turn your ideas into reality.'}
+          </p>
+        </div>
+      </div>
+      <Link
+        to="/app/discover"
+        onClick={mobile ? () => setMobileOpen(false) : undefined}
+        className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3 py-2 text-[11px] font-semibold text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 transition-all"
+      >
+        <span>{locale === 'ar' ? 'استكشاف الفعاليات' : 'Explore Events'}</span>
+        <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+      </Link>
+    </div>
+  );
 
   const renderSidebarProfileFooter = (mobile = false) => (
-    <div className="border-t border-[#E2E8F0] p-3 space-y-2">
+    <div className="border-t border-[#DBEAFE] p-3 space-y-2 bg-white/55">
       <Link
         to="/app/profile"
         onClick={mobile ? () => setMobileOpen(false) : undefined}
-        className="flex items-center gap-3 rounded-[18px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 transition-colors hover:border-[#0EA5E9]/60 shadow-sm"
+        className="flex items-center gap-3 rounded-2xl border border-[#DBEAFE] bg-white/80 backdrop-blur-md p-2.5 transition-all hover:border-[#3B82F6]/45 shadow-sm"
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0EA5E9] to-[#6366F1] text-xs font-bold text-[#FFFFFF] shadow-sm">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#7C3AED] text-xs font-bold text-[#FFFFFF] shadow-sm">
           {avatarInitials}
         </div>
         <div className="min-w-0 flex-1">
@@ -186,7 +268,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             <p className="text-xs font-bold truncate text-[#0F172A]">
               {displayName}
             </p>
-            <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${roleBadgeClass}`}>
+            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${roleBadgeClass}`}>
               {formatAccountRole(effectiveRole, locale)}
             </span>
           </div>
@@ -198,9 +280,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       <button
         type="button"
         onClick={() => void handleSignOut()}
-        className={`flex w-full items-center gap-2 rounded-xl px-3 ${
+        className={`flex w-full items-center gap-2 rounded-2xl px-3 ${
           mobile ? 'py-2.5 min-h-[44px] text-sm' : 'py-2 text-xs'
-        } font-semibold text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition`}
+        } font-semibold text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A] transition`}
       >
         <LogOut className="h-4 w-4 shrink-0 text-[#64748B]" />
         <span>{t.nav.signOut}</span>
@@ -208,13 +290,21 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     </div>
   );
 
+  const currentPageLabel = location.pathname.startsWith('/app/hackathons/')
+    ? t.sidebar.discover
+    : navItems.find((i) =>
+        i.end
+          ? location.pathname === i.to
+          : location.pathname === i.to || location.pathname.startsWith(`${i.to}/`)
+      )?.label || t.sidebar.overview;
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] ml-ambient-canvas flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-[#E2E8F0] bg-[#FFFFFF] z-20 shadow-[2px_0_24px_-12px_rgba(15,23,42,0.08)]">
-        <div className="flex h-16 items-center px-5 border-b border-[#E2E8F0]">
+    <div className="min-h-screen bg-[#EFF6FF] text-[#0F172A] ml-ambient-canvas flex">
+      {/* Desktop Light Glass Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-e border-[#DBEAFE] bg-white/70 backdrop-blur-xl z-20 shadow-[4px_0_32px_-16px_rgba(37,99,235,0.16)]">
+        <div className="flex h-16 items-center px-5 border-b border-[#DBEAFE]">
           <Link to="/" className="focus:outline-none">
-            <BrandLogo />
+            <BrandLogo showBadge />
           </Link>
         </div>
 
@@ -227,10 +317,10 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `group flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all ${
+                  `group flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-[0_8px_20px_-6px_rgba(14,165,233,0.45)]'
-                      : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                      ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] shadow-[0_12px_24px_-6px_rgba(37,99,235,0.45)]'
+                      : 'text-[#64748B] hover:bg-white/85 hover:text-[#0F172A]'
                   }`
                 }
               >
@@ -241,13 +331,13 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                         className={`h-4 w-4 shrink-0 ${
                           isActive
                             ? 'text-[#FFFFFF]'
-                            : 'text-[#0EA5E9] group-hover:text-[#6366F1]'
+                            : 'text-[#3B82F6] group-hover:text-[#7C3AED]'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {typeof item.badge === 'number' && item.badge > 0 && (
-                      <span className="font-mono text-[11px] font-bold tabular-nums rounded-full px-2 py-0.5 bg-[#EF4444] text-[#FFFFFF]">
+                      <span className="font-mono text-[11px] font-bold tabular-nums rounded-full px-2 py-0.5 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-[#FFFFFF] shadow-sm">
                         {item.badge}
                       </span>
                     )}
@@ -258,6 +348,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
 
+        {renderSidebarLaunchCard(false)}
         {renderSidebarProfileFooter(false)}
       </aside>
 
@@ -265,17 +356,17 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#0F172A]/25 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] border-e border-[#E2E8F0] shadow-2xl">
-            <div className="flex h-16 items-center justify-between px-4 border-b border-[#E2E8F0]">
-              <BrandLogo />
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white/92 backdrop-blur-xl border-e border-[#DBEAFE] shadow-2xl">
+            <div className="flex h-16 items-center justify-between px-4 border-b border-[#DBEAFE]">
+              <BrandLogo showBadge />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]"
                 aria-label={t.common.close}
               >
                 <X className="h-5 w-5" />
@@ -291,10 +382,10 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                     end={item.end}
                     onClick={() => setMobileOpen(false)}
                     className={({ isActive }) =>
-                      `group flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-semibold transition-all ${
+                      `group flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 min-h-[44px] text-sm font-semibold transition-all ${
                         isActive
-                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-[0_8px_20px_-6px_rgba(14,165,233,0.45)]'
-                          : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                          ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] shadow-[0_12px_24px_-6px_rgba(37,99,235,0.45)]'
+                          : 'text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                       }`
                     }
                   >
@@ -305,13 +396,13 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                             className={`h-4 w-4 shrink-0 ${
                               isActive
                                 ? 'text-[#FFFFFF]'
-                                : 'text-[#0EA5E9] group-hover:text-[#6366F1]'
+                                : 'text-[#3B82F6] group-hover:text-[#7C3AED]'
                             }`}
                           />
                           <span className="truncate">{item.label}</span>
                         </span>
                         {typeof item.badge === 'number' && item.badge > 0 && (
-                          <span className="font-mono text-xs tabular-nums rounded-full px-2 py-0.5 bg-[#EF4444] text-[#FFFFFF]">
+                          <span className="font-mono text-xs tabular-nums rounded-full px-2 py-0.5 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-[#FFFFFF]">
                             {item.badge}
                           </span>
                         )}
@@ -321,6 +412,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 );
               })}
             </nav>
+            {renderSidebarLaunchCard(true)}
             {renderSidebarProfileFooter(true)}
           </div>
         </div>
@@ -328,103 +420,188 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:ps-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-[#E2E8F0] bg-[#FFFFFF]/90 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Neural Crystal Top Navbar */}
+        <header className="sticky top-0 z-30 h-16 border-b border-[#DBEAFE] bg-white/70 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_4px_24px_-12px_rgba(37,99,235,0.12)]">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:border-[#0EA5E9]/60 hover:bg-[#F8FAFC] shrink-0"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DBEAFE] bg-white/85 text-[#64748B] hover:border-[#3B82F6]/45 hover:bg-[#EFF6FF] shrink-0"
               aria-label="Open navigation"
             >
-              <Menu className="h-5 w-5 text-[#64748B]" />
+              <Menu className="h-5 w-5 text-[#0F172A]" />
             </button>
 
-            <span className="text-sm font-bold text-[#0F172A] truncate">
-              {location.pathname.startsWith('/app/hackathons/')
-                ? t.sidebar.discover
-                : navItems.find((i) =>
-                    i.end
-                      ? location.pathname === i.to
-                      : location.pathname === i.to || location.pathname.startsWith(`${i.to}/`)
-                  )?.label || t.sidebar.overview}
+            {/* Mobile context title */}
+            <span className="md:hidden text-sm font-bold text-[#0F172A] truncate">
+              {currentPageLabel}
             </span>
 
+            {/* Pill Search */}
             <form
               onSubmit={handleQuickSearch}
-              className="hidden md:flex items-center relative max-w-xs w-full ms-4"
+              className="hidden md:flex items-center relative max-w-md w-full"
             >
-              <Search className="pointer-events-none absolute start-3 h-3.5 w-3.5 text-[#64748B]" />
+              <Search className="pointer-events-none absolute start-3.5 h-4 w-4 text-[#3B82F6]" />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
-                placeholder={locale === 'ar' ? 'ابحث في الهاكاثونات...' : 'Search competitions...'}
-                aria-label={locale === 'ar' ? 'ابحث في الهاكاثونات' : 'Search competitions'}
-                className="w-full rounded-full border border-[#E2E8F0] bg-[#F8FAFC] ps-9 pe-3.5 py-1.5 text-xs text-[#0F172A] placeholder:text-[#64748B] focus:border-[#0EA5E9] focus:bg-[#FFFFFF] focus:outline-none"
+                placeholder={
+                  locale === 'ar'
+                    ? 'ابحث في الهاكاثونات، الفرق، الأفكار...'
+                    : 'Search hackathons, teams, ideas...'
+                }
+                aria-label={
+                  locale === 'ar'
+                    ? 'ابحث في الهاكاثونات والفرق والأفكار'
+                    : 'Search hackathons, teams, ideas'
+                }
+                className="w-full rounded-full border border-[#DBEAFE] bg-white/80 backdrop-blur-md ps-10 pe-14 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B] focus:border-[#3B82F6] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#3B82F6]/20 focus:outline-none shadow-sm transition-all"
               />
+              <kbd className="pointer-events-none absolute end-3 hidden sm:inline-flex items-center rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#64748B]">
+                ⌘K
+              </kbd>
             </form>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* Bell with badge */}
             <Link
               to="/app/notifications"
-              className="relative inline-flex h-11 min-w-[44px] sm:h-9 sm:min-w-[36px] items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 text-[#64748B] hover:bg-[#F8FAFC] hover:border-[#0EA5E9]/50 transition-colors"
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DBEAFE] bg-white/85 text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 transition-colors shadow-sm"
               aria-label={t.sidebar.notifications}
             >
-              <Bell className="h-4 w-4 text-[#64748B]" />
+              <Bell className="h-4 w-4 text-[#2563EB]" />
               {unreadCount > 0 && (
-                <span className="ms-1 font-mono text-[11px] font-bold tabular-nums rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[#FFFFFF]">
+                <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center font-mono text-[10px] font-bold tabular-nums rounded-full bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-[#FFFFFF] shadow-sm">
                   {unreadCount}
                 </span>
               )}
             </Link>
 
+            {/* Primary Gradient Action Button */}
+            <button
+              type="button"
+              onClick={() => navigate(navbarAction.to)}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-4 py-2 text-xs font-semibold text-white shadow-[0_10px_24px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 whitespace-nowrap shrink-0 transition-all"
+            >
+              <NavbarActionIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{navbarAction.label}</span>
+            </button>
+
+            {/* Bilingual Toggle */}
             <button
               type="button"
               onClick={toggleLocale}
-              className="inline-flex h-11 sm:h-9 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#0EA5E9]/50 whitespace-nowrap transition-colors"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white/85 px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 whitespace-nowrap transition-colors shadow-sm"
             >
-              <Globe className="h-3.5 w-3.5 text-[#64748B]" />
+              <Globe className="h-3.5 w-3.5 text-[#3B82F6]" />
               <span>{locale === 'en' ? 'العربية' : 'English'}</span>
             </button>
 
+            {/* Avatar Dropdown */}
+            <div ref={avatarMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setAvatarMenuOpen((prev) => !prev)}
+                aria-expanded={avatarMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-[#DBEAFE] bg-white/85 ps-1.5 pe-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 transition-colors shadow-sm"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#7C3AED] text-[11px] font-bold text-white">
+                  {avatarInitials}
+                </span>
+                <span className="hidden xl:inline max-w-[120px] truncate">{displayName}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
+              </button>
+
+              {avatarMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute end-0 mt-2 w-60 rounded-[20px] border border-[#DBEAFE] bg-white/95 backdrop-blur-xl p-2 shadow-[0_20px_48px_-16px_rgba(37,99,235,0.28)] z-50 space-y-1"
+                >
+                  <div className="px-3 py-2 border-b border-[#DBEAFE]">
+                    <div className="text-xs font-bold text-[#0F172A] truncate">{displayName}</div>
+                    <div className="text-[11px] text-[#64748B] truncate font-mono">{user?.email}</div>
+                    <span className={`mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${roleBadgeClass}`}>
+                      {formatAccountRole(effectiveRole, locale)}
+                    </span>
+                  </div>
+                  <Link
+                    to="/app/profile"
+                    role="menuitem"
+                    onClick={() => setAvatarMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF] hover:text-[#2563EB] transition-colors"
+                  >
+                    <UserCircle className="h-4 w-4 text-[#3B82F6]" />
+                    <span>{t.sidebar.profile}</span>
+                  </Link>
+                  <Link
+                    to="/app/notifications"
+                    role="menuitem"
+                    onClick={() => setAvatarMenuOpen(false)}
+                    className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF] hover:text-[#2563EB] transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Bell className="h-4 w-4 text-[#4F46E5]" />
+                      <span>{t.sidebar.notifications}</span>
+                    </span>
+                    {unreadCount > 0 && (
+                      <span className="rounded-full bg-[#EDE9FE] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7C3AED]">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleSignOut()}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>{t.nav.signOut}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Light-Theme Indicator (Light Theme ONLY) */}
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:bg-[#F8FAFC] hover:border-[#0EA5E9]/50 transition-colors"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DBEAFE] bg-white/85 text-[#2563EB] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 transition-colors shadow-sm"
               aria-label="Toggle theme"
+              title={locale === 'ar' ? 'الوضع النهاري Neural Crystal' : 'Neural Crystal Light Mode'}
             >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4 text-[#64748B]" />
-              ) : (
-                <Moon className="h-4 w-4 text-[#64748B]" />
-              )}
+              <Sun className="h-4 w-4 text-[#3B82F6]" />
             </button>
           </div>
         </header>
 
         {user && !emailVerified && (
-          <div className="mx-3 sm:mx-6 mt-4 rounded-[18px] border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+          <div className="mx-3 sm:mx-6 mt-4 rounded-[20px] border border-[#7C3AED]/30 bg-[#EDE9FE]/70 backdrop-blur-md p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                <Award className="h-4 w-4 shrink-0 text-amber-600" />
+                <Award className="h-4 w-4 shrink-0 text-[#7C3AED]" />
                 <span>{t.auth.verifyBannerTitle}</span>
               </div>
               <p className="text-xs text-[#64748B]">{t.auth.verifyBannerDesc}</p>
-              {verifyMsg && <p className="text-xs font-medium text-[#0284C7]">{verifyMsg}</p>}
+              {verifyMsg && <p className="text-xs font-medium text-[#2563EB]">{verifyMsg}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleResend()}
-                className="min-h-[44px] sm:min-h-[36px] rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                className="min-h-[44px] sm:min-h-[36px] rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF]"
               >
                 {t.auth.resendVerification}
               </button>
               <button
                 type="button"
                 onClick={() => void reloadUserAndProfile()}
-                className="min-h-[44px] sm:min-h-[36px] rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-4 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 shadow-sm"
+                className="min-h-[44px] sm:min-h-[36px] rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-4 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 shadow-sm"
               >
                 {t.auth.refreshVerification}
               </button>

@@ -368,7 +368,7 @@ export function TeamsMatchingPage() {
               return (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -533,7 +533,7 @@ export function TeamsMatchingPage() {
                   </ul>
 
                   {aiForUid === m.candidate.uid && aiResult && (
-                    <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+                    <div className="space-y-2 pt-2 border-t border-[#DBEAFE]">
                       <InferenceResultBanner result={aiResult} />
                       {aiResult.ok && aiResult.data && (
                         <div className="text-xs text-[#64748B] space-y-1">
@@ -573,13 +573,13 @@ export function TeamsMatchingPage() {
                       onClick={() => void handleAnalyzeWithAI(m)}
                       className={BTN_SECONDARY_CLS}
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                      <Sparkles className="h-3.5 w-3.5 text-[#3B82F6]" />
                       <span>{locale === 'ar' ? 'تحليل التوافق بالذكاء' : 'AI Match Insight'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setDismissedIds((prev) => [...prev, m.candidate.uid])}
-                      className="inline-flex items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors"
+                      className="inline-flex items-center justify-center rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A] transition-colors"
                     >
                       {locale === 'ar' ? 'تجاهل' : 'Ignore'}
                     </button>

@@ -86,7 +86,7 @@ function PaginationBar({
   const endIdx = Math.min(totalItems, safePage * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DBEAFE] bg-[#EFF6FF]/60 px-4 py-3 text-xs text-[#64748B]">
       <span className="font-mono tabular-nums">
         {isRtl
           ? `عرض ${startIdx}–${endIdx} من ${totalItems}`
@@ -426,22 +426,22 @@ export function AdminConsolePage() {
         <KpiStatCard
           label={isRtl ? 'إجمالي المستخدمين' : 'Total Users'}
           value={usersList.length}
-          icon={<Users className="h-4 w-4 text-[#0EA5E9]" />}
+          icon={<Users className="h-4 w-4 text-[#2563EB]" />}
         />
         <KpiStatCard
           label={isRtl ? 'طلبات الترقية' : 'Pending Roles'}
           value={pendingRequests.length}
-          icon={<UserCheck className="h-4 w-4 text-[#6366F1]" />}
+          icon={<UserCheck className="h-4 w-4 text-[#4F46E5]" />}
         />
         <KpiStatCard
           label={isRtl ? 'الهاكاثونات' : 'Hackathons'}
           value={hackathonsList.length}
-          icon={<Calendar className="h-4 w-4 text-[#0EA5E9]" />}
+          icon={<Calendar className="h-4 w-4 text-[#3B82F6]" />}
         />
         <KpiStatCard
           label={isRtl ? 'سجلات التدقيق' : 'Audit Logs'}
           value={auditLogs.length}
-          icon={<FileText className="h-4 w-4 text-[#6366F1]" />}
+          icon={<FileText className="h-4 w-4 text-[#7C3AED]" />}
         />
       </div>
 
@@ -450,20 +450,20 @@ export function AdminConsolePage() {
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
       {/* Tabs */}
-      <div className="flex overflow-x-auto no-scrollbar border-b border-[#E2E8F0] -mx-1 px-1">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-[#DBEAFE] -mx-1 px-1">
         <button
           type="button"
           onClick={() => setActiveTab('users')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'users'
-              ? 'border-[#0EA5E9] text-[#0F172A]'
+              ? 'border-[#2563EB] text-[#0F172A]'
               : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
           }`}
         >
           <Users className="h-4 w-4" />
           <span>{isRtl ? 'إدارة المستخدمين والأدوار' : 'Users & Roles'}</span>
           {pendingRequests.length > 0 && (
-            <span className="rounded-full bg-[#E0F2FE] border border-[#BAE6FD] px-2 py-0.5 text-xs font-bold tabular-nums text-[#0284C7]">
+            <span className="rounded-full bg-[#DBEAFE] border border-[#38BDF8]/45 px-2 py-0.5 text-xs font-bold tabular-nums text-[#2563EB]">
               {pendingRequests.length}
             </span>
           )}
@@ -474,7 +474,7 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('hackathons')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'hackathons'
-              ? 'border-[#0EA5E9] text-[#0F172A]'
+              ? 'border-[#2563EB] text-[#0F172A]'
               : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
           }`}
         >
@@ -487,7 +487,7 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('audit')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'audit'
-              ? 'border-[#0EA5E9] text-[#0F172A]'
+              ? 'border-[#2563EB] text-[#0F172A]'
               : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
           }`}
         >
@@ -500,7 +500,7 @@ export function AdminConsolePage() {
           onClick={() => setActiveTab('system')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'system'
-              ? 'border-[#0EA5E9] text-[#0F172A]'
+              ? 'border-[#2563EB] text-[#0F172A]'
               : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
           }`}
         >
@@ -514,22 +514,22 @@ export function AdminConsolePage() {
         <div className="space-y-6">
           {/* Pending Role Requests Queue */}
           {pendingRequests.length > 0 && (
-            <div className="rounded-[18px] border border-amber-200 bg-amber-50 p-4 sm:p-5 shadow-sm">
-              <div className="flex items-center gap-2 text-sm font-bold text-amber-800">
-                <UserCheck className="h-4 w-4 shrink-0 text-amber-600" />
+            <div className="rounded-[20px] border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-4 sm:p-5 shadow-sm backdrop-blur-xl">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#4C1D95]">
+                <UserCheck className="h-4 w-4 shrink-0 text-[#7C3AED]" />
                 <span>
                   {isRtl
                     ? `طلبات ترقية الأدوار المعلقة (${pendingRequests.length})`
                     : `Pending Role Upgrade Requests (${pendingRequests.length})`}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-amber-700">
+              <p className="mt-1 text-xs text-[#6D28D9]">
                 {isRtl
                   ? 'مستخدمون سجلوا وطلبوا دور منظم أو محكم أو راعٍ، وفي انتظار موافقة الإدارة الرسمية.'
                   : 'Users registered with a requested organizer, judge, or sponsor role awaiting administrative confirmation.'}
               </p>
 
-              <div className="mt-4 divide-y divide-[#E2E8F0] overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#FFFFFF]">
+              <div className="mt-4 divide-y divide-[#DBEAFE] overflow-hidden rounded-2xl border border-[#DBEAFE] bg-white/90">
                 {pendingRequests.map((u) => (
                   <div key={u.uid} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4">
                     <div className="min-w-0">
@@ -557,7 +557,7 @@ export function AdminConsolePage() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleUpdateRole(u, u.requestedRole as AccountRole)}
-                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-[#FFFFFF] transition hover:bg-emerald-500 disabled:opacity-50"
+                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#4F46E5] px-4 py-2 text-xs font-semibold text-[#FFFFFF] shadow-sm transition hover:brightness-105 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>{isRtl ? 'اعتماد الترقية' : 'Approve'}</span>
@@ -581,7 +581,7 @@ export function AdminConsolePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[260px]">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#0EA5E9] pointer-events-none" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#3B82F6] pointer-events-none" />
                 <input
                   type="text"
                   value={userSearch}
@@ -595,7 +595,7 @@ export function AdminConsolePage() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Filter className="h-4 w-4 text-[#6366F1] shrink-0" />
+                <Filter className="h-4 w-4 text-[#4F46E5] shrink-0" />
                 <select
                   value={userRoleFilter}
                   onChange={(e) => {
@@ -631,7 +631,7 @@ export function AdminConsolePage() {
           ) : (
             <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs">
-                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] font-semibold">
+                <thead className="border-b border-[#DBEAFE] bg-[#EFF6FF]/60 text-[#64748B] font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start">{isRtl ? 'المستخدم' : 'User'}</th>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'الدور المعتمد' : 'Approved Role'}</th>
@@ -640,7 +640,7 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-end">{isRtl ? 'إجراء التعديل' : 'Role Action'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#DBEAFE]">
                   {pagedUsers.map((u) => {
                     const currentRole = u.approvedRole || 'participant';
                     const roleTone =
@@ -652,7 +652,7 @@ export function AdminConsolePage() {
                             ? 'info'
                             : 'neutral';
                     return (
-                      <tr key={u.uid} className="transition hover:bg-[#F8FAFC]">
+                      <tr key={u.uid} className="transition hover:bg-[#EFF6FF]/60">
                         <td className="px-4 py-3">
                           <div className="font-semibold text-[#0F172A]">
                             {u.displayName || (isRtl ? 'مستخدم بدون اسم' : 'Unnamed User')}
@@ -720,7 +720,7 @@ export function AdminConsolePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[260px]">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#0EA5E9] pointer-events-none" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#3B82F6] pointer-events-none" />
                 <input
                   type="text"
                   value={hackathonSearch}
@@ -767,7 +767,7 @@ export function AdminConsolePage() {
           ) : (
             <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs">
-                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] font-semibold">
+                <thead className="border-b border-[#DBEAFE] bg-[#EFF6FF]/60 text-[#64748B] font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start">{isRtl ? 'الهاكاثون' : 'Hackathon'}</th>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'المنظم' : 'Organizer'}</th>
@@ -776,7 +776,7 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-end">{isRtl ? 'تغيير الحالة' : 'Moderate Status'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#DBEAFE]">
                   {pagedHackathons.map((h) => {
                     const hClosedLocked = isHackathonJudgingLocked(h);
                     const allowedStatuses = getAllowedHackathonStatusOptions(
@@ -793,7 +793,7 @@ export function AdminConsolePage() {
                             ? 'info'
                             : 'neutral';
                     return (
-                      <tr key={h.id} className="transition hover:bg-[#F8FAFC]">
+                      <tr key={h.id} className="transition hover:bg-[#EFF6FF]/60">
                         <td className="px-4 py-3">
                           <div className="font-semibold text-[#0F172A]">{h.title}</div>
                           <div className="text-[11px] text-[#64748B] font-mono truncate max-w-[180px] sm:max-w-[240px]">
@@ -865,7 +865,7 @@ export function AdminConsolePage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#0EA5E9] pointer-events-none" />
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#3B82F6] pointer-events-none" />
               <input
                 type="text"
                 value={auditSearch}
@@ -906,7 +906,7 @@ export function AdminConsolePage() {
           ) : (
             <div className={`${CARD_CLS} overflow-x-auto`}>
               <table className="w-full text-start text-xs font-mono">
-                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] font-sans font-semibold">
+                <thead className="border-b border-[#DBEAFE] bg-[#EFF6FF]/60 text-[#64748B] font-sans font-semibold">
                   <tr>
                     <th className="px-4 py-3 text-start hidden md:table-cell">{isRtl ? 'الوقت' : 'Timestamp'}</th>
                     <th className="px-4 py-3 text-start">{isRtl ? 'الفاعل والإجراء' : 'Actor & Action'}</th>
@@ -914,9 +914,9 @@ export function AdminConsolePage() {
                     <th className="px-4 py-3 text-start font-sans">{isRtl ? 'التفاصيل' : 'Details'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#DBEAFE]">
                   {pagedAuditLogs.map((log) => (
-                    <tr key={log.id} className="transition hover:bg-[#F8FAFC]">
+                    <tr key={log.id} className="transition hover:bg-[#EFF6FF]/60">
                       <td className="px-4 py-3 hidden md:table-cell text-[#64748B] whitespace-nowrap text-[11px] tabular-nums">
                         {formatTimestampDateTime(log.createdAt, locale)}
                       </td>
@@ -931,12 +931,12 @@ export function AdminConsolePage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 hidden lg:table-cell text-[#0284C7] text-[11px]">
+                      <td className="px-4 py-3 hidden lg:table-cell text-[#2563EB] text-[11px]">
                         {log.targetCollection}/{log.targetId}
                       </td>
                       <td className="px-4 py-3 font-sans text-[#64748B] text-xs leading-relaxed">
                         <div>{log.details}</div>
-                        <div className="lg:hidden mt-1 font-mono text-[10px] text-[#0284C7]">
+                        <div className="lg:hidden mt-1 font-mono text-[10px] text-[#2563EB]">
                           {log.targetCollection}/{log.targetId}
                         </div>
                       </td>
@@ -1040,19 +1040,19 @@ export function AdminConsolePage() {
               {isRtl ? 'تكوين بيئة المنصة' : 'Platform Environment Config'}
             </h3>
             <div className="mt-4 space-y-2.5 text-xs font-mono">
-              <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+              <div className="flex justify-between py-1 border-b border-[#DBEAFE]">
                 <span className="text-[#64748B] font-sans">Project ID:</span>
-                <span className="font-bold text-[#0284C7]">{firebaseConfig.projectId}</span>
+                <span className="font-bold text-[#2563EB]">{firebaseConfig.projectId}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+              <div className="flex justify-between py-1 border-b border-[#DBEAFE]">
                 <span className="text-[#64748B] font-sans">Database ID:</span>
                 <span className="text-[#0F172A]">{firebaseConfig.firestoreDatabaseId}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+              <div className="flex justify-between py-1 border-b border-[#DBEAFE]">
                 <span className="text-[#64748B] font-sans">Storage Bucket:</span>
                 <span className="text-[#0F172A]">{firebaseConfig.storageBucket}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#E2E8F0]">
+              <div className="flex justify-between py-1 border-b border-[#DBEAFE]">
                 <span className="text-[#64748B] font-sans">Auth Providers:</span>
                 <span className="text-[#0F172A] font-sans">Email/Password, Google OAuth</span>
               </div>
@@ -1065,7 +1065,7 @@ export function AdminConsolePage() {
             </h3>
             <div className="mt-4 space-y-3 text-xs text-[#64748B]">
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-[#2563EB] shrink-0 mt-0.5" />
                 <span>
                   {isRtl
                     ? 'فصل صلاحيات الإدارة: التحقق من مجموعة admins في القواعد دون تصعيد تلقائي من العميل'
@@ -1073,7 +1073,7 @@ export function AdminConsolePage() {
                 </span>
               </div>
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-[#2563EB] shrink-0 mt-0.5" />
                 <span>
                   {isRtl
                     ? 'سجلات التدقيق غير قابلة للتعديل أو الحذف من جهة العميل (Append-Only)'
@@ -1081,7 +1081,7 @@ export function AdminConsolePage() {
                 </span>
               </div>
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-[#2563EB] shrink-0 mt-0.5" />
                 <span>
                   {isRtl
                     ? 'فصل PII: بيانات البريد والخصوصية معزولة في المجموعة الفرعية /private'

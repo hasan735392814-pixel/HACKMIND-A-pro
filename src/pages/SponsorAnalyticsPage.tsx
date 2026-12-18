@@ -258,7 +258,7 @@ export function SponsorAnalyticsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className={`${CARD_CLS} p-6 space-y-4`}>
               <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
-                <BarChart3 className="h-4 w-4 text-[#0EA5E9]" />
+                <BarChart3 className="h-4 w-4 text-[#3B82F6]" />
                 <span>{locale === 'ar' ? 'اتجاهات التقنيات' : 'Technology Trends'}</span>
               </h2>
               <HorizontalBarChart
@@ -300,7 +300,7 @@ export function SponsorAnalyticsPage() {
           {results.length > 0 && (
             <div className={`${CARD_CLS} p-6 space-y-4`}>
               <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#0F172A]">
-                <Trophy className="h-4 w-4 text-amber-500" />
+                <Trophy className="h-4 w-4 text-[#7C3AED]" />
                 <span>
                   {locale === 'ar' ? 'نتائج الفرق الفائزة المنشورة (دون بيانات شخصية)' : 'Published Competition Outcomes (PII-Free)'}
                 </span>
@@ -309,7 +309,7 @@ export function SponsorAnalyticsPage() {
                 {results.map((res) => (
                   <div
                     key={res.hackathonId}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs"
+                    className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-4 space-y-2 text-xs"
                   >
                     <div className="font-semibold text-[#0F172A]">
                       {hackathonTitleById.get(res.hackathonId) || res.hackathonId}
@@ -323,10 +323,10 @@ export function SponsorAnalyticsPage() {
                         .map((r) => (
                           <div key={r.submissionId} className="flex items-center justify-between gap-2">
                             <span className="text-[#64748B]">
-                              <span className="font-mono font-bold text-amber-600">#{r.rank}</span>{' '}
+                              <span className="font-mono font-bold text-[#7C3AED]">#{r.rank}</span>{' '}
                               {r.projectTitle} ({r.teamName})
                             </span>
-                            <span className="font-mono tabular-nums text-[#0284C7]">{r.averageScore.toFixed(1)}</span>
+                            <span className="font-mono tabular-nums text-[#2563EB]">{r.averageScore.toFixed(1)}</span>
                           </div>
                         ))}
                     </div>
@@ -443,7 +443,7 @@ export function SponsorAnalyticsPage() {
                 {approvedPartnerships.map((sp) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-2xl border border-[#38BDF8]/40 bg-[#EFF6FF] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-semibold text-[#0F172A]">{sp.organizationName}</div>
@@ -478,7 +478,7 @@ export function SponsorAnalyticsPage() {
                 {pendingOrRejectedRequests.map((sp) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-semibold text-[#0F172A]">{sp.organizationName}</div>

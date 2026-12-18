@@ -1,0 +1,101 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="nc-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F8FF" />
+      <stop offset="48%" stop-color="#EAF2FF" />
+      <stop offset="100%" stop-color="#E5F0FF" />
+    </linearGradient>
+    <linearGradient id="nc-ribbon-1" x1="120" y1="600" x2="1150" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#168BFF" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#6366F1" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.20" />
+    </linearGradient>
+    <linearGradient id="nc-ribbon-2" x1="250" y1="560" x2="1180" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#168BFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="nc-brain-fill" x1="700" y1="110" x2="1030" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="42%" stop-color="#168BFF" />
+      <stop offset="76%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="nc-text-accent" x1="90" y1="240" x2="540" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#168BFF" />
+      <stop offset="55%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="nc-pedestal" x1="720" y1="430" x2="1020" y2="510" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#168BFF" />
+      <stop offset="50%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+    <radialGradient id="nc-aura" cx="870" cy="275" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#168BFF" stop-opacity="0.32" />
+      <stop offset="55%" stop-color="#6366F1" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#F4F8FF" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#nc-bg)" />
+
+  <!-- Crystal atmospheric ribbons -->
+  <path d="M-40 470 C240 310, 480 540, 820 340 C980 245, 1090 120, 1240 90 L1240 630 L-40 630 Z" fill="url(#nc-ribbon-1)" />
+  <path d="M120 630 C390 420, 620 510, 910 370 C1050 300, 1130 220, 1240 210 L1240 630 Z" fill="url(#nc-ribbon-2)" />
+
+  <!-- Main frosted glass container -->
+  <rect x="44" y="44" width="1112" height="542" rx="34" fill="#FFFFFF" fill-opacity="0.76" stroke="#DCE6F5" stroke-width="2" />
+
+  <!-- Aura behind Neural Crystal brain -->
+  <circle cx="870" cy="275" r="230" fill="url(#nc-aura)" />
+
+  <!-- Pedestal projection cone -->
+  <path d="M775 432 L820 295 L920 295 L965 432 Z" fill="#168BFF" fill-opacity="0.13" />
+
+  <!-- Three-tier crystal holographic pedestal -->
+  <ellipse cx="870" cy="482" rx="164" ry="26" fill="#DCEBFF" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="2" />
+  <ellipse cx="870" cy="456" rx="134" ry="22" fill="url(#nc-pedestal)" fill-opacity="0.92" />
+  <ellipse cx="870" cy="436" rx="108" ry="18" fill="#F8FBFF" stroke="#168BFF" stroke-width="2.5" />
+  <ellipse cx="870" cy="436" rx="72" ry="11" fill="#168BFF" fill-opacity="0.28" />
+
+  <!-- Holographic 2-hemisphere neural brain -->
+  <g transform="translate(730, 125)">
+    <path d="M135 28 C90 28, 56 54, 48 92 C24 102, 10 128, 12 156 C14 180, 26 200, 44 212 C42 248, 72 280, 114 280 C126 280, 135 272, 135 260 Z" fill="url(#nc-brain-fill)" fill-opacity="0.26" stroke="url(#nc-brain-fill)" stroke-width="4" stroke-linejoin="round" />
+    <path d="M145 28 C190 28, 224 54, 232 92 C256 102, 270 128, 268 156 C266 180, 254 200, 236 212 C238 248, 208 280, 166 280 C154 280, 145 272, 145 260 Z" fill="url(#nc-brain-fill)" fill-opacity="0.26" stroke="url(#nc-brain-fill)" stroke-width="4" stroke-linejoin="round" />
+    <!-- Neural pathways -->
+    <path d="M135 84 H92 L68 112 M135 144 H58 L42 162 M135 204 H86 L68 228" stroke="#168BFF" stroke-width="3.5" stroke-linecap="round" />
+    <path d="M145 84 H188 L212 112 M145 144 H222 L238 162 M145 204 H194 L212 228" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" />
+    <circle cx="68" cy="112" r="6" fill="#FFFFFF" stroke="#168BFF" stroke-width="3" />
+    <circle cx="42" cy="162" r="6" fill="#FFFFFF" stroke="#2563EB" stroke-width="3" />
+    <circle cx="68" cy="228" r="6" fill="#FFFFFF" stroke="#6366F1" stroke-width="3" />
+    <circle cx="212" cy="112" r="6" fill="#FFFFFF" stroke="#6366F1" stroke-width="3" />
+    <circle cx="238" cy="162" r="6" fill="#FFFFFF" stroke="#A855F7" stroke-width="3" />
+    <circle cx="212" cy="228" r="6" fill="#FFFFFF" stroke="#A855F7" stroke-width="3" />
+    <circle cx="140" cy="144" r="9" fill="#FFFFFF" stroke="#168BFF" stroke-width="3.5" />
+  </g>
+
+  <!-- Floating glass feature chips -->
+  <rect x="615" y="138" width="132" height="50" rx="14" fill="#FFFFFF" fill-opacity="0.88" stroke="#DCE6F5" stroke-width="1.5" />
+  <text x="646" y="168" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#172554">AI Powered</text>
+
+  <rect x="605" y="232" width="142" height="50" rx="14" fill="#FFFFFF" fill-opacity="0.88" stroke="#DCE6F5" stroke-width="1.5" />
+  <text x="628" y="262" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#172554">Evidence-First</text>
+
+  <rect x="985" y="176" width="130" height="70" rx="16" fill="#FFFFFF" fill-opacity="0.88" stroke="#DCE6F5" stroke-width="1.5" />
+  <text x="1006" y="206" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#172554">Innovate</text>
+  <text x="1006" y="226" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#2563EB">Collaborate</text>
+
+  <!-- Left brand & headline typography -->
+  <rect x="92" y="106" width="210" height="36" rx="18" fill="#DCEBFF" stroke="#60A5FA" stroke-opacity="0.45" />
+  <text x="112" y="129" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#2563EB">HACKMIND AI PRO</text>
+
+  <text x="92" y="210" font-family="Inter, system-ui, sans-serif" font-size="52" font-weight="800" fill="#172554">Neural Crystal</text>
+  <text x="92" y="274" font-family="Inter, system-ui, sans-serif" font-size="46" font-weight="800" fill="url(#nc-text-accent)">Hackathon Platform</text>
+
+  <text x="92" y="332" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="500" fill="#52627A">Intelligent creation, hybrid AI mentoring,</text>
+  <text x="92" y="364" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="500" fill="#52627A">and transparent evidence-based judging.</text>
+
+  <!-- Primary CTA badge -->
+  <rect x="92" y="420" width="248" height="54" rx="27" fill="url(#nc-text-accent)" />
+  <text x="128" y="454" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF">Explore Hackathons →</text>
+</svg>

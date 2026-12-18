@@ -1476,7 +1476,7 @@ function EvidenceJudgingPageInner() {
             return (
               <div
                 key={a.id}
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-[#E2E8F0] first:border-t-0 first:pt-0"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-[#DBEAFE] first:border-t-0 first:pt-0"
               >
                 <div className="flex flex-wrap items-center gap-2 text-[#64748B]">
                   <span className="font-semibold text-[#0F172A]">{hackTitle}</span>
@@ -1538,7 +1538,7 @@ function EvidenceJudgingPageInner() {
                         'Judge declared conflict of interest on hackathon assignment'
                       )
                     }
-                    className="inline-flex min-h-[40px] sm:min-h-[34px] items-center justify-center rounded-full border border-amber-300 bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+                    className="inline-flex min-h-[40px] sm:min-h-[34px] items-center justify-center rounded-full border border-[#7C3AED]/30 bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#7C3AED] hover:bg-[#EDE9FE]/60 disabled:opacity-50"
                   >
                     {isAr ? 'إعلان تعارض مصالح للمهمة' : 'Declare Assignment Conflict'}
                   </button>
@@ -1609,14 +1609,14 @@ function EvidenceJudgingPageInner() {
                     onClick={() => handleSelectSubmission(sub)}
                     className={`w-full min-h-[48px] text-start py-3 px-3 rounded-xl transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
                       selected
-                        ? 'bg-gradient-to-r from-[#E0F2FE] to-[#EEF2FF] text-[#0F172A] border-s-2 border-[#0EA5E9]'
-                        : 'hover:bg-[#F8FAFC] text-[#0F172A]'
+                        ? 'bg-gradient-to-r from-[#DBEAFE] to-[#EEF2FF] text-[#0F172A] border-s-2 border-[#3B82F6]'
+                        : 'hover:bg-[#EFF6FF] text-[#0F172A]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold truncate">{sub.title}</span>
                       {readOnlyOversight && (
-                        <span className="shrink-0 rounded bg-[#F8FAFC] border border-[#E2E8F0] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                        <span className="shrink-0 rounded bg-[#EFF6FF] border border-[#DBEAFE] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
                           {isAr ? 'مراقبة' : 'Oversight'}
                         </span>
                       )}
@@ -1630,9 +1630,9 @@ function EvidenceJudgingPageInner() {
                           <span>·</span>
                           <span
                             className={
-                              displayStatus === 'approved'
-                                ? 'text-emerald-600 font-semibold'
-                                : 'text-[#0284C7] font-semibold'
+                                displayStatus === 'approved'
+                                ? 'text-[#2563EB] font-semibold'
+                                : 'text-[#4F46E5] font-semibold'
                             }
                           >
                             {displayScore.toFixed(1)}/100 ({displayStatus})
@@ -1646,7 +1646,7 @@ function EvidenceJudgingPageInner() {
 
               return (
                 <>
-                  <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
+                  <div className="flex items-center justify-between border-b border-[#DBEAFE] pb-2.5">
                     <h2 className="text-xs font-semibold text-[#64748B]">
                       {assignedQueue.length > 0
                         ? isAr
@@ -1656,12 +1656,12 @@ function EvidenceJudgingPageInner() {
                           ? 'المشاريع المتاحة'
                           : 'Submissions'}
                     </h2>
-                    <span className="font-mono text-xs tabular-nums text-[#0284C7]">
+                    <span className="font-mono text-xs tabular-nums text-[#2563EB]">
                       {assignedQueue.length > 0 ? assignedQueue.length : submissions.length}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-[#E2E8F0] max-h-[260px] xl:max-h-[540px] overflow-y-auto space-y-2">
+                  <div className="divide-y divide-[#DBEAFE] max-h-[260px] xl:max-h-[540px] overflow-y-auto space-y-2">
                     {assignedQueue.map((sub) => renderSubButton(sub, false))}
                     {oversightQueue.length > 0 && (
                       <div className="pt-2 space-y-1">
@@ -1710,7 +1710,7 @@ function EvidenceJudgingPageInner() {
                         className={BTN_SECONDARY_CLS}
                       >
                         <span>GitHub</span>
-                        <ExternalLink className="h-3 w-3 text-[#0EA5E9]" />
+                        <ExternalLink className="h-3 w-3 text-[#3B82F6]" />
                       </a>
                     )}
                     {sanitizedSubmission.demoUrl && (
@@ -1721,7 +1721,7 @@ function EvidenceJudgingPageInner() {
                         className={BTN_SECONDARY_CLS}
                       >
                         <span>App URL</span>
-                        <ExternalLink className="h-3 w-3 text-[#0EA5E9]" />
+                        <ExternalLink className="h-3 w-3 text-[#3B82F6]" />
                       </a>
                     )}
                   </div>
@@ -1732,7 +1732,7 @@ function EvidenceJudgingPageInner() {
                 </p>
 
                 {sanitizedSubmission.technologies.length > 0 && (
-                  <div className="text-[11px] font-mono text-[#0284C7]">
+                  <div className="text-[11px] font-mono text-[#2563EB]">
                     {isAr ? 'التقنيات المعلنة: ' : 'Declared Stack: '}
                     {sanitizedSubmission.technologies.join(' · ')}
                   </div>
@@ -1843,9 +1843,9 @@ function EvidenceJudgingPageInner() {
                       : 'N/A';
                 return (
                   <section className={`${CARD_CLS} p-5 space-y-4`}>
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DBEAFE] pb-3">
                       <div className="flex items-center gap-2">
-                        <History className="h-4 w-4 text-[#0EA5E9]" />
+                        <History className="h-4 w-4 text-[#3B82F6]" />
                         <h3 className="text-sm font-semibold text-[#0F172A]">
                           {isAr
                             ? 'سجل تدقيق التقييم ومصدر الأدلة'
@@ -1857,13 +1857,13 @@ function EvidenceJudgingPageInner() {
                         onClick={handleExportAuditJson}
                         className={BTN_SECONDARY_CLS}
                       >
-                        <Download className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                        <Download className="h-3.5 w-3.5 text-[#3B82F6]" />
                         <span>{isAr ? 'تصدير سجل JSON' : 'Export Audit JSON'}</span>
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                         <div className="text-[11px] font-medium text-[#64748B]">
                           {isAr ? 'ملف المعايير النشط' : 'Active Rubric Profile'}
                         </div>
@@ -1877,12 +1877,12 @@ function EvidenceJudgingPageInner() {
                               : 'Official 4-Criteria'}{' '}
                           ({activeCriteria.length}/8)
                         </div>
-                        <div className="font-mono text-[11px] tabular-nums text-[#0284C7] truncate">
+                        <div className="font-mono text-[11px] tabular-nums text-[#2563EB] truncate">
                           {activeCriteriaVersion}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                         <div className="text-[11px] font-medium text-[#64748B]">
                           {isAr ? 'حالة الحفظ في Firestore' : 'Firestore Evaluation Lifecycle'}
                         </div>
@@ -1907,11 +1907,11 @@ function EvidenceJudgingPageInner() {
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                         <div className="text-[11px] font-medium text-[#64748B]">
                           {isAr ? 'مصدر الأدلة ونقطة الاستئناف' : 'Evidence & Checkpoint Provenance'}
                         </div>
-                        <div className="font-semibold text-[#0284C7] font-mono text-[11px] tabular-nums">
+                        <div className="font-semibold text-[#2563EB] font-mono text-[11px] tabular-nums">
                           {commitShaShort} ·{' '}
                           {activeBundle?.evidenceCollectorVersion ||
                             activeCheckpoint?.evidenceCollectorVersion ||
@@ -1924,7 +1924,7 @@ function EvidenceJudgingPageInner() {
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3 space-y-1">
                         <div className="text-[11px] font-medium text-[#64748B]">
                           {isAr ? 'الامتثال وتعارض المصالح' : 'Integrity & COI Declaration'}
                         </div>

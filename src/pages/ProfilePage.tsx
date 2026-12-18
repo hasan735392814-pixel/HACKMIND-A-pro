@@ -255,7 +255,7 @@ export function ProfilePage() {
                   </strong>
                 </span>
                 {requestedRole !== approvedRole && (
-                  <span className="text-amber-600">
+                  <span className="text-[#7C3AED] font-medium">
                     {locale === 'ar' ? 'بانتظار موافقة الإدارة' : 'Pending admin approval'}
                   </span>
                 )}
@@ -442,7 +442,7 @@ export function ProfilePage() {
               type="checkbox"
               checked={aiCloudConsent}
               onChange={(e) => setAiCloudConsent(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#E2E8F0] bg-[#FFFFFF] accent-[#0EA5E9] text-[#0EA5E9] focus:ring-[#0EA5E9]"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#DBEAFE] bg-[#FFFFFF] accent-[#2563EB] text-[#2563EB] focus:ring-[#2563EB]"
             />
             <span>
               <span className="font-medium text-[#0F172A] block">
@@ -463,7 +463,7 @@ export function ProfilePage() {
               type="checkbox"
               checked={notificationsEnabled}
               onChange={(e) => setNotificationsEnabled(e.target.checked)}
-              className="h-5 w-5 shrink-0 rounded border-[#E2E8F0] bg-[#FFFFFF] accent-[#0EA5E9] text-[#0EA5E9] focus:ring-[#0EA5E9]"
+              className="h-5 w-5 shrink-0 rounded border-[#DBEAFE] bg-[#FFFFFF] accent-[#2563EB] text-[#2563EB] focus:ring-[#2563EB]"
             />
             <span className="font-medium text-[#0F172A]">
               {locale === 'ar' ? 'تفعيل الإشعارات داخل التطبيق' : 'Enable in-app Firestore notifications'}
@@ -479,8 +479,8 @@ export function ProfilePage() {
               onClick={() => setLocale('en')}
               className={`rounded-full px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'en'
-                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
-                  : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F8FAFC]'
+                  ? 'bg-gradient-to-r from-[#2563EB] to-[#7C3AED] text-[#FFFFFF] shadow-sm'
+                  : 'border border-[#DBEAFE] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#EFF6FF]'
               }`}
             >
               English (LTR)
@@ -490,8 +490,8 @@ export function ProfilePage() {
               onClick={() => setLocale('ar')}
               className={`rounded-full px-4 py-2 min-h-[44px] sm:min-h-[36px] text-xs font-semibold transition-all ${
                 locale === 'ar'
-                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
-                  : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F8FAFC]'
+                  ? 'bg-gradient-to-r from-[#2563EB] to-[#7C3AED] text-[#FFFFFF] shadow-sm'
+                  : 'border border-[#DBEAFE] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#EFF6FF]'
               }`}
             >
               العربية (RTL)

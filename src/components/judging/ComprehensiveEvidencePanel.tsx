@@ -35,27 +35,27 @@ const STATUS_BADGE_MAP: Record<
   CODE_CONFIRMED: {
     en: 'CODE_CONFIRMED',
     ar: 'CODE_CONFIRMED · مؤكد بالكود',
-    className: 'border-[#0EA5E9]/35 bg-[#E0F2FE] text-[#0284C7]'
+    className: 'border-[#3B82F6]/35 bg-[#DBEAFE] text-[#2563EB]'
   },
   TEST_CONFIRMED: {
     en: 'TEST_CONFIRMED',
     ar: 'TEST_CONFIRMED · مؤكد بالاختبار',
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    className: 'border-[#38BDF8]/45 bg-[#EFF6FF] text-[#2563EB]'
   },
   RUNTIME_CONFIRMED: {
     en: 'RUNTIME_CONFIRMED',
     ar: 'RUNTIME_CONFIRMED · مؤكد تشغيلياً',
-    className: 'border-[#0EA5E9]/35 bg-[#E0F2FE] text-[#0284C7]'
+    className: 'border-[#4F46E5]/35 bg-[#EEF2FF] text-[#4F46E5]'
   },
   PRODUCTION_CONFIRMED: {
     en: 'PRODUCTION_CONFIRMED',
     ar: 'PRODUCTION_CONFIRMED · مؤكد بالإنتاج',
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    className: 'border-[#38BDF8]/45 bg-[#EFF6FF] text-[#2563EB]'
   },
   UNVERIFIED: {
     en: 'UNVERIFIED',
     ar: 'UNVERIFIED · غير متحقق',
-    className: 'border-amber-200 bg-amber-50 text-amber-700'
+    className: 'border-[#7C3AED]/30 bg-[#EDE9FE]/70 text-[#7C3AED]'
   },
   CONTRADICTED: {
     en: 'CONTRADICTED',
@@ -65,12 +65,12 @@ const STATUS_BADGE_MAP: Record<
   BLOCKED: {
     en: 'BLOCKED',
     ar: 'BLOCKED · محجوب',
-    className: 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+    className: 'border-[#DBEAFE] bg-[#EFF6FF] text-[#64748B]'
   },
   NOT_APPLICABLE: {
     en: 'NOT_APPLICABLE',
     ar: 'NOT_APPLICABLE · غير منطبق',
-    className: 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+    className: 'border-[#DBEAFE] bg-[#EFF6FF] text-[#64748B]'
   }
 };
 
@@ -127,11 +127,11 @@ export function ComprehensiveEvidencePanel({
 
   const auditStatusBadgeClass =
     effectiveAuditStatus === 'COMPLETED'
-      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      ? 'border-[#38BDF8]/45 bg-[#EFF6FF] text-[#2563EB]'
       : effectiveAuditStatus === 'PARTIAL'
-        ? 'border-amber-200 bg-amber-50 text-amber-700'
+        ? 'border-[#7C3AED]/30 bg-[#EDE9FE]/70 text-[#7C3AED]'
         : effectiveAuditStatus === 'INTERRUPTED'
-          ? 'border-amber-200 bg-amber-50 text-amber-700'
+          ? 'border-[#7C3AED]/30 bg-[#EDE9FE]/70 text-[#7C3AED]'
           : 'border-rose-200 bg-rose-50 text-rose-700';
 
   const batchStateSuffixEn =
@@ -159,7 +159,7 @@ export function ComprehensiveEvidencePanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
             <div className="font-semibold text-sm text-[#0F172A] flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#0EA5E9]" />
+              <ShieldCheck className="h-4 w-4 text-[#3B82F6]" />
               <span>
                 {locale === 'ar'
                   ? `تقرير التحقق الشامل المبني على الأدلة — ${report.hackathonTitle}`
@@ -182,9 +182,9 @@ export function ComprehensiveEvidencePanel({
             <span
               className={`rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold ${
                 conf.overallConfidence === 'HIGH'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  ? 'border-[#38BDF8]/45 bg-[#EFF6FF] text-[#2563EB]'
                   : conf.overallConfidence === 'MEDIUM'
-                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                    ? 'border-[#7C3AED]/30 bg-[#EDE9FE]/70 text-[#7C3AED]'
                     : 'border-rose-200 bg-rose-50 text-rose-700'
               }`}
             >
@@ -195,7 +195,7 @@ export function ComprehensiveEvidencePanel({
               onClick={handleDownloadJson}
               className={`${BTN_SECONDARY_CLS} px-3 py-1.5 text-xs`}
             >
-              <Download className="h-3.5 w-3.5 text-[#0EA5E9]" />
+              <Download className="h-3.5 w-3.5 text-[#3B82F6]" />
               <span>{locale === 'ar' ? 'تصدير JSON' : 'Export JSON'}</span>
             </button>
           </div>
@@ -206,7 +206,7 @@ export function ComprehensiveEvidencePanel({
             className={`rounded-xl border px-3 py-2 text-[11px] space-y-1 ${
               effectiveAuditStatus === 'FAILED'
                 ? 'border-rose-200 bg-rose-50 text-rose-700'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-[#7C3AED]/30 bg-[#EDE9FE]/70 text-[#4C1D95]'
             }`}
           >
             <div className="font-semibold">
@@ -227,7 +227,7 @@ export function ComprehensiveEvidencePanel({
 
         {/* Metrics Strip (Honest, never inflating 100%) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+          <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5">
             <div className="text-[10px] text-[#64748B]">
               {locale === 'ar' ? 'تغطية شجرة الملفات' : 'Repo Files Inspected'}
             </div>
@@ -238,19 +238,19 @@ export function ComprehensiveEvidencePanel({
               {cov.skippedCount} skipped · {cov.inaccessibleCount} inacc · {cov.failedCount ?? 0} failed
             </div>
             {typeof cov.inspectedSourceFilesCount === 'number' && cov.inspectedSourceFilesCount === 0 && cov.readmeInspected && (
-              <div className="font-mono text-[10px] text-amber-700 mt-0.5">
+              <div className="font-mono text-[10px] text-[#7C3AED] mt-0.5">
                 {locale === 'ar' ? '0 ملفات برمجية (README فقط)' : '0 source files (README only)'}
               </div>
             )}
             {typeof cov.batchesTotal === 'number' && cov.batchesTotal > 0 && (
-              <div className="font-mono text-[10px] text-[#0284C7] mt-0.5">
+              <div className="font-mono text-[10px] text-[#2563EB] mt-0.5">
                 {locale === 'ar'
                   ? `الدفعات: ${cov.batchesCompleted ?? 0}/${cov.batchesTotal}${cov.batchesPendingCount ? ` · ${cov.batchesPendingCount} متبقية` : ''}${batchStateSuffixAr}`
                   : `Batches: ${cov.batchesCompleted ?? 0}/${cov.batchesTotal}${cov.batchesPendingCount ? ` · ${cov.batchesPendingCount} pending` : ''}${batchStateSuffixEn}`}
               </div>
             )}
           </div>
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+          <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5">
             <div className="text-[10px] text-[#64748B]">
               {locale === 'ar' ? 'الأهلية والمتطلبات' : 'Mandatory Requirements'}
             </div>
@@ -258,7 +258,7 @@ export function ComprehensiveEvidencePanel({
               <StatusBadge status={report.sectionA_eligibility.overallStatus} locale={locale} />
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+          <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5">
             <div className="text-[10px] text-[#64748B]">
               {locale === 'ar' ? 'الاختبارات المنفذة' : 'Automated Tests'}
             </div>
@@ -266,7 +266,7 @@ export function ComprehensiveEvidencePanel({
               <StatusBadge status={report.sectionE_tests.summaryStatus} locale={locale} />
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+          <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5">
             <div className="text-[10px] text-[#64748B]">
               {locale === 'ar' ? 'العرض المباشر (قراءة فقط)' : 'Live Demo Probe'}
             </div>
@@ -277,9 +277,9 @@ export function ComprehensiveEvidencePanel({
         </div>
 
         {/* Honest Confidence & Limitations Notice (Section K) */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1">
-          <div className="font-semibold text-amber-800 flex items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+        <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-3 space-y-1">
+          <div className="font-semibold text-[#4C1D95] flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 text-[#7C3AED]" />
             <span>
               {locale === 'ar' ? 'القسم ك · الثقة والقيود الموثقة' : 'Section K · Confidence & Verification Limitations'}
             </span>
@@ -296,7 +296,7 @@ export function ComprehensiveEvidencePanel({
       </div>
 
       {/* Section Navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-2">
+      <div className="flex flex-wrap gap-1.5 border-b border-[#DBEAFE] pb-2">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -304,8 +304,8 @@ export function ComprehensiveEvidencePanel({
             onClick={() => setActiveTab(tab.id)}
             className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition-all ${
               activeTab === tab.id
-                ? 'bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] text-[#FFFFFF] shadow-sm'
-                : 'bg-[#FFFFFF] border border-[#E2E8F0] text-[#64748B] hover:border-[#0EA5E9]/45 hover:text-[#0F172A]'
+                ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-[#FFFFFF] shadow-sm'
+                : 'bg-[#FFFFFF] border border-[#DBEAFE] text-[#64748B] hover:border-[#3B82F6]/45 hover:text-[#0F172A]'
             }`}
           >
             {locale === 'ar' ? tab.labelAr : tab.labelEn}
@@ -316,9 +316,9 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 1: Sections A & C (Eligibility + Verification Matrix) */}
       {activeTab === 'matrix' && (
         <div className="space-y-4">
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#0EA5E9]" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#3B82F6]" />
               <span>
                 {locale === 'ar'
                   ? 'القسم أ · التحقق من الأهلية والمتطلبات الإلزامية الفعلية'
@@ -329,7 +329,7 @@ export function ComprehensiveEvidencePanel({
               {report.sectionA_eligibility.checks.map((chk) => (
                 <div
                   key={chk.id}
-                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1"
+                  className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5 space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[#0F172A]">
@@ -346,9 +346,9 @@ export function ComprehensiveEvidencePanel({
             </div>
           </div>
 
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-              <FileCode2 className="h-3.5 w-3.5 text-[#6366F1]" />
+              <FileCode2 className="h-3.5 w-3.5 text-[#4F46E5]" />
               <span>
                 {locale === 'ar'
                   ? 'القسم ج · مصفوفة ربط المتطلبات بالأدلة'
@@ -366,7 +366,7 @@ export function ComprehensiveEvidencePanel({
                 {report.sectionC_matrix.map((row) => (
                   <div
                     key={row.requirementId}
-                    className="rounded-xl border border-[#E2E8F0] p-3 space-y-1.5 bg-[#F8FAFC]"
+                    className="rounded-xl border border-[#DBEAFE] p-3 space-y-1.5 bg-[#EFF6FF]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -374,7 +374,7 @@ export function ComprehensiveEvidencePanel({
                           {row.requirementTitle}
                         </span>
                         {row.weight !== undefined && (
-                          <span className="ms-2 font-mono text-[10px] text-[#0284C7]">
+                          <span className="ms-2 font-mono text-[10px] text-[#2563EB]">
                             ({row.weight}%)
                           </span>
                         )}
@@ -403,7 +403,7 @@ export function ComprehensiveEvidencePanel({
                               href={f.blobUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-full border border-[#0EA5E9]/30 bg-[#E0F2FE] px-2.5 py-0.5 font-mono text-[10px] text-[#0284C7] hover:underline"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#3B82F6]/30 bg-[#DBEAFE] px-2.5 py-0.5 font-mono text-[10px] text-[#2563EB] hover:underline"
                             >
                               <span>
                                 {f.path}
@@ -414,7 +414,7 @@ export function ComprehensiveEvidencePanel({
                           ) : (
                             <span
                               key={`${f.path}-${i}`}
-                              className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] text-[#64748B]"
+                              className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] text-[#64748B]"
                             >
                               {f.path}
                               {f.startLine ? `:L${f.startLine}-${f.endLine || f.startLine}` : ''}
@@ -423,7 +423,7 @@ export function ComprehensiveEvidencePanel({
                         )}
                       </div>
                     )}
-                    <div className="text-[10px] text-amber-700">
+                    <div className="text-[10px] text-[#7C3AED]">
                       {locale === 'ar' ? 'الإجراء / الإثبات الناقص:' : 'Missing Proof / Next Step:'}{' '}
                       {row.missingProofOrAction}
                     </div>
@@ -437,9 +437,9 @@ export function ComprehensiveEvidencePanel({
 
       {/* TAB 2: Section B (Complete Repository Coverage) */}
       {activeTab === 'coverage' && (
-        <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-3 shadow-sm">
+        <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-3 shadow-sm">
           <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-            <FolderTree className="h-3.5 w-3.5 text-[#0EA5E9]" />
+            <FolderTree className="h-3.5 w-3.5 text-[#3B82F6]" />
             <span>
               {locale === 'ar'
                 ? 'القسم ب · تغطية المستودع الكاملة وجرد الملفات'
@@ -449,8 +449,8 @@ export function ComprehensiveEvidencePanel({
           <p className="text-[#64748B]">{cov.coverageHonestyNote}</p>
 
           {cov.hasDivergentRoots && cov.projectRoots.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 space-y-1">
-              <div className="font-semibold text-amber-800">
+            <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-2.5 space-y-1">
+              <div className="font-semibold text-[#4C1D95]">
                 {locale === 'ar'
                   ? 'تنبيه: رصد عدة جذور للمشروع داخل المستودع'
                   : 'Notice: Multiple / Divergent Project Roots Detected'}
@@ -467,7 +467,7 @@ export function ComprehensiveEvidencePanel({
           )}
 
           {cov.duplicateFileGroups.length > 0 && (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1">
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5 space-y-1">
               <div className="font-semibold text-[#0F172A]">
                 {locale === 'ar'
                   ? `ملفات متطابقة المحتوى (SHA مكرر: ${cov.duplicateFileGroups.length})`
@@ -484,8 +484,8 @@ export function ComprehensiveEvidencePanel({
           )}
 
           {cov.importantUninspected.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 space-y-1">
-              <div className="font-semibold text-amber-800">
+            <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-2.5 space-y-1">
+              <div className="font-semibold text-[#4C1D95]">
                 {locale === 'ar'
                   ? `ملفات مهمة غير مفحوصة / مستثناة (${cov.importantUninspected.length})`
                   : `Important Uninspected / Skipped Files (${cov.importantUninspected.length})`}
@@ -494,7 +494,7 @@ export function ComprehensiveEvidencePanel({
                 {cov.importantUninspected.map((u, idx) => (
                   <span
                     key={`${u.path}-${u.reason}-${idx}`}
-                    className="rounded-lg border border-amber-200 bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-amber-700"
+                    className="rounded-lg border border-[#7C3AED]/30 bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-[#7C3AED]"
                   >
                     {u.path} ({u.category} · {u.reason})
                   </span>
@@ -503,7 +503,7 @@ export function ComprehensiveEvidencePanel({
             </div>
           )}
 
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] divide-y divide-[#E2E8F0]">
+          <div className="max-h-72 overflow-y-auto rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] divide-y divide-[#DBEAFE]">
             {(showAllInventory ? cov.fileInventory : cov.fileInventory.slice(0, 80)).map((item) => (
               <div
                 key={item.path}
@@ -531,12 +531,12 @@ export function ComprehensiveEvidencePanel({
                               : 'SKIPPED');
                     const badgeClass =
                       canonical === 'FULLY_INSPECTED'
-                        ? 'bg-emerald-50 text-emerald-700'
+                        ? 'bg-[#EFF6FF] text-[#2563EB]'
                         : canonical === 'PARTIALLY_INSPECTED'
-                          ? 'bg-[#E0F2FE] text-[#0284C7]'
+                          ? 'bg-[#DBEAFE] text-[#4F46E5]'
                           : canonical === 'FAILED'
                             ? 'bg-rose-50 text-rose-700'
-                            : 'bg-amber-50 text-amber-700';
+                            : 'bg-[#EDE9FE]/70 text-[#7C3AED]';
                     return (
                       <span className={`rounded px-1.5 py-0.5 font-semibold ${badgeClass}`}>
                         {canonical} ({item.reason})
@@ -551,7 +551,7 @@ export function ComprehensiveEvidencePanel({
             <button
               type="button"
               onClick={() => setShowAllInventory((prev) => !prev)}
-              className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#0284C7] hover:border-[#0EA5E9]/50 hover:bg-[#F8FAFC]"
+              className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#2563EB] hover:border-[#3B82F6]/50 hover:bg-[#EFF6FF]"
             >
               {showAllInventory
                 ? locale === 'ar'
@@ -568,7 +568,7 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 3: Sections D & G (Technical Architecture & Security) */}
       {activeTab === 'security' && (
         <div className="space-y-4">
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="font-semibold text-[#0F172A]">
               {locale === 'ar'
                 ? 'القسم د · نتائج المعمارية والتنفيذ التقني'
@@ -581,7 +581,7 @@ export function ComprehensiveEvidencePanel({
             ) : (
               <div className="space-y-2">
                 {report.sectionD_architecture.map((rec) => (
-                  <div key={rec.id} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1">
+                  <div key={rec.id} className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-[#0F172A]">{rec.claimOrRequirement}</span>
                       <StatusBadge status={rec.status} locale={locale} />
@@ -592,7 +592,7 @@ export function ComprehensiveEvidencePanel({
                         href={rec.blobUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-[10px] text-[#0284C7] hover:underline"
+                        className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2563EB] hover:underline"
                       >
                         <span>
                           {rec.filePath}
@@ -609,7 +609,7 @@ export function ComprehensiveEvidencePanel({
                   </div>
                 ))}
                 {report.technicalObservations.map((obs, idx) => (
-                  <div key={idx} className="rounded-xl border border-[#0EA5E9]/25 bg-[#E0F2FE]/50 p-2 text-[#0F172A]">
+                  <div key={idx} className="rounded-xl border border-[#3B82F6]/25 bg-[#DBEAFE]/50 p-2 text-[#0F172A]">
                     {obs}
                   </div>
                 ))}
@@ -617,7 +617,7 @@ export function ComprehensiveEvidencePanel({
             )}
           </div>
 
-          <div className="rounded-[18px] border border-rose-200 bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-rose-200 bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="font-semibold text-rose-700 flex items-center gap-1.5">
               <ShieldAlert className="h-3.5 w-3.5" />
               <span>
@@ -626,7 +626,7 @@ export function ComprehensiveEvidencePanel({
                   : 'Section G · Security, Reliability & Secret Protection Findings'}
               </span>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2 flex items-center gap-1.5 text-emerald-700">
+            <div className="rounded-xl border border-[#38BDF8]/45 bg-[#EFF6FF] p-2 flex items-center gap-1.5 text-[#2563EB]">
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>
                 {locale === 'ar'
@@ -646,7 +646,7 @@ export function ComprehensiveEvidencePanel({
                     href={f.blobUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-[10px] text-[#0284C7] hover:underline"
+                    className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2563EB] hover:underline"
                   >
                     <span>
                       {f.evidenceSource}
@@ -669,10 +669,10 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 4: Sections E & F (Executed Tests vs Test Files + Safe Live Demo Probe) */}
       {activeTab === 'tests_demo' && (
         <div className="space-y-4">
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-                <Terminal className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                <Terminal className="h-3.5 w-3.5 text-[#3B82F6]" />
                 <span>
                   {locale === 'ar'
                     ? 'القسم هـ · نتائج الاختبارات المنفذة مقابل ملفات الاختبار'
@@ -685,7 +685,7 @@ export function ComprehensiveEvidencePanel({
 
             {((report.sectionE_tests.detectedTestFrameworks?.length ?? 0) > 0 ||
               (report.sectionE_tests.detectedTestCommands?.length ?? 0) > 0) && (
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 font-mono text-[10px] text-[#64748B] space-y-0.5">
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2 font-mono text-[10px] text-[#64748B] space-y-0.5">
                 {(report.sectionE_tests.detectedTestFrameworks?.length ?? 0) > 0 && (
                   <div>
                     {locale === 'ar' ? 'الأطر المكتشفة:' : 'Detected Frameworks:'}{' '}
@@ -712,7 +712,7 @@ export function ComprehensiveEvidencePanel({
                   {report.sectionE_tests.discoveredTestFiles.map((tf) => (
                     <span
                       key={tf}
-                      className="rounded-lg border border-[#0EA5E9]/25 bg-[#E0F2FE] px-2 py-0.5 font-mono text-[10px] text-[#0284C7]"
+                      className="rounded-lg border border-[#3B82F6]/25 bg-[#DBEAFE] px-2 py-0.5 font-mono text-[10px] text-[#2563EB]"
                     >
                       {tf}
                     </span>
@@ -724,7 +724,7 @@ export function ComprehensiveEvidencePanel({
             {report.sectionE_tests.executedTests.length > 0 && (
               <div className="space-y-2 pt-2">
                 {report.sectionE_tests.executedTests.map((t) => (
-                  <div key={t.id} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1">
+                  <div key={t.id} className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2.5 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-[#0F172A]">{t.command}</span>
                       <StatusBadge status={t.status} locale={locale} />
@@ -732,7 +732,7 @@ export function ComprehensiveEvidencePanel({
                     <div className="text-[10px] text-[#64748B]">
                       {t.scope} · exitCode={t.exitCode ?? 'unknown'} · {t.source}
                     </div>
-                    <pre className="whitespace-pre-wrap rounded-xl bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] p-2 text-[10px] overflow-x-auto">
+                    <pre className="whitespace-pre-wrap rounded-xl bg-[#FFFFFF] text-[#0F172A] border border-[#DBEAFE] p-2 text-[10px] overflow-x-auto">
                       {t.stdoutExcerpt}
                     </pre>
                   </div>
@@ -741,10 +741,10 @@ export function ComprehensiveEvidencePanel({
             )}
           </div>
 
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-                <Globe className="h-3.5 w-3.5 text-[#6366F1]" />
+                <Globe className="h-3.5 w-3.5 text-[#4F46E5]" />
                 <span>
                   {locale === 'ar'
                     ? 'القسم و · فحص العرض المباشر الآمن (للقراءة فقط)'
@@ -753,7 +753,7 @@ export function ComprehensiveEvidencePanel({
               </div>
               <div className="flex items-center gap-2">
                 {report.sectionF_liveDemo.probeMethod && (
-                  <span className="rounded-full border border-[#0EA5E9]/25 bg-[#E0F2FE] px-2.5 py-0.5 font-mono text-[10px] text-[#0284C7]">
+                  <span className="rounded-full border border-[#3B82F6]/25 bg-[#DBEAFE] px-2.5 py-0.5 font-mono text-[10px] text-[#2563EB]">
                     {report.sectionF_liveDemo.probeMethod}
                   </span>
                 )}
@@ -763,7 +763,7 @@ export function ComprehensiveEvidencePanel({
             <p className="text-[#64748B]">{report.sectionF_liveDemo.summary}</p>
             {(report.sectionF_liveDemo.manualVerificationRequired ||
               report.sectionF_liveDemo.browserCorsBlocked) && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-2 text-[11px] text-[#4C1D95] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {locale === 'ar'
                     ? 'يلزم التحقق اليدوي في المتصفح للتفاعلات الحية وتسجيل الدخول وسير العمل الكامل.'
@@ -774,7 +774,7 @@ export function ComprehensiveEvidencePanel({
                     href={report.sectionF_liveDemo.demoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold underline text-[#0284C7]"
+                    className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold underline text-[#2563EB]"
                   >
                     <span>{locale === 'ar' ? 'فتح العرض يدوياً' : 'Open Demo Manually'}</span>
                     <ExternalLink className="h-2.5 w-2.5" />
@@ -784,7 +784,7 @@ export function ComprehensiveEvidencePanel({
             )}
             {report.sectionF_liveDemo.checkedAspects.length > 0 && (
               <div>
-                <div className="font-semibold text-[11px] text-emerald-700">
+                <div className="font-semibold text-[11px] text-[#2563EB]">
                   {locale === 'ar' ? 'ما تم فحصه:' : 'Checked (Read-Only):'}
                 </div>
                 <ul className="list-disc ps-4 text-[#64748B]">
@@ -796,7 +796,7 @@ export function ComprehensiveEvidencePanel({
             )}
             {report.sectionF_liveDemo.blockedAspects.length > 0 && (
               <div>
-                <div className="font-semibold text-[11px] text-amber-700">
+                <div className="font-semibold text-[11px] text-[#7C3AED]">
                   {locale === 'ar' ? 'ما يتعذر إثباته آلياً:' : 'Blocked / Unverified Automatically:'}
                 </div>
                 <ul className="list-disc ps-4 text-[#64748B]">
@@ -813,9 +813,9 @@ export function ComprehensiveEvidencePanel({
       {/* TAB 5: Sections H & I (Contradicted Claims + Missing Evidence + Team Questions) */}
       {activeTab === 'claims' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-[18px] border border-amber-200 bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
-            <div className="font-semibold text-amber-800 flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+          <div className="rounded-[20px] border border-[#7C3AED]/30 bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
+            <div className="font-semibold text-[#4C1D95] flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-[#7C3AED]" />
               <span>
                 {locale === 'ar'
                   ? 'القسم ح · الادعاءات المتعارضة أو غير المدعومة'
@@ -823,7 +823,7 @@ export function ComprehensiveEvidencePanel({
               </span>
             </div>
             {report.sectionH_contradictions.map((c) => (
-              <div key={c.id} className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 space-y-1">
+              <div key={c.id} className="rounded-xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-2.5 space-y-1">
                 <div className="flex justify-between gap-2">
                   <span className="font-semibold text-[#0F172A]">{c.claimOrRequirement}</span>
                   <StatusBadge status={c.status} locale={locale} />
@@ -834,7 +834,7 @@ export function ComprehensiveEvidencePanel({
                     href={c.blobUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-[10px] text-[#0284C7] hover:underline"
+                    className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2563EB] hover:underline"
                   >
                     <span>{c.evidenceSource}</span>
                     <ExternalLink className="h-2.5 w-2.5" />
@@ -850,15 +850,15 @@ export function ComprehensiveEvidencePanel({
               </div>
             ))}
             {(report.teamClaims || []).map((tc, idx) => (
-              <div key={idx} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[#64748B]">
+              <div key={idx} className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-2 text-[#64748B]">
                 {tc}
               </div>
             ))}
           </div>
 
-          <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 shadow-sm">
+          <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2 shadow-sm">
             <div className="font-semibold flex items-center gap-1.5 text-[#0F172A]">
-              <HelpCircle className="h-3.5 w-3.5 text-[#0EA5E9]" />
+              <HelpCircle className="h-3.5 w-3.5 text-[#3B82F6]" />
               <span>
                 {locale === 'ar'
                   ? 'القسم ط · الأدلة الناقصة وأسئلة المحكم للفريق'
@@ -870,8 +870,8 @@ export function ComprehensiveEvidencePanel({
                 <li key={`m-${idx}`}>{m}</li>
               ))}
             </ul>
-            <div className="pt-2 border-t border-[#E2E8F0]">
-              <div className="font-semibold mb-1 text-[#0284C7]">
+            <div className="pt-2 border-t border-[#DBEAFE]">
+              <div className="font-semibold mb-1 text-[#2563EB]">
                 {locale === 'ar' ? 'أسئلة التحقق الموصى بطرحها على الفريق:' : 'Questions for Team Verification:'}
               </div>
               <ul className="list-disc ps-4 space-y-1 text-[#0F172A]">
@@ -886,7 +886,7 @@ export function ComprehensiveEvidencePanel({
 
       {/* TAB 6: Section J (Evidence-Based Criterion Observations — ZERO numeric scores) */}
       {activeTab === 'rubric' && (
-        <div className="rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2.5 shadow-sm">
+        <div className="rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-3.5 space-y-2.5 shadow-sm">
           <div className="font-semibold text-[#0F172A]">
             {locale === 'ar'
               ? 'القسم ي · ملاحظات مبنية على الأدلة لكل معيار (بدون أي درجات رقمية من الذكاء الاصطناعي)'
@@ -895,7 +895,7 @@ export function ComprehensiveEvidencePanel({
           {report.sectionJ_criterionObservations.map((crit) => (
             <div
               key={crit.criterionId}
-              className="rounded-xl border border-[#E2E8F0] p-3 space-y-1.5 bg-[#F8FAFC]"
+              className="rounded-xl border border-[#DBEAFE] p-3 space-y-1.5 bg-[#EFF6FF]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#0F172A]">
@@ -920,7 +920,7 @@ export function ComprehensiveEvidencePanel({
                         href={c.blobUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full border border-[#0EA5E9]/30 bg-[#E0F2FE] px-2.5 py-0.5 font-mono text-[10px] text-[#0284C7] hover:underline"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#3B82F6]/30 bg-[#DBEAFE] px-2.5 py-0.5 font-mono text-[10px] text-[#2563EB] hover:underline"
                       >
                         <span>
                           {c.path}
@@ -931,7 +931,7 @@ export function ComprehensiveEvidencePanel({
                     ) : (
                       <span
                         key={`${c.path}-${idx}`}
-                        className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] text-[#64748B]"
+                        className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] text-[#64748B]"
                       >
                         {c.path}
                         {c.startLine ? `:L${c.startLine}-${c.endLine || c.startLine}` : ''}
@@ -941,7 +941,7 @@ export function ComprehensiveEvidencePanel({
                 </div>
               )}
               {crit.missingProof.length > 0 && (
-                <div className="text-[10px] text-amber-700">
+                <div className="text-[10px] text-[#7C3AED]">
                   {locale === 'ar' ? 'نقص الإثبات:' : 'Missing proof:'} {crit.missingProof.join(' · ')}
                 </div>
               )}

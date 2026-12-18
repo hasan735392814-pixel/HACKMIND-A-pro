@@ -3,7 +3,7 @@ export type Locale = 'en' | 'ar';
 export const translations = {
   en: {
     brandName: 'HACKMIND AI PRO',
-    tagline: 'From Hackathon Ideas to Winning Innovations.',
+    tagline: 'Build • Collaborate • Innovate',
     nav: {
       discover: 'Hackathons',
       architecture: 'Hybrid AI',
@@ -16,19 +16,19 @@ export const translations = {
     },
     sidebar: {
       overview: 'Dashboard',
-      discover: 'Discover Hackathons',
-      builder: 'Builder Workspace',
-      teams: 'Teams & Matching',
-      mentor: 'AI Mentor',
-      submissions: 'Project Submissions',
+      discover: 'Events & Hackathons',
+      builder: 'My Hackathons',
+      teams: 'My Teams',
+      mentor: 'AI Assistant',
+      submissions: 'Submissions',
       organizer: 'Organizer Studio',
       admin: 'Admin Console',
-      judging: 'Judge Workspace',
-      judgingV2: 'Judging Workspace',
-      sponsors: 'Sponsor Analytics',
+      judging: 'Judging',
+      judgingV2: 'Judging',
+      sponsors: 'Analytics',
       diagnostics: 'AI Diagnostics',
       notifications: 'Notifications',
-      profile: 'Profile & Privacy'
+      profile: 'Settings & Profile'
     },
     landing: {
       heroTitle: 'The Premier Platform for Intelligent, Evidence-Based Hackathons',
@@ -171,7 +171,7 @@ export const translations = {
   },
   ar: {
     brandName: 'HACKMIND AI PRO',
-    tagline: 'من أفكار الهاكاثون إلى ابتكارات فائزة.',
+    tagline: 'ابنِ · تعاون · ابتكر',
     nav: {
       discover: 'الهاكاثونات',
       architecture: 'الذكاء الهجين',
@@ -184,19 +184,19 @@ export const translations = {
     },
     sidebar: {
       overview: 'لوحة التحكم',
-      discover: 'استكشاف الهاكاثونات',
-      builder: 'مساحة المشاركين',
-      teams: 'الفرق والمطابقة الذكية',
-      mentor: 'المرشد الذكي',
-      submissions: 'تسليم المشاريع',
+      discover: 'الفعاليات والهاكاثونات',
+      builder: 'هاكاثوناتي',
+      teams: 'فرقي والمطابقة',
+      mentor: 'المساعد الذكي',
+      submissions: 'التسليمات',
       organizer: 'استوديو المنظمين',
-      admin: 'لوحة إدارة المنصة',
-      judging: 'مساحة التحكيم',
-      judgingV2: 'مساحة التحكيم',
-      sponsors: 'تحليلات الرعاة',
+      admin: 'لوحة الإدارة',
+      judging: 'التحكيم',
+      judgingV2: 'التحكيم',
+      sponsors: 'التحليلات',
       diagnostics: 'تشخيص الذكاء الهجين',
       notifications: 'الإشعارات',
-      profile: 'الملف الشخصي والخصوصية'
+      profile: 'الإعدادات والملف الشخصي'
     },
     landing: {
       heroTitle: 'المنصة الرائدة لإدارة وتحكيم الهاكاثونات بالذكاء الاصطناعي والأدلة الموثقة',

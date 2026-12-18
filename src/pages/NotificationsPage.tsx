@@ -149,7 +149,7 @@ export function NotificationsPage() {
               key={act.id}
               className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 act.actionRequired
-                  ? 'rounded-[18px] border border-[#BAE6FD] bg-[#E0F2FE]/55 shadow-sm'
+                  ? 'rounded-[20px] border border-[#60A5FA]/45 bg-[#DBEAFE]/55 shadow-sm'
                   : CARD_CLS
               }`}
             >
@@ -160,7 +160,7 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(act.link)}
-                    className="font-semibold text-sm text-[#0F172A] hover:text-[#0284C7] hover:underline transition-colors"
+                    className="font-semibold text-sm text-[#0F172A] hover:text-[#2563EB] hover:underline transition-colors"
                   >
                     {act.title}
                   </Link>
@@ -199,7 +199,7 @@ export function NotificationsPage() {
               className={`p-4 flex flex-wrap items-center justify-between gap-4 ${
                 n.read
                   ? CARD_CLS
-                  : 'rounded-[18px] border border-[#BAE6FD] bg-[#E0F2FE]/55 shadow-sm'
+                  : 'rounded-[20px] border border-[#60A5FA]/45 bg-[#DBEAFE]/55 shadow-sm'
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
@@ -209,7 +209,7 @@ export function NotificationsPage() {
                 <div>
                   <Link
                     to={safeInternalLink(n.link)}
-                    className="font-semibold text-sm text-[#0F172A] hover:text-[#0284C7] hover:underline transition-colors"
+                    className="font-semibold text-sm text-[#0F172A] hover:text-[#2563EB] hover:underline transition-colors"
                   >
                     {n.title}
                   </Link>
@@ -223,14 +223,14 @@ export function NotificationsPage() {
                     onClick={() => void handleMarkRead(n.id)}
                     className={BTN_SECONDARY_CLS}
                   >
-                    <Check className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                    <Check className="h-3.5 w-3.5 text-[#3B82F6]" />
                     <span>{locale === 'ar' ? 'تحديد كمقروء' : 'Mark Read'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => void handleDelete(n.id)}
-                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:border-rose-300 hover:text-rose-600 transition-colors"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-[#DBEAFE] bg-[#FFFFFF] text-[#64748B] hover:border-rose-300 hover:text-rose-600 transition-colors"
                   aria-label={t.common.delete}
                 >
                   <Trash2 className="h-4 w-4" />

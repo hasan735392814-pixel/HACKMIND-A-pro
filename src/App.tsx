@@ -63,7 +63,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-[#64748B]">
+      <div className="min-h-screen bg-[#EFF6FF] ml-ambient-canvas flex items-center justify-center text-sm text-[#64748B]">
         Loading workspace...
       </div>
     );

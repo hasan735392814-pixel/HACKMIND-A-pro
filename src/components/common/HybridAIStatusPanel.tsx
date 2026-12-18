@@ -248,13 +248,13 @@ export function HybridAIStatusPanel({
   return (
     <section
       aria-label={t.ai.statusPanelTitle}
-      className="ml-card rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 space-y-5"
+      className="nc-card rounded-[20px] border border-[#DBEAFE] bg-white/80 backdrop-blur-xl p-5 sm:p-6 space-y-5 shadow-[0_10px_30px_-10px_rgba(37,99,235,0.10)]"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#DBEAFE] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+            <ShieldCheck className="h-4 w-4 text-[#3B82F6] shrink-0" />
             <h2 className="font-display text-base font-semibold text-[#0F172A]">
               {t.ai.statusPanelTitle}
             </h2>
@@ -277,7 +277,7 @@ export function HybridAIStatusPanel({
                   disabled={checkingCapability}
                   aria-busy={checkingCapability}
                   onClick={() => void onInitializeLocalModel()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-4 py-2 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.45)]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#3B82F6] via-[#2563EB] to-[#4F46E5] px-4 py-2 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.45)]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${checkingCapability ? 'animate-spin' : ''}`} />
                   <span>
@@ -293,9 +293,9 @@ export function HybridAIStatusPanel({
                 disabled={checkingCapability}
                 aria-busy={checkingCapability}
                 onClick={() => void onRecheckCapability()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#0EA5E9]/50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/50 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
-                <RefreshCw className={`h-3.5 w-3.5 text-[#0EA5E9] ${checkingCapability ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 text-[#3B82F6] ${checkingCapability ? 'animate-spin' : ''}`} />
                 <span>
                   {checkingCapability
                     ? isAr
@@ -323,7 +323,7 @@ export function HybridAIStatusPanel({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-[14px] border border-[#0EA5E9]/25 bg-[#E0F2FE] px-3 py-2 text-xs text-[#0284C7]"
+              className="rounded-[14px] border border-[#3B82F6]/25 bg-[#DBEAFE] px-3 py-2 text-xs text-[#2563EB]"
             >
               {capabilityFeedback}
             </div>
@@ -441,7 +441,7 @@ export function HybridAIStatusPanel({
               ? `${appCheck.provider} (autoRefresh=${String(appCheck.autoRefreshEnabled)})`
               : 'unconfigured'}
           </div>
-          <div className="text-[11px] font-medium text-[#0284C7]">
+          <div className="text-[11px] font-medium text-[#2563EB]">
             {appCheckVerificationLabel}
           </div>
           <div className="text-[11px] text-[#64748B] truncate">{appCheck.reason}</div>
@@ -456,8 +456,8 @@ export function HybridAIStatusPanel({
             <span
               className={`font-mono font-semibold ${
                 cloudConsent
-                  ? 'text-emerald-600'
-                  : 'text-amber-600'
+                  ? 'text-[#2563EB]'
+                  : 'text-[#7C3AED]'
               }`}
             >
               {cloudConsent ? t.ai.consentGranted : t.ai.consentNotGranted}
@@ -467,7 +467,7 @@ export function HybridAIStatusPanel({
                 type="button"
                 disabled={consentBusy}
                 onClick={() => void handleToggleConsent(!cloudConsent)}
-                className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="rounded-full border border-[#DBEAFE] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A] hover:bg-[#EFF6FF] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {cloudConsent ? t.ai.revokeConsentBtn : t.ai.consentGrantBtn}
               </button>
@@ -491,7 +491,7 @@ export function HybridAIStatusPanel({
       </div>
 
       {/* Mode Selector */}
-      <div className="border-t border-[#E2E8F0] pt-4 space-y-2">
+      <div className="border-t border-[#DBEAFE] pt-4 space-y-2">
         <InferenceModeSelector
           mode={effectivePreferredMode}
           onChange={(nextMode) => {
@@ -503,7 +503,7 @@ export function HybridAIStatusPanel({
           onGrantConsent={canUpdateConsent ? () => handleToggleConsent(true) : undefined}
         />
         {isHeavySelected && (
-          <p className="text-[11px] font-mono text-amber-700">
+          <p className="text-[11px] font-mono text-[#7C3AED]">
             {isAr
               ? `تم قفل الوضع على ONLY_IN_CLOUD لأن النموذج الثقيل (${selectedModelIdentifier}) ينفذ طلباً سحابياً واحداً فقط بدون إعادة محاولة أو تحويل.`
               : `Mode locked to ONLY_IN_CLOUD while Heavy (${selectedModelIdentifier}) is selected (0 retries, model fallback disabled).`}
@@ -512,7 +512,7 @@ export function HybridAIStatusPanel({
       </div>
 
       {/* Explicit Single-Request Interactive Test */}
-      <div className="border-t border-[#E2E8F0] pt-4 space-y-3">
+      <div className="border-t border-[#DBEAFE] pt-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-0.5">
             <h3 className="text-xs font-semibold text-[#0F172A]">
@@ -524,19 +524,19 @@ export function HybridAIStatusPanel({
             type="button"
             disabled={runningTest || !testInput.trim()}
             onClick={() => void handleRunTest()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-4 py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_6px_18px_-6px_rgba(14,165,233,0.45)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#3B82F6] via-[#2563EB] to-[#4F46E5] px-4 py-2 text-xs font-semibold text-[#FFFFFF] shadow-[0_6px_18px_-6px_rgba(14,165,233,0.45)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Play className="h-3.5 w-3.5" />
             <span>{runningTest ? t.ai.runningTestBtn : t.ai.runTestBtn}</span>
           </button>
         </div>
 
-        <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[11px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-[14px] border border-[#DBEAFE] bg-[#EFF6FF] px-3.5 py-2.5 text-[11px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-2">
           <span>
             {isAr ? 'النموذج المحدد:' : 'Selected model:'}{' '}
             <strong className="text-[#0F172A]">{selectedModelIdentifier}</strong>
           </span>
-          <span className="text-[#0284C7]">
+          <span className="text-[#2563EB]">
             mode={effectivePreferredMode}
             {isHeavySelected ? ' · retries=0 · fallback=disabled' : ''}
           </span>
@@ -554,7 +554,7 @@ export function HybridAIStatusPanel({
               id="hybrid-test-model-select"
               value={modelTier}
               onChange={(e) => handleModelTierChange(e.target.value as 'standard' | 'heavy')}
-              className="w-full rounded-[12px] border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] font-mono focus:border-[#0EA5E9] focus:outline-none"
+              className="w-full rounded-[12px] border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] font-mono focus:border-[#3B82F6] focus:outline-none"
             >
               <option value="standard">Standard: {configuredModels.standard}</option>
               <option value="heavy">Heavy: {configuredModels.heavy}</option>
@@ -572,7 +572,7 @@ export function HybridAIStatusPanel({
               id="hybrid-test-task-select"
               value={selectedTask}
               onChange={(e) => setSelectedTask(e.target.value as HybridTestTaskKey)}
-              className="w-full rounded-[12px] border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] focus:border-[#0EA5E9] focus:outline-none"
+              className="w-full rounded-[12px] border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] focus:border-[#3B82F6] focus:outline-none"
             >
               {taskOptions.map((opt) => (
                 <option key={opt.key} value={opt.key}>
@@ -594,7 +594,7 @@ export function HybridAIStatusPanel({
               rows={2}
               value={testInput}
               onChange={(e) => setTestInput(e.target.value)}
-              className="w-full rounded-[12px] border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] font-mono focus:border-[#0EA5E9] focus:outline-none"
+              className="w-full rounded-[12px] border border-[#DBEAFE] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] font-mono focus:border-[#3B82F6] focus:outline-none"
             />
           </div>
         </div>
@@ -602,7 +602,7 @@ export function HybridAIStatusPanel({
         {testResult && (
           <div className="space-y-2">
             <InferenceResultBanner result={testResult} />
-            <div className="rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-[11px] text-[#64748B] flex flex-wrap gap-x-4 gap-y-1">
+            <div className="rounded-[12px] border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-2 font-mono text-[11px] text-[#64748B] flex flex-wrap gap-x-4 gap-y-1">
               <span>requestedMode={testResult.requestedMode}</span>
               <span>effectiveSdkMode={testResult.effectiveSdkMode ?? testResult.requestedMode}</span>
               <span>sdkInferenceSource={testResult.sdkInferenceSource ?? 'unset'}</span>
@@ -615,12 +615,12 @@ export function HybridAIStatusPanel({
 
       {/* Last Output & Error Summary */}
       {(displayedLastOutput || displayedLastError) && (
-        <div className="border-t border-[#E2E8F0] pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="border-t border-[#DBEAFE] pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="space-y-1">
             <div className="text-[11px] font-semibold text-[#64748B]">
               {t.ai.lastResultLabel}
             </div>
-            <pre className="max-h-40 overflow-auto rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#0F172A] whitespace-pre-wrap">
+            <pre className="max-h-40 overflow-auto rounded-[14px] border border-[#DBEAFE] bg-[#EFF6FF] p-3 font-mono text-[11px] text-[#0F172A] whitespace-pre-wrap">
               {displayedLastOutput || t.ai.noResultYet}
             </pre>
           </div>
@@ -629,11 +629,11 @@ export function HybridAIStatusPanel({
             <div className="text-[11px] font-semibold text-[#64748B]">
               {t.ai.lastErrorLabel}
             </div>
-            <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] text-[#0F172A] space-y-1.5">
+            <div className="rounded-[14px] border border-[#DBEAFE] bg-[#EFF6FF] p-3 text-[11px] text-[#0F172A] space-y-1.5">
               {displayedLastError ? (
                 <>
                   <div className="flex items-start gap-2">
-                    <ShieldAlert className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <ShieldAlert className="h-3.5 w-3.5 text-[#7C3AED] shrink-0 mt-0.5" />
                     <span>{displayedLastError}</span>
                   </div>
                   {(displayedFailurePhase || displayedFailureCategory) && (
@@ -649,7 +649,7 @@ export function HybridAIStatusPanel({
                   )}
                 </>
               ) : (
-                <span className="font-mono text-emerald-600">
+                <span className="font-mono text-[#2563EB]">
                   {isAr ? 'لا توجد أخطاء أو تحويلات مسجلة.' : 'None'}
                 </span>
               )}

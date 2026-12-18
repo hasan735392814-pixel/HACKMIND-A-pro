@@ -121,29 +121,63 @@ export function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#F8FAFC] text-[#0F172A] ml-ambient-canvas flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
-      {/* Ambient Atmospheric Arctic Glow */}
-      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-72 bg-gradient-to-b from-[#0EA5E9]/15 via-[#6366F1]/10 to-transparent blur-3xl opacity-95" />
+    <div className="relative min-h-screen bg-[#EFF6FF] text-[#0F172A] ml-ambient-canvas flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+      {/* Ambient Atmospheric Crystal Glow */}
+      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-72 bg-gradient-to-b from-[#38BDF8]/18 via-[#7C3AED]/12 to-transparent blur-3xl opacity-95" />
 
       <div className="mx-auto max-w-6xl w-full flex items-center justify-between relative z-10">
         <Link to="/">
-          <BrandLogo />
+          <BrandLogo showBadge />
         </Link>
         <button
           type="button"
           onClick={toggleLocale}
-          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:border-[#0EA5E9]/55 hover:bg-[#F8FAFC] transition-colors shadow-sm"
+          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white/80 backdrop-blur-md px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:border-[#3B82F6]/45 hover:bg-white transition-colors shadow-sm"
         >
-          <Globe className="h-3.5 w-3.5 text-[#64748B]" />
+          <Globe className="h-3.5 w-3.5 text-[#3B82F6]" />
           <span>{locale === 'en' ? 'العربية' : 'English'}</span>
         </button>
       </div>
 
       <div className={`relative z-10 mx-auto max-w-md w-full my-6 sm:my-8 ${CARD_CLS} shadow-xl overflow-hidden`}>
-        {/* Top Accent Rim */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1]" />
+        {/* Top Blue-to-Violet Accent Rim */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED]" />
 
         <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
+          {/* Sign In / Sign Up Mode Switcher Pills */}
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-[#DBEAFE] bg-[#EFF6FF]/90 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signin');
+                setError('');
+                setMessage('');
+              }}
+              className={`rounded-full py-2 text-xs font-semibold transition-all ${
+                mode === 'signin'
+                  ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-white shadow-sm'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              {t.auth.signInBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setError('');
+                setMessage('');
+              }}
+              className={`rounded-full py-2 text-xs font-semibold transition-all ${
+                mode === 'signup'
+                  ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-white shadow-sm'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              {t.auth.signUpBtn}
+            </button>
+          </div>
+
           <div className="space-y-1">
             <h1 className="font-display text-xl font-bold text-[#0F172A]">
               {mode === 'signin'
@@ -153,7 +187,7 @@ export function AuthPage() {
                   : t.auth.titleReset}
             </h1>
             <p className="text-xs text-[#64748B]">
-              {locale === 'ar' ? 'ابتكر · تعاون · ابنِ بذكاء' : 'Innovate · Collaborate · Build Smarter'}
+              {locale === 'ar' ? 'ابنِ · تعاون · ابتكر' : 'Build • Collaborate • Innovate'}
             </p>
           </div>
 
@@ -185,7 +219,7 @@ export function AuthPage() {
                     {t.auth.fullName}
                   </label>
                   <div className="relative">
-                    <User className="h-4 w-4 text-[#0EA5E9] absolute top-3.5 start-3 pointer-events-none" />
+                    <User className="h-4 w-4 text-[#3B82F6] absolute top-3.5 start-3 pointer-events-none" />
                     <input
                       type="text"
                       value={displayName}
@@ -223,7 +257,7 @@ export function AuthPage() {
                 {t.auth.email}
               </label>
               <div className="relative">
-                <Mail className="h-4 w-4 text-[#0EA5E9] absolute top-3.5 start-3 pointer-events-none" />
+                <Mail className="h-4 w-4 text-[#3B82F6] absolute top-3.5 start-3 pointer-events-none" />
                 <input
                   type="email"
                   value={email}
@@ -240,7 +274,7 @@ export function AuthPage() {
                   {t.auth.password}
                 </label>
                 <div className="relative">
-                  <Lock className="h-4 w-4 text-[#0EA5E9] absolute top-3.5 start-3 pointer-events-none" />
+                  <Lock className="h-4 w-4 text-[#3B82F6] absolute top-3.5 start-3 pointer-events-none" />
                   <input
                     type="password"
                     value={password}
@@ -269,11 +303,11 @@ export function AuthPage() {
           </form>
 
           <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-[#E2E8F0]" />
+            <div className="flex-grow border-t border-[#DBEAFE]" />
             <span className="shrink mx-3 text-xs text-[#64748B]">
               {locale === 'ar' ? 'أو' : 'or'}
             </span>
-            <div className="flex-grow border-t border-[#E2E8F0]" />
+            <div className="flex-grow border-t border-[#DBEAFE]" />
           </div>
 
           <button
@@ -308,8 +342,8 @@ export function AuthPage() {
             )}
           </div>
 
-          <div className="flex items-start gap-2 rounded-[14px] border border-[#E2E8F0] bg-[#E0F2FE]/60 p-3 text-[11px] text-[#64748B]">
-            <Info className="h-4 w-4 shrink-0 text-[#0284C7] mt-0.5" />
+          <div className="flex items-start gap-2 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/85 p-3 text-[11px] text-[#64748B]">
+            <Info className="h-4 w-4 shrink-0 text-[#2563EB] mt-0.5" />
             <span>{t.auth.emailProviderHint}</span>
           </div>
         </div>
@@ -317,8 +351,8 @@ export function AuthPage() {
 
       <div className="text-center text-xs text-[#64748B]">
         {locale === 'ar'
-          ? `HACKMIND AI PRO · مصادقة Firebase (${configStatus.projectId})`
-          : `HACKMIND AI PRO · Firebase Authentication (${configStatus.projectId})`}
+          ? `HACKMIND AI PRO — Neural Crystal · (${configStatus.projectId})`
+          : `HACKMIND AI PRO — Neural Crystal · (${configStatus.projectId})`}
       </div>
     </div>
   );

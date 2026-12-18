@@ -31,9 +31,9 @@ export function SafeImage({
       <div
         role="img"
         aria-label={alt}
-        className="flex h-full w-full min-h-[220px] flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#F8FAFC] via-[#FFFFFF] to-[#E0F2FE]/60 p-6 text-center text-[#64748B]"
+        className="flex h-full w-full min-h-[220px] flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#EFF6FF] via-[#F8FAFC] to-[#DBEAFE]/70 p-6 text-center text-[#64748B]"
       >
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9]">
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#2563EB]">
           {fallbackIcon || <ImageOff className="h-5 w-5" />}
         </div>
         <div className="text-sm font-semibold text-[#0F172A]">{fallbackTitle || alt}</div>

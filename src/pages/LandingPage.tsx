@@ -15,24 +15,25 @@ import {
   Play,
   Sparkles,
   X,
-  CheckCircle2
+  CheckCircle2,
+  ShieldCheck,
+  Globe2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { listPublishedHackathons } from '../services/firebase/firestoreService';
 import type { Hackathon } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { SafeImage } from '../components/common/SafeImage';
 import { BTN_PRIMARY_CLS, CARD_CLS, StatusChip } from '../components/common/SaaSUi';
+import {
+  EvidenceAuditCrystalVisual,
+  HolographicBrainVisual,
+  HybridAINodeVisual,
+  RocketLaunchVisual
+} from '../components/dashboard/MidnightAuroraVisuals';
 import { formatHackathonMode, formatHackathonStatus } from '../i18n/statusLabels';
 import { formatActionableError } from '../utils/registrationResolution';
 import { formatTimestampDateTime } from '../utils/timestamps';
-import heroWorkspaceImg from '../assets/images/hero_hackmind_workspace_1794769584396.jpg';
-import edgeAiWorkstationImg from '../assets/images/hackathon_edge_ai_1794769584219.jpg';
-import judgingReviewImg from '../assets/images/hackathon_judging_review_1794769585505.jpg';
-
-const OFFICIAL_HERO_COVER_PNG = '/assets/branding/hackmind_official_cover.png';
-const OFFICIAL_HERO_COVER_WEBP = '/assets/branding/hackmind_official_cover.webp';
 
 export function LandingPage() {
   const { user } = useAuth();
@@ -166,12 +167,12 @@ export function LandingPage() {
           : t.landing.footerContact;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] ml-ambient-canvas">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-[#FFFFFF]/90 backdrop-blur-xl">
+    <div className="min-h-screen bg-[#EFF6FF] text-[#0F172A] ml-ambient-canvas">
+      {/* Neural Crystal Frosted Header */}
+      <header className="sticky top-0 z-40 border-b border-[#DBEAFE] bg-white/70 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <Link to="/" className="whitespace-nowrap shrink-0">
-            <BrandLogo />
+            <BrandLogo showBadge />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#64748B]">
@@ -210,24 +211,22 @@ export function LandingPage() {
 
       {/* Hero Section */}
       <section className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-10 pb-16 lg:pt-16 lg:pb-20">
-        {/* Ambient Atmospheric Arctic Glows */}
-        <div className="pointer-events-none absolute -top-16 inset-x-0 h-96 overflow-hidden -z-10">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[820px] h-[360px] bg-gradient-to-b from-[#0EA5E9]/14 via-[#6366F1]/10 to-transparent blur-3xl opacity-95" />
+        <div className="pointer-events-none absolute -top-16 inset-x-0 h-[420px] overflow-hidden -z-10">
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[920px] h-[380px] bg-gradient-to-b from-[#38BDF8]/18 via-[#4F46E5]/12 to-transparent blur-3xl opacity-95" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          {/* Left Column: Value Proposition & CTAs */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="inline-flex items-center gap-2 self-start rounded-full border border-[#0EA5E9]/25 bg-[#E0F2FE] px-3.5 py-1.5 text-xs font-semibold text-[#0284C7]">
-              <Sparkles className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
+            <div className="inline-flex items-center gap-2 self-start rounded-full border border-[#3B82F6]/30 bg-white/80 backdrop-blur-md px-3.5 py-1.5 text-xs font-semibold text-[#2563EB] shadow-[0_6px_16px_-8px_rgba(37,99,235,0.28)]">
+              <Sparkles className="h-3.5 w-3.5 text-[#7C3AED] shrink-0" />
               <span>
                 {locale === 'ar'
-                  ? 'منصة الهاكاثونات التجارية الرائدة · الإصدار الاحترافي'
-                  : 'Next-Generation AI Hackathon Platform · Enterprise Edition'}
+                  ? 'HACKMIND AI PRO · Neural Crystal — ابنِ · تعاون · ابتكر'
+                  : 'HACKMIND AI PRO · Neural Crystal — Build • Collaborate • Innovate'}
               </span>
             </div>
 
-            <h1 className="font-display font-extrabold tracking-tight text-[#0F172A] leading-[1.12] text-[clamp(2.25rem,4.2vw,3.6rem)] text-balance">
+            <h1 className="font-display font-extrabold tracking-tight text-[#0F172A] leading-[1.12] text-[clamp(2.2rem,4.2vw,3.55rem)] text-balance">
               {t.landing.heroTitle}
             </h1>
 
@@ -238,82 +237,85 @@ export function LandingPage() {
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1">
               <Link
                 to={user ? '/app' : '/auth'}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#6366F1] px-6 py-3.5 min-h-[48px] text-sm font-semibold text-[#FFFFFF] shadow-[0_10px_28px_-6px_rgba(14,165,233,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-6 py-3.5 min-h-[48px] text-sm font-semibold text-[#FFFFFF] shadow-[0_12px_28px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
               >
                 <span>{t.landing.heroPrimaryCta}</span>
                 <ArrowIcon className="h-4 w-4" />
               </Link>
               <a
                 href="#discover"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-6 py-3.5 min-h-[48px] text-sm font-semibold text-[#0F172A] hover:border-[#0EA5E9]/55 hover:bg-[#F8FAFC] transition-all whitespace-nowrap shadow-sm"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#DBEAFE] bg-white/80 backdrop-blur-md px-6 py-3.5 min-h-[48px] text-sm font-semibold text-[#0F172A] hover:border-[#3B82F6]/45 hover:bg-white transition-all whitespace-nowrap shadow-sm"
               >
-                <Play className="h-4 w-4 text-[#0EA5E9] shrink-0" />
+                <Play className="h-4 w-4 text-[#2563EB] shrink-0" />
                 <span>{t.landing.heroSecondaryCta}</span>
               </a>
               <button
                 type="button"
                 onClick={toggleLocale}
-                className="md:hidden min-h-[44px] text-xs font-semibold text-[#0284C7] px-3 py-2"
+                className="md:hidden min-h-[44px] text-xs font-semibold text-[#2563EB] px-3 py-2"
               >
                 {locale === 'en' ? 'التبديل إلى العربية' : 'Switch to English'}
               </button>
             </div>
 
-            {/* Platform Powered-By Indicators */}
             <div className="pt-2 flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-[#64748B]">
               <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
-                <Cpu className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                <Cpu className="h-3.5 w-3.5 text-[#3B82F6]" />
                 <span>Gemini Nano On-Device AI</span>
               </span>
-              <span aria-hidden="true" className="text-[#64748B]/60">·</span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
-                <Cloud className="h-3.5 w-3.5 text-[#6366F1]" />
+                <Cloud className="h-3.5 w-3.5 text-[#7C3AED]" />
                 <span>Firebase AI Logic</span>
               </span>
-              <span aria-hidden="true" className="text-[#64748B]/60">·</span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#0EA5E9]" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#2563EB]" />
                 <span>{locale === 'ar' ? 'تحكيم بشري مستند إلى الأدلة' : 'Evidence-Based Human Judging'}</span>
               </span>
             </div>
           </div>
 
-          {/* Right Column: Official HACKMIND AI PRO Branding Hero Visual */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="relative w-full max-w-2xl rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-1.5 shadow-[0_20px_50px_-15px_rgba(14,165,233,0.18)] group transition-all duration-300">
-              <div className="relative w-full overflow-hidden rounded-[14px] aspect-[3/2] bg-[#F8FAFC]">
-                <SafeImage
-                  src={OFFICIAL_HERO_COVER_PNG}
-                  webpSrc={OFFICIAL_HERO_COVER_WEBP}
-                  alt={
-                    locale === 'ar'
-                      ? 'الغلاف الرسمي لمنصة HACKMIND AI PRO: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
-                      : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
-                  }
-                  fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
-                  fallbackSubtitle="Gemini Nano On-Device AI · Firebase AI Logic · Evidence-Based Human Judging"
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.01]"
-                  loading="eager"
-                />
+            <div className="relative w-full max-w-2xl rounded-[20px] border border-[#DBEAFE] bg-white/70 p-2 backdrop-blur-xl shadow-[0_24px_60px_-20px_rgba(37,99,235,0.24)] group transition-all duration-300">
+              <div className="relative w-full overflow-hidden rounded-[16px] aspect-[3/2] nc-hero-stage flex flex-col justify-between p-4 sm:p-5">
+                <div className="relative z-20 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="nc-glass-pill inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold text-[#0F172A]">
+                      <Cpu className="h-3.5 w-3.5 text-[#3B82F6]" />
+                      <span>{locale === 'ar' ? 'ذكاء اصطناعي هجين' : 'AI Powered'}</span>
+                    </span>
+                    <span className="nc-glass-pill inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold text-[#2563EB]">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+                      <span>{locale === 'ar' ? 'حوكمة وأمان' : 'Secure & Reliable'}</span>
+                    </span>
+                  </div>
+                  <span className="nc-glass-pill hidden sm:inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold text-[#7C3AED]">
+                    <Globe2 className="h-3.5 w-3.5 text-[#7C3AED]" />
+                    <span>{locale === 'ar' ? 'ابنِ · تعاون · ابتكر' : 'Build • Collaborate • Innovate'}</span>
+                  </span>
+                </div>
 
-                {/* Subtle Bottom Frost Gradient Scrim */}
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#F8FAFC]/80 via-transparent to-transparent" />
+                <div className="relative z-10 flex-1 flex items-center justify-center my-1">
+                  <HolographicBrainVisual className="w-full max-w-[380px] h-[220px] sm:h-[250px]" />
+                </div>
 
-                {/* Floating Caption & Fullscreen Trigger */}
-                <div className="absolute bottom-3 inset-x-3 sm:bottom-4 sm:inset-x-4 flex items-center justify-between gap-2 rounded-[14px] bg-[#FFFFFF]/90 backdrop-blur-md border border-[#E2E8F0] px-3.5 py-2 text-xs text-[#0F172A] shadow-sm">
+                <div className="relative z-20 flex items-center justify-between gap-2 rounded-2xl bg-white/85 backdrop-blur-md border border-[#DBEAFE] px-3.5 py-2 text-xs text-[#0F172A] shadow-sm">
                   <div className="flex items-center gap-2 truncate">
-                    <Sparkles className="h-3.5 w-3.5 text-[#0EA5E9] shrink-0" />
+                    <Sparkles className="h-3.5 w-3.5 text-[#3B82F6] shrink-0" />
                     <span className="font-semibold text-[#0F172A] truncate">
-                      {locale === 'ar' ? 'الهوية البصرية الرسمية · HACKMIND AI PRO' : 'Official Brand Visual · HACKMIND AI PRO'}
+                      {locale === 'ar'
+                        ? 'الهوية البصرية Neural Crystal · HACKMIND AI PRO'
+                        : 'Neural Crystal Identity · HACKMIND AI PRO'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPreviewArtworkModal(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0EA5E9]/50 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-[#0F172A] transition-colors shrink-0"
-                    aria-label={locale === 'ar' ? 'تكبير الغلاف الرسمي' : 'View full-size cover artwork'}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#DBEAFE] hover:border-[#3B82F6]/45 px-3 py-1.5 min-h-[36px] text-[11px] font-semibold text-[#0F172A] transition-colors shrink-0"
+                    aria-label={locale === 'ar' ? 'تكبير العرض البصري الرسمي' : 'View full-size platform showcase'}
                   >
-                    <Maximize2 className="h-3 w-3 text-[#0EA5E9]" />
+                    <Maximize2 className="h-3 w-3 text-[#2563EB]" />
                     <span>{locale === 'ar' ? 'تكبير' : 'View'}</span>
                   </button>
                 </div>
@@ -324,9 +326,9 @@ export function LandingPage() {
 
         {/* 4 Core Pillars Strip */}
         <div className="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#0EA5E9]/50 group`}>
+          <div className={`${CARD_CLS} nc-card-lift p-4 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9] group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#3B82F6] group-hover:scale-105 transition-transform">
                 <Rocket className="h-5 w-5" />
               </div>
               <div>
@@ -340,9 +342,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#0EA5E9]/50 group`}>
+          <div className={`${CARD_CLS} nc-card-lift p-4 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#6366F1] group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#2563EB] group-hover:scale-105 transition-transform">
                 <Users className="h-5 w-5" />
               </div>
               <div>
@@ -356,9 +358,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#6366F1]/50 group`}>
+          <div className={`${CARD_CLS} nc-card-lift p-4 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#0EA5E9] group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EEF2FF] text-[#4F46E5] group-hover:scale-105 transition-transform">
                 <Code2 className="h-5 w-5" />
               </div>
               <div>
@@ -372,9 +374,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className={`${CARD_CLS} p-4 transition-all hover:border-[#0EA5E9]/50 group`}>
+          <div className={`${CARD_CLS} nc-card-lift p-4 group`}>
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#E0F2FE] text-[#6366F1] group-hover:scale-105 transition-transform">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EDE9FE] text-[#7C3AED] group-hover:scale-105 transition-transform">
                 <Trophy className="h-5 w-5" />
               </div>
               <div>
@@ -393,20 +395,13 @@ export function LandingPage() {
       {/* Hybrid AI Architecture Section */}
       <section
         id="hybrid-ai"
-        className="border-y border-[#E2E8F0] bg-[#FFFFFF]/70 py-16 lg:py-24"
+        className="border-y border-[#DBEAFE] bg-white/55 backdrop-blur-md py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
             <div className="lg:col-span-5">
-              <div className="h-full overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] min-h-[260px] shadow-[0_18px_40px_-20px_rgba(14,165,233,0.18)]">
-                <SafeImage
-                  src={edgeAiWorkstationImg}
-                  alt={locale === 'ar' ? 'محطة عمل الذكاء الاصطناعي الهجين' : 'Hybrid AI compute workstation'}
-                  fallbackTitle={locale === 'ar' ? 'محطة عمل الذكاء الطرفي' : 'Edge AI Compute Workstation'}
-                  fallbackSubtitle={locale === 'ar' ? 'استدلال محلي وسحابي هجين' : 'Hybrid On-Device & Cloud Compute'}
-                  fallbackIcon={<Cpu className="h-5 w-5" />}
-                  className="h-full w-full object-cover"
-                />
+              <div className="h-full overflow-hidden rounded-[20px] border border-[#DBEAFE] bg-white/80 min-h-[260px] shadow-[0_20px_44px_-20px_rgba(37,99,235,0.2)]">
+                <HybridAINodeVisual className="h-full w-full" />
               </div>
             </div>
 
@@ -419,9 +414,9 @@ export function LandingPage() {
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-[18px] border border-[#E2E8F0] p-5 bg-[#FFFFFF] shadow-sm">
+                <div className={`${CARD_CLS} nc-card-lift p-5`}>
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                    <Cpu className="h-4 w-4 text-[#0EA5E9]" />
+                    <Cpu className="h-4 w-4 text-[#3B82F6]" />
                     <span>{locale === 'ar' ? 'استدلال فوري على الجهاز' : 'On-Device Gemini Nano'}</span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#64748B]">
@@ -431,9 +426,9 @@ export function LandingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-[18px] border border-[#E2E8F0] p-5 bg-[#FFFFFF] shadow-sm">
+                <div className={`${CARD_CLS} nc-card-lift p-5`}>
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                    <Cloud className="h-4 w-4 text-[#6366F1]" />
+                    <Cloud className="h-4 w-4 text-[#7C3AED]" />
                     <span>{locale === 'ar' ? 'الاستدلال السحابي المتعمق' : 'Cloud Firebase AI Logic'}</span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#64748B]">
@@ -448,21 +443,48 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Roles & Workflow */}
-      <section id="roles" className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">
-        <div className="max-w-2xl mb-10">
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
-            {t.landing.rolesTitle}
-          </h2>
+      {/* Roles & Collaborative Workspace */}
+      <section id="roles" className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24 space-y-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-6 space-y-4">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
+              {t.landing.rolesTitle}
+            </h2>
+            <p className="text-sm sm:text-base text-[#64748B] leading-relaxed">
+              {locale === 'ar'
+                ? 'صُممت مساحات العمل لتخدم جميع الأدوار بصلاحيات معزولة ومسارات واضحة من الفكرة وحتى إعلان النتائج.'
+                : 'Purpose-built role workspaces with isolated permissions guiding teams from ideation to verified leaderboard publication.'}
+            </p>
+          </div>
+          <div className="lg:col-span-6">
+            <div className="overflow-hidden rounded-[20px] border border-[#DBEAFE] bg-white/80 h-56 sm:h-64 shadow-[0_20px_44px_-20px_rgba(37,99,235,0.2)] flex items-center justify-center p-6 bg-gradient-to-br from-[#EFF6FF] via-[#FFFFFF] to-[#EDE9FE]/70">
+              <div className="flex items-center gap-6">
+                <RocketLaunchVisual className="w-28 h-28 shrink-0" />
+                <div className="space-y-2">
+                  <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#2563EB] to-[#7C3AED] px-3 py-1 text-[11px] font-bold text-white">
+                    {locale === 'ar' ? 'منظومة تعاون متكاملة' : 'Role-Scoped Collaboration'}
+                  </span>
+                  <div className="font-display text-lg font-bold text-[#0F172A]">
+                    {locale === 'ar' ? 'ابنِ · تعاون · ابتكر' : 'Build • Collaborate • Innovate'}
+                  </div>
+                  <p className="text-xs text-[#64748B]">
+                    {locale === 'ar'
+                      ? 'صلاحيات دقيقة للمنظمين والمشاركين والمحكمين والرعاة.'
+                      : 'Strict workspace isolation for Organizers, Builders, Judges & Sponsors.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {rolesList.map((role) => (
             <div
               key={role.num}
-              className={`${CARD_CLS} p-6 transition-all hover:border-[#0EA5E9]/50`}
+              className={`${CARD_CLS} nc-card-lift p-6`}
             >
-              <div className="font-mono text-xs font-semibold text-[#0284C7] mb-2 tabular-nums">
+              <div className="font-mono text-xs font-semibold text-[#2563EB] mb-2 tabular-nums">
                 {role.num}
               </div>
               <h3 className="font-display text-lg font-semibold text-[#0F172A]">
@@ -479,7 +501,7 @@ export function LandingPage() {
       {/* Published Hackathons Preview (Real Firestore Only) */}
       <section
         id="discover"
-        className="border-t border-[#E2E8F0] bg-[#FFFFFF]/70 py-16 lg:py-24"
+        className="border-t border-[#DBEAFE] bg-white/55 backdrop-blur-md py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
@@ -490,7 +512,7 @@ export function LandingPage() {
             </div>
             <Link
               to="/app/discover"
-              className="text-sm font-semibold text-[#0284C7] hover:text-[#0F172A] hover:underline whitespace-nowrap transition-colors"
+              className="text-sm font-semibold text-[#2563EB] hover:text-[#7C3AED] hover:underline whitespace-nowrap transition-colors"
             >
               {locale === 'ar' ? 'فتح الدليل الكامل' : 'Open full directory'}
             </Link>
@@ -501,12 +523,12 @@ export function LandingPage() {
               {[1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="h-48 rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] animate-pulse"
+                  className="h-48 rounded-[20px] border border-[#DBEAFE] bg-white/70 animate-pulse"
                 />
               ))}
             </div>
           ) : hackathonsLoadError ? (
-            <div className="rounded-[18px] border border-rose-200 bg-rose-50 p-6 text-center space-y-2">
+            <div className="rounded-[20px] border border-rose-200 bg-rose-50 p-6 text-center space-y-2">
               <p className="text-sm font-semibold text-rose-700">
                 {locale === 'ar'
                   ? 'تعذر تحميل الهاكاثونات المنشورة من Firestore.'
@@ -563,7 +585,7 @@ export function LandingPage() {
                 return (
                   <div
                     key={h.id}
-                    className={`${CARD_CLS} p-6 flex flex-col justify-between space-y-4 transition-all hover:border-[#0EA5E9]/55`}
+                    className={`${CARD_CLS} nc-card-lift p-6 flex flex-col justify-between space-y-4`}
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
@@ -576,7 +598,7 @@ export function LandingPage() {
                           <span className="font-semibold text-[#0F172A]">
                             {locale === 'ar' ? 'الموعد النهائي للتسليم:' : 'Submission Deadline:'}
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums text-[#0284C7] font-medium">
+                          <span className="font-mono text-[11px] tabular-nums text-[#2563EB] font-medium">
                             {formattedDeadline}
                           </span>
                         </div>
@@ -590,13 +612,13 @@ export function LandingPage() {
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between gap-3 text-xs">
+                    <div className="pt-3 border-t border-[#DBEAFE] flex items-center justify-between gap-3 text-xs">
                       <span className="text-[#64748B] truncate">
                         {locale === 'ar' ? `المنظّم: ${organizerDisplay}` : `Organizer: ${organizerDisplay}`}
                       </span>
                       <Link
                         to={user ? `/app/hackathons/${h.id}` : '/auth'}
-                        className="inline-flex items-center min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0EA5E9]/60 hover:bg-[#F8FAFC] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold text-[#0F172A] bg-white/85 border border-[#DBEAFE] hover:border-[#3B82F6]/45 hover:bg-[#EFF6FF] transition-colors whitespace-nowrap"
                       >
                         {locale === 'ar' ? 'التفاصيل والتسجيل' : 'View & Register'}
                       </Link>
@@ -625,21 +647,15 @@ export function LandingPage() {
             </p>
           </div>
           <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] h-full min-h-[240px] shadow-[0_18px_40px_-20px_rgba(99,102,241,0.18)]">
-              <SafeImage
-                src={judgingReviewImg}
-                alt={locale === 'ar' ? 'لجنة التحكيم تفحص بنية المشروع' : 'Judging panel inspecting project architecture'}
-                fallbackTitle={locale === 'ar' ? 'مراجعة لجنة التحكيم وفحص الأدلة' : 'Evidence-Based Judging Review'}
-                fallbackSubtitle={locale === 'ar' ? 'تقييم مستقل ومعايير موزونة موثقة' : 'Independent Rubrics & Evidence Verification'}
-                className="h-full w-full object-cover"
-              />
+            <div className="overflow-hidden rounded-[20px] border border-[#DBEAFE] bg-white/80 h-full min-h-[240px] shadow-[0_20px_44px_-20px_rgba(79,70,229,0.2)]">
+              <EvidenceAuditCrystalVisual className="h-full w-full" />
             </div>
           </div>
         </div>
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="border-t border-[#E2E8F0] py-16">
+      <section id="faq" className="border-t border-[#DBEAFE] py-16">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <h2 className="font-display text-2xl font-bold text-[#0F172A] mb-8">
             {t.landing.faqTitle}
@@ -657,7 +673,7 @@ export function LandingPage() {
                 >
                   <span>{item.q}</span>
                   {openFaq === i ? (
-                    <ChevronUp className="h-4 w-4 shrink-0 text-[#0EA5E9]" />
+                    <ChevronUp className="h-4 w-4 shrink-0 text-[#2563EB]" />
                   ) : (
                     <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" />
                   )}
@@ -674,38 +690,38 @@ export function LandingPage() {
       </section>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-[#E2E8F0] py-10">
+      <footer className="border-t border-[#DBEAFE] py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-6 text-xs text-[#64748B]">
           <div className="flex items-center gap-4">
             <BrandLogo />
-            <span>© {new Date().getFullYear()} HACKMIND AI PRO · MIT License</span>
+            <span>© {new Date().getFullYear()} HACKMIND AI PRO · Build • Collaborate • Innovate</span>
           </div>
           <div className="flex flex-wrap items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={() => setLegalModal('docs')}
-              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-[#FFFFFF] transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-white/80 transition-colors"
             >
               {t.landing.footerDocs}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('privacy')}
-              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-[#FFFFFF] transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-white/80 transition-colors"
             >
               {t.landing.footerPrivacy}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('terms')}
-              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-[#FFFFFF] transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-white/80 transition-colors"
             >
               {t.landing.footerTerms}
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('contact')}
-              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-[#FFFFFF] transition-colors"
+              className="min-h-[44px] px-3 py-2 rounded-full hover:text-[#0F172A] hover:bg-white/80 transition-colors"
             >
               {t.landing.footerContact}
             </button>
@@ -718,11 +734,11 @@ export function LandingPage() {
           role="dialog"
           aria-modal="true"
           onClick={() => setLegalModal(null)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/40 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/25 backdrop-blur-sm sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`${CARD_CLS} max-w-lg w-full max-h-[92dvh] overflow-y-auto rounded-t-[18px] sm:rounded-[18px] p-6 space-y-4 shadow-2xl`}
+            className={`${CARD_CLS} max-w-lg w-full max-h-[92dvh] overflow-y-auto rounded-t-[20px] sm:rounded-[20px] p-6 space-y-4 shadow-2xl bg-white/95`}
           >
             <h3 className="font-display text-lg font-bold text-[#0F172A]">
               {modalTitle}
@@ -762,50 +778,38 @@ export function LandingPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={locale === 'ar' ? 'معاينة الغلاف الرسمي لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Cover Artwork Preview'}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/45 backdrop-blur-sm sm:p-6"
+          aria-label={locale === 'ar' ? 'معاينة الهوية البصرية Neural Crystal لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Neural Crystal Showcase'}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F172A]/25 backdrop-blur-sm sm:p-6"
           onClick={() => setPreviewArtworkModal(false)}
         >
           <div
-            className="relative max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-t-[18px] sm:rounded-[18px] border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-2xl"
+            className="relative max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-t-[20px] sm:rounded-[20px] border border-[#DBEAFE] bg-white/95 backdrop-blur-xl p-4 sm:p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 px-1 border-b border-[#E2E8F0]">
+            <div className="flex items-center justify-between pb-3 px-1 border-b border-[#DBEAFE]">
               <div className="flex items-center gap-2">
                 <BrandLogo iconSize={24} />
                 <span className="text-xs text-[#64748B]">
-                  {locale === 'ar' ? 'الهوية البصرية الرسمية' : 'Official Visual Identity'}
+                  {locale === 'ar' ? 'الهوية البصرية الرسمية · Neural Crystal' : 'Official Visual Identity · Neural Crystal'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewArtworkModal(false)}
-                className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
+                className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#EFF6FF] transition-colors"
                 aria-label={t.common.close}
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="relative mt-3 w-full aspect-[3/2] overflow-hidden rounded-[14px] bg-[#F8FAFC]">
-              <SafeImage
-                src={OFFICIAL_HERO_COVER_PNG}
-                webpSrc={OFFICIAL_HERO_COVER_WEBP}
-                alt={
-                  locale === 'ar'
-                    ? 'الغلاف الرسمي لمنصة HACKMIND AI PRO: منصة هاكاثونات ذكية مدعومة بالذكاء الاصطناعي مع تقنيات Gemini Nano وFirebase وشعار الدماغ والـ H وأدوات إدارة الهاكاثون والتعاون والتحكيم الذكي'
-                    : 'Official HACKMIND AI PRO branding artwork: An Intelligent Hackathon Platform powered by Gemini Nano and Firebase, featuring the glowing brain emblem, hackathon management, team collaboration, and smart evaluation.'
-                }
-                fallbackTitle={locale === 'ar' ? 'الهوية البصرية الرسمية لمنصة HACKMIND AI PRO' : 'Official HACKMIND AI PRO Platform Visual'}
-                fallbackSubtitle="Gemini Nano On-Device AI · Firebase AI Logic · Evidence-Based Human Judging"
-                className="h-full w-full object-contain"
-              />
+            <div className="relative mt-4 w-full overflow-hidden rounded-[20px] nc-hero-stage border border-[#DBEAFE] p-6 sm:p-10 flex flex-col items-center justify-center">
+              <HolographicBrainVisual className="w-full max-w-[460px] h-[280px] sm:h-[320px]" showBadgeChips isAr={locale === 'ar'} />
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#64748B]">
-              <span>HACKMIND AI PRO · Innovate · Collaborate · Build Smarter</span>
-              <span className="font-mono text-[11px] text-[#64748B]">1536 × 1024 · WebP / PNG</span>
-              <img src={heroWorkspaceImg} alt="" className="hidden" aria-hidden="true" />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#64748B]">
+              <span>HACKMIND AI PRO — Neural Crystal · Build • Collaborate • Innovate</span>
+              <span className="font-mono text-[11px] text-[#2563EB]">SVG Vector Stage · Lossless Retina</span>
             </div>
           </div>
         </div>
