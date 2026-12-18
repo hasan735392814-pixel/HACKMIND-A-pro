@@ -362,6 +362,29 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).not.toContain('rankingsStagingLocks');
     expect(rulesText).not.toContain('rankingsCleanupTasks');
   });
+
+  it('keeps judging, target, and evaluation hot paths within CEL expression and document-access budgets via single-read helpers and scoped validation', () => {
+    // 1. Single-read auth/COI/registration/hackathon helpers must not duplicate exists(...) + get(...) on hot judging paths
+    expect(rulesText).toMatch(/function hasEligibleJudgeUserDoc\(uid\)[\s\S]*let u = get\(/);
+    expect(rulesText).toMatch(/function hasApprovedRegistrationDocData\(regId, hackathonId, uid\)[\s\S]*let reg = get\(/);
+    expect(rulesText).toMatch(/function isHackathonOpenForJudgingAndNotOrganizer\(hackathonId, uid\)[\s\S]*let hack = get\(/);
+    expect(rulesText).toMatch(/function isDocFreeOfCoiIfExists\(docRef, judgeId\)[\s\S]*let d = get\(/);
+    expect(rulesText).toMatch(/function isSubmissionJudgeFreeOfCoi\(subId, judgeId, checkLinked\)[\s\S]*let sub = get\(/);
+
+    // 2. Evaluations create/update factor scalar checks and rubric weighted total without duplicate critScoreProd wrappers or matchesRubricWeightedTotal5To8 calling rubricWeightSum8
+    const evalBlock = rulesText.match(/match \/evaluations\/\{evaluationId\}[\s\S]*?\n {4}\}/)?.[0] || '';
+    expect(evalBlock).toContain('function canCreateEvaluationScalars(evaluationId, data)');
+    expect(evalBlock).toContain('function canCreateEvaluationDocs(data)');
+    expect(evalBlock).toContain('function critScoreProd(evalId, critId, weight)');
+    expect(evalBlock).not.toContain('function critDataProd(');
+    expect(evalBlock).not.toContain('rubricWeightSum8(');
+
+    // 3. Organizer status-only submission updates do not re-run full isValidSubmission(newData)
+    const subUpdateMatch = rulesText.match(/function canUpdateSubmission\(\) \{[\s\S]*?\n {6}\}/)?.[0] || '';
+    expect(subUpdateMatch).toContain("affectedKeys().hasOnly(['status', 'updatedAt'])");
+    const orgBranchMatch = subUpdateMatch.match(/oldData\.organizerId == uid[\s\S]*?isHackathonOpenForJudging\(oldData\.hackathonId\)/)?.[0] || '';
+    expect(orgBranchMatch).not.toContain('isValidSubmission(');
+  });
 });
 
 
