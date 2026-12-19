@@ -455,6 +455,22 @@ const PRODUCTION_CSP = [
   "base-uri 'self'"
 ].join('; ');
 
+export function redactLogMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+  return raw
+    .replace(
+      /(?:AIza[0-9A-Za-z\-_]{20,}|ya29\.[0-9A-Za-z\-_]+|eyJ[0-9A-Za-z\-_]+\.[0-9A-Za-z\-_]+\.[0-9A-Za-z\-_]+|Bearer\s+[^\s"']+)/gi,
+      '[REDACTED]'
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
+function isValidExpectedJudgesPerSubmission(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 20;
+}
+
 function logServerEvent(level: 'info' | 'warn' | 'error', event: string, meta?: Record<string, unknown>): void {
   const payload = {
     timestamp: new Date().toISOString(),
@@ -595,8 +611,9 @@ export async function createServerApp(options?: {
     }
     defaultJsonParser(req, res, next);
   });
-  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    const errObj = err && typeof err === 'object' ? (err as { status?: number; type?: string }) : null;
+    if (err instanceof SyntaxError && errObj?.status === 400) {
       res.status(400).json({
         ok: false,
         error: 'Malformed JSON request body.',
@@ -604,6 +621,24 @@ export async function createServerApp(options?: {
         blockedReason: 'Malformed JSON request body.',
         manualVerificationRequired: true,
         probeMethod: 'server_http_probe'
+      });
+      return;
+    }
+    if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+      if (req.path === '/api/demo-probe') {
+        res.status(413).json({
+          ok: false,
+          error: 'Request body exceeds maximum allowed size.',
+          status: 'BLOCKED',
+          blockedReason: 'Request body exceeds maximum allowed size.',
+          manualVerificationRequired: true,
+          probeMethod: 'server_http_probe'
+        });
+        return;
+      }
+      res.status(413).json({
+        ok: false,
+        error: 'Request body exceeds maximum allowed size.'
       });
       return;
     }
@@ -702,7 +737,7 @@ export async function createServerApp(options?: {
     } catch (err) {
       logServerEvent('error', 'demo_probe_unexpected_error', {
         uid: authResult.uid,
-        message: err instanceof Error ? err.message : 'Unknown error'
+        message: redactLogMessage(err)
       });
       res.status(500).json({
         ok: false,
@@ -761,8 +796,7 @@ export async function createServerApp(options?: {
 
     if (
       req.body.expectedJudgesPerSubmission !== undefined &&
-      (typeof req.body.expectedJudgesPerSubmission !== 'number' ||
-        !Number.isFinite(req.body.expectedJudgesPerSubmission))
+      !isValidExpectedJudgesPerSubmission(req.body.expectedJudgesPerSubmission)
     ) {
       res.status(400).json({
         ok: false,
@@ -849,7 +883,7 @@ export async function createServerApp(options?: {
       logServerEvent('error', 'rankings_compute_unexpected_error', {
         uid: authResult.uid,
         hackathonId,
-        message: err instanceof Error ? err.message : 'Unknown error'
+        message: redactLogMessage(err)
       });
       res.status(500).json({
         ok: false,
@@ -932,8 +966,7 @@ export async function createServerApp(options?: {
 
     if (
       req.body.expectedJudgesPerSubmission !== undefined &&
-      (typeof req.body.expectedJudgesPerSubmission !== 'number' ||
-        !Number.isFinite(req.body.expectedJudgesPerSubmission))
+      !isValidExpectedJudgesPerSubmission(req.body.expectedJudgesPerSubmission)
     ) {
       res.status(400).json({
         ok: false,
@@ -1092,7 +1125,7 @@ export async function createServerApp(options?: {
       logServerEvent('error', 'rankings_verify_unexpected_error', {
         uid: authResult.uid,
         hackathonId,
-        message: err instanceof Error ? err.message : 'Unknown error'
+        message: redactLogMessage(err)
       });
       res.status(500).json({
         ok: false,
@@ -1174,8 +1207,7 @@ export async function createServerApp(options?: {
 
     if (
       req.body.expectedJudgesPerSubmission !== undefined &&
-      (typeof req.body.expectedJudgesPerSubmission !== 'number' ||
-        !Number.isFinite(req.body.expectedJudgesPerSubmission))
+      !isValidExpectedJudgesPerSubmission(req.body.expectedJudgesPerSubmission)
     ) {
       res.status(400).json({
         ok: false,
@@ -1409,13 +1441,31 @@ export async function createServerApp(options?: {
       logServerEvent('error', 'rankings_publish_unexpected_error', {
         uid: authResult.uid,
         hackathonId,
-        message: err instanceof Error ? err.message : 'Unknown error'
+        message: redactLogMessage(err)
       });
       res.status(500).json({
         ok: false,
         error: 'Unexpected error while publishing authoritative rankings.'
       });
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      ok: false,
+      error: 'API endpoint not found.'
+    });
+  });
+
+  app.use('/api', (err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    logServerEvent('error', 'api_unhandled_error', {
+      route: req.path,
+      message: redactLogMessage(err)
+    });
+    res.status(500).json({
+      ok: false,
+      error: 'Internal server error.'
+    });
   });
 
   if (enableVite) {
@@ -1441,7 +1491,7 @@ async function startServer(): Promise<void> {
   const firebaseStatus = resolveServerFirebaseConfig({ isProduction: IS_PRODUCTION });
   assertValidServerFirebaseTarget(firebaseStatus);
   const app = await createServerApp();
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
     logServerEvent('info', 'server_listening', {
       port: PORT,
       environment: IS_PRODUCTION ? 'production' : 'development',
@@ -1456,6 +1506,9 @@ async function startServer(): Promise<void> {
       logServerEvent('warn', 'firebase_config_readiness_warning', { warning });
     }
   });
+  httpServer.requestTimeout = 30_000;
+  httpServer.headersTimeout = 35_000;
+  httpServer.keepAliveTimeout = 65_000;
 }
 
 if (!process.env.VITEST) {

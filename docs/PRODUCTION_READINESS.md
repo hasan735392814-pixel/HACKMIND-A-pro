@@ -76,7 +76,7 @@ Automated checks executed on `push` (`main`, `master`), `pull_request`, and `wor
 After reviewing and pushing to `hasan735392814-pixel/HACKMIND-A-pro` (never auto-pushed by local audits):
 1. Open GitHub → **Actions** → **Firestore Security Rules & Test Suite CI**.
 2. Click **Run workflow** (or let the `push` / `pull_request` trigger execute automatically).
-3. Confirm the job summary shows `Emulator Test Cases: Total=76, Passed=76, Failed=0, Skipped=0` and all security/build gates green.
+3. Confirm the job summary shows `Emulator Test Cases: Total=82, Passed=82, Failed=0, Skipped=0` and all security/build gates green.
 
 ---
 
@@ -267,7 +267,7 @@ Safety guarantees:
 | --- | --- | --- | --- |
 | TypeScript, ESLint, Rules Lint | Verified locally | Automated | Gate before deploy |
 | Unit, Integration & Rules-Spec Vitest | Verified locally | Automated | Gate before deploy |
-| Real Firestore Emulator Suite (76 cases) | **Blocked locally** (missing Java 21) | Automated (`demo-hackmind-test` + Java 21) | Required pass before live rules deploy |
+| Real Firestore Emulator Suite (82 cases) | Verified locally (`demo-hackmind-test` + Java 21) | Automated (`demo-hackmind-test` + Java 21) | Required pass before live rules deploy |
 | Rules & Indexes Deployment | Not deployed | Never deploys | Manual user approval required |
 | Cloud Run Env Vars & Secret Manager | Not verified | Never holds prod secrets | Manual verification required |
 | App Check Enforcement | Client code ready | Not live | Manual Console setup required |

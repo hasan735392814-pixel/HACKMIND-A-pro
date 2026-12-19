@@ -325,7 +325,6 @@ async function processSingleCleanupTask(
   // to block concurrent cleanup runs and concurrent large-result publishes, re-validating
   // hackathon/results publication state, staging lease, and candidate/restore lists transactionally.
   const recoveryLockId = `rec_${params.nowMs.toString(36)}_${randomBytes(6).toString('hex')}`;
-  let leasedAttempts = priorAttempts;
   const leaseResult = await db.runTransaction(async (tx) => {
     const [snap, txHackSnap, txResSnap, txLockSnap] = await Promise.all([
       tx.get(taskRef),
@@ -480,7 +479,7 @@ async function processSingleCleanupTask(
       message: 'Cleanup task state changed and is no longer valid for recovery.'
     });
   }
-  leasedAttempts = leaseResult.attemptCount;
+  const leasedAttempts = leaseResult.attemptCount;
   const txReason = leaseResult.reason;
   const txCandidateIds = leaseResult.candidateIds;
   const txRestoreIds = leaseResult.restoreIds;

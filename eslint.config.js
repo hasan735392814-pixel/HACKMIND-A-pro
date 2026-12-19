@@ -10,7 +10,13 @@ export default [
     ignores: ['dist/**/*', 'node_modules/**/*']
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}', 'scripts/**/*.ts', 'server.ts'],
+    files: [
+      'src/**/*.{ts,tsx}',
+      'serverRuntime/**/*.ts',
+      'tests/**/*.{ts,tsx}',
+      'scripts/**/*.ts',
+      'server.ts'
+    ],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

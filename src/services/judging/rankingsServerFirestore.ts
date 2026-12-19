@@ -214,6 +214,7 @@ async function listSubcollectionDocs<T extends Record<string, unknown>>(params: 
 }): Promise<{ ok: true; docs: T[] } | { ok: false; httpStatus: 401 | 403 | 503; error: string }> {
   const docs: T[] = [];
   let pageToken = '';
+  let hasMorePages = true;
 
   for (let page = 0; page < 20; page += 1) {
     const querySuffix = pageToken
@@ -277,6 +278,7 @@ async function listSubcollectionDocs<T extends Record<string, unknown>>(params: 
         }
       }
       if (!payload?.nextPageToken) {
+        hasMorePages = false;
         break;
       }
       pageToken = payload.nextPageToken;
@@ -287,6 +289,14 @@ async function listSubcollectionDocs<T extends Record<string, unknown>>(params: 
         error: `Malformed Firestore subcollection response for ${params.subcollectionId}.`
       };
     }
+  }
+
+  if (hasMorePages) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      error: `Firestore subcollection ${params.subcollectionId} exceeded the safe pagination cap; refusing to compute rankings from truncated data.`
+    };
   }
 
   return { ok: true, docs };
