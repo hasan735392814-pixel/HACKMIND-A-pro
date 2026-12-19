@@ -459,24 +459,56 @@ export async function fetchAuthoritativeRankingsInputsFromFirestore(
       ? Math.max(1, Math.min(1000, Math.floor(hackathon.rubricVersion)))
       : 1;
 
-  const targetLists = await Promise.all(
-    assignsResult.docs.map((assign) =>
+  const SUBCOLLECTION_READ_CONCURRENCY = 10;
+
+  async function mapWithConcurrency<T, R extends { ok: boolean }>(
+    items: T[],
+    concurrency: number,
+    worker: (item: T) => Promise<R>
+  ): Promise<{ results: R[]; firstFailure: Extract<R, { ok: false }> | null }> {
+    const results = new Array<R>(items.length);
+    let nextIndex = 0;
+    let firstFailure: Extract<R, { ok: false }> | null = null;
+    const workerCount = Math.min(Math.max(1, concurrency), items.length);
+
+    async function runWorker(): Promise<void> {
+      while (!firstFailure && nextIndex < items.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        const outcome = await worker(items[currentIndex]);
+        results[currentIndex] = outcome;
+        if (!outcome.ok && !firstFailure) {
+          firstFailure = outcome as Extract<R, { ok: false }>;
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    return { results, firstFailure };
+  }
+
+  const targetBatch = await mapWithConcurrency(
+    assignsResult.docs,
+    SUBCOLLECTION_READ_CONCURRENCY,
+    (assign) =>
       listSubcollectionDocs<JudgeAssignmentTarget & Record<string, unknown>>({
         parentDocumentUrl: `${baseUrl}/judgeAssignments/${encodeURIComponent(assign.id)}`,
         subcollectionId: 'targets',
         idToken: params.idToken,
         fetchFn
       })
-    )
   );
+  if (targetBatch.firstFailure) return targetBatch.firstFailure;
   const targets: (JudgeAssignmentTarget & Record<string, unknown>)[] = [];
-  for (const targetRes of targetLists) {
+  for (const targetRes of targetBatch.results) {
     if (!targetRes.ok) return targetRes;
     targets.push(...targetRes.docs);
   }
 
-  const criteriaLists = await Promise.all(
-    evalsResult.docs.map(async (ev) => {
+  const criteriaBatch = await mapWithConcurrency(
+    evalsResult.docs,
+    SUBCOLLECTION_READ_CONCURRENCY,
+    async (ev) => {
       const critRes = await listSubcollectionDocs<
         NormalizedEvaluationCriterionDoc & Record<string, unknown>
       >({
@@ -492,11 +524,12 @@ export async function fetchAuthoritativeRankingsInputsFromFirestore(
         ok: true as const,
         evaluation: hydrateEvaluationScoresAndTotal(ev, critRes.docs, rubric)
       };
-    })
+    }
   );
+  if (criteriaBatch.firstFailure) return criteriaBatch.firstFailure;
 
   const hydratedEvaluations: Evaluation[] = [];
-  for (const item of criteriaLists) {
+  for (const item of criteriaBatch.results) {
     if (!item.ok) return item;
     hydratedEvaluations.push(item.evaluation);
   }

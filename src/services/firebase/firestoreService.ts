@@ -2443,30 +2443,22 @@ async function discoverTeamProjectsAndSubmissions(
   teamId: string,
   memberQueryUid: string
 ): Promise<{ projects: Project[]; submissions: ProjectSubmission[] }> {
-  const [refsSnap, projSnap, subSnap] = await Promise.all([
+  const [refsSnap, projDocs, subDocs] = await Promise.all([
     Promise.resolve(getDocs(collection(db, 'teams', teamId, 'resourceRefs'))).catch(() => null),
-    Promise.resolve(
-      getDocs(query(collection(db, 'projects'), where('memberIds', 'array-contains', memberQueryUid)))
-    ).catch(() => null),
-    Promise.resolve(
-      getDocs(query(collection(db, 'submissions'), where('memberIds', 'array-contains', memberQueryUid)))
-    ).catch(() => null)
+    fetchAllDocs('projects', [where('memberIds', 'array-contains', memberQueryUid)]).catch(() => []),
+    fetchAllDocs('submissions', [where('memberIds', 'array-contains', memberQueryUid)]).catch(() => [])
   ]);
 
   const projectMap = new Map<string, Project>();
   const submissionMap = new Map<string, ProjectSubmission>();
 
-  if (projSnap && Array.isArray(projSnap.docs)) {
-    for (const d of projSnap.docs) {
-      const p = d.data() as Project;
-      if (p.teamId === teamId) projectMap.set(d.id, p);
-    }
+  for (const d of projDocs) {
+    const p = d.data() as Project;
+    if (p.teamId === teamId) projectMap.set(d.id, p);
   }
-  if (subSnap && Array.isArray(subSnap.docs)) {
-    for (const d of subSnap.docs) {
-      const s = d.data() as ProjectSubmission;
-      if (s.teamId === teamId) submissionMap.set(d.id, s);
-    }
+  for (const d of subDocs) {
+    const s = d.data() as ProjectSubmission;
+    if (s.teamId === teamId) submissionMap.set(d.id, s);
   }
 
   if (refsSnap && Array.isArray(refsSnap.docs)) {
