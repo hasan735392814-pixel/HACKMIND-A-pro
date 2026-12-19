@@ -1676,14 +1676,19 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
       const readBackSnap = await assertSucceeds(getDocs(collection(jDb, 'evaluations', 'sub_1_j1', 'criteria')));
       expect(readBackSnap.docs).toHaveLength(1);
 
-      await assertSucceeds(
-        updateDoc(doc(jDb, 'evaluations', 'sub_1_j1'), {
-          humanFeedback: 'Final score confirmed',
-          status: 'submitted',
-          submittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        })
-      );
+      const submitBatch = writeBatch(jDb);
+      submitBatch.update(doc(jDb, 'judgeAssignments', 'hack_1_j1', 'targets', 'sub_1'), {
+        status: 'completed',
+        conflictDeclared: false,
+        updatedAt: serverTimestamp()
+      });
+      submitBatch.update(doc(jDb, 'evaluations', 'sub_1_j1'), {
+        humanFeedback: 'Final score confirmed',
+        status: 'submitted',
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await assertSucceeds(submitBatch.commit());
     });
 
     it('Workflow 10: Blocks direct client publication by organizers and admins while keeping rankingsVerificationNonces default-deny', async () => {
@@ -4475,17 +4480,17 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         })
       );
       await assertSucceeds(
-        updateDoc(doc(jDb, 'judgeAssignments', 'hack_rev_j_rev'), {
-          status: 'declined',
-          conflictDeclared: true,
-          updatedAt: serverTimestamp()
-        })
-      );
-      await assertSucceeds(
         updateDoc(doc(jDb, 'judgeAssignments', 'hack_rev_j_rev', 'targets', 'sub_rev'), {
           status: 'conflict',
           conflictDeclared: true,
           conflictNotes: 'Declined assignment COI',
+          updatedAt: serverTimestamp()
+        })
+      );
+      await assertSucceeds(
+        updateDoc(doc(jDb, 'judgeAssignments', 'hack_rev_j_rev'), {
+          status: 'declined',
+          conflictDeclared: true,
           updatedAt: serverTimestamp()
         })
       );

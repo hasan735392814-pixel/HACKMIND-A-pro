@@ -445,6 +445,14 @@ export async function verifyFirebaseIdTokenForServer(
       process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
       process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
       '(default)').trim();
+  if (databaseId !== '(default)') {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'AUTH_SERVICE_UNAVAILABLE',
+      reason: `Unauthorized Firestore database target (${databaseId}). Only (default) is permitted.`
+    };
+  }
 
   const expectedIssuer = `https://securetoken.google.com/${projectId}`;
 

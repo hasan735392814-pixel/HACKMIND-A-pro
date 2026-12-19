@@ -50,8 +50,8 @@ service cloud.firestore {
 
     function isApprovedOrganizerOrAdmin() {
       return request.auth != null && request.auth.token.email_verified == true && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        hasApprovedUserRole(request.auth.uid, 'organizer')
+        hasApprovedUserRole(request.auth.uid, 'organizer') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -296,44 +296,59 @@ service cloud.firestore {
       );
     }
 
-    function isValidRubricCriterion(item, all, idRe) {
-      let nm = item.name;
-      let w = item.weight;
-      return item.keys().hasOnly(all)
+    function isValidRubricCriterion(item, idRe) {
+      return item is map
+        && item.size() == ('description' in item ? 4 : 3)
         && item.id.matches(idRe)
-        && nm.size() >= 1
-        && (nm + item.get('description', '')).size() <= 620
-        && w > 0
-        && w <= 100;
+        && item.name.matches('^[\\s\\S]{1,120}$')
+        && item.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && item.weight > 0 && item.weight <= 100;
     }
 
-    function isValidRubricWeightSum(r, n) {
-      let sum4 = r[0].weight + (n >= 2 ? r[1].weight : 0.0) + (n >= 3 ? r[2].weight : 0.0) + (n >= 4 ? r[3].weight : 0.0);
-      let sumTotal = n <= 4 ? sum4 : (sum4 + r[4].weight + (n >= 6 ? r[5].weight : 0.0) + (n >= 7 ? r[6].weight : 0.0) + (n >= 8 ? r[7].weight : 0.0));
-      return math.abs(sumTotal - 100.0) <= 0.1;
-    }
-
-    function isValidRubricListItems(r, n) {
-      let all = ['id', 'name', 'description', 'weight'];
-      let idRe = '^[a-zA-Z0-9_\\-]{1,128}$';
+    function isValidRubricListItems(r, n, idRe) {
       return n == 0 || (
-        isValidRubricCriterion(r[0], all, idRe)
-        && (n <= 1 || isValidRubricCriterion(r[1], all, idRe))
-        && (n <= 2 || (isValidRubricCriterion(r[2], all, idRe) && (n <= 3 || isValidRubricCriterion(r[3], all, idRe))))
-        && (n <= 4 || (
-          isValidRubricCriterion(r[4], all, idRe)
-          && (n <= 5 || isValidRubricCriterion(r[5], all, idRe))
-          && (n <= 6 || isValidRubricCriterion(r[6], all, idRe))
-          && (n <= 7 || isValidRubricCriterion(r[7], all, idRe))
-        ))
-        && isValidRubricWeightSum(r, n)
+        n == 8 ? (
+          isValidRubricCriterion(r[0], idRe)
+          && isValidRubricCriterion(r[1], idRe)
+          && isValidRubricCriterion(r[2], idRe)
+          && isValidRubricCriterion(r[3], idRe)
+          && isValidRubricCriterion(r[4], idRe)
+          && isValidRubricCriterion(r[5], idRe)
+          && isValidRubricCriterion(r[6], idRe)
+          && isValidRubricCriterion(r[7], idRe)
+        ) : (
+          isValidRubricCriterion(r[0], idRe)
+          && (n <= 1 || isValidRubricCriterion(r[1], idRe))
+          && (n <= 2 || isValidRubricCriterion(r[2], idRe))
+          && (n <= 3 || isValidRubricCriterion(r[3], idRe))
+          && (n <= 4 || (
+            isValidRubricCriterion(r[4], idRe)
+            && (n <= 5 || isValidRubricCriterion(r[5], idRe))
+            && (n <= 6 || isValidRubricCriterion(r[6], idRe))
+          ))
+        )
       );
     }
 
+    function isValidRubricWeightSum(r, n) {
+      return n == 0 || math.abs(
+        (n == 8 ? r[0].weight + r[1].weight + r[2].weight + r[3].weight + r[4].weight + r[5].weight + r[6].weight + r[7].weight
+        : n == 7 ? r[0].weight + r[1].weight + r[2].weight + r[3].weight + r[4].weight + r[5].weight + r[6].weight
+        : n == 6 ? r[0].weight + r[1].weight + r[2].weight + r[3].weight + r[4].weight + r[5].weight
+        : n == 5 ? r[0].weight + r[1].weight + r[2].weight + r[3].weight + r[4].weight
+        : n == 4 ? r[0].weight + r[1].weight + r[2].weight + r[3].weight
+        : n == 3 ? r[0].weight + r[1].weight + r[2].weight
+        : n == 2 ? r[0].weight + r[1].weight
+        : r[0].weight) - 100.0
+      ) <= 0.1;
+    }
+
     function isValidRubricList(rubric) {
+      let idRe = '^[a-zA-Z0-9_\\-]{1,64}$';
       return rubric is list
         && rubric.size() <= 8
-        && isValidRubricListItems(rubric, rubric.size());
+        && isValidRubricListItems(rubric, rubric.size(), idRe)
+        && isValidRubricWeightSum(rubric, rubric.size());
     }
 
     function isValidProjectTask(t, all, st) {
@@ -583,25 +598,28 @@ service cloud.firestore {
           'rubricVersion', 'rubricLocked',
           'maxTeamSize', 'registrationApprovalMode', 'status', 'resultsPublished', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.id)
-        && isValidId(data.organizerId)
-        && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 100
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
-        && data.description is string && data.description.size() >= 10 && data.description.size() <= 8000
-        && isValidHttpUrlMaxLen(data.get('coverImageUrl', ''), 500)
-        && (data.get('startDate', '') + data.get('endDate', '') + data.get('registrationDeadline', '') + data.get('submissionDeadline', '')).size() <= 160
+        && data.organizerName is string && math.abs(data.organizerName.size() - 50.5) <= 49.5
+        && data.title is string && math.abs(data.title.size() - 71.5) <= 68.5
+        && (!('tagline' in data) || isStrMaxLen(data.tagline, 200))
+        && data.description is string && math.abs(data.description.size() - 4005.0) <= 3995.0
+        && (!('coverImageUrl' in data) || isValidHttpUrlMaxLen(data.coverImageUrl, 500))
+        && (!('startDate' in data) || isStrMaxLen(data.startDate, 40))
+        && (!('endDate' in data) || isStrMaxLen(data.endDate, 40))
+        && (!('registrationDeadline' in data) || isStrMaxLen(data.registrationDeadline, 40))
+        && (!('submissionDeadline' in data) || isStrMaxLen(data.submissionDeadline, 40))
         && (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp)
         && (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp)
         && data.mode in ['online', 'in_person', 'hybrid']
-        && (data.get('tagline', '') + data.get('location', '')).size() <= 400
-        && isValidStringList12(data.get('tracks', []), 100)
-        && isValidStringList15(data.get('technologies', []), 60)
-        && (data.get('eligibility', '') + data.get('rules', '')).size() <= 9000
-        && isValidStringList10(data.get('prizes', []), 150)
-        && isValidStringList10(data.get('sponsors', []), 120)
-        && isNumRange(data.get('rubricVersion', 1), 1, 1000)
-        && data.get('rubricLocked', false) is bool
-        && isNumRange(data.maxTeamSize, 1, 10)
+        && (!('location' in data) || isStrMaxLen(data.location, 200))
+        && (!('tracks' in data) || isValidStringList15(data.tracks, 80))
+        && (!('technologies' in data) || isValidStringList20(data.technologies, 60))
+        && (!('eligibility' in data) || isStrMaxLen(data.eligibility, 3000))
+        && (!('rules' in data) || isStrMaxLen(data.rules, 6000))
+        && (!('prizes' in data) || isValidStringList15(data.prizes, 200))
+        && (!('sponsors' in data) || isValidStringList20(data.sponsors, 100))
+        && (!('rubricVersion' in data) || isNumRange(data.rubricVersion, 1, 1000))
+        && (!('rubricLocked' in data) || data.rubricLocked is bool)
+        && data.maxTeamSize is number && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
         && (!('registrationApprovalMode' in data) || data.registrationApprovalMode in ['auto', 'manual'])
         && data.status in ['draft', 'published', 'judging', 'completed']
         && data.resultsPublished is bool
@@ -1227,7 +1245,7 @@ service cloud.firestore {
     match /registrations/{registrationId} {
       function isRegistrationHackathonPublished(hackId, checkOrg, organizerId, checkDeadline) {
         let hackPath = /databases/$(database)/documents/hackathons/$(hackId);
-        return exists(hackPath) && isRegistrationHackathonDataValid(hackPath, get(hackPath).data, checkOrg, organizerId, checkDeadline);
+        return exists(hackPath) && isRegistrationHackathonDataValid(get(hackPath).data, checkOrg, organizerId, checkDeadline);
       }
 
       function isHackathonManualApproval(hackId) {
@@ -1242,12 +1260,12 @@ service cloud.firestore {
         return !exists(assignPath) || get(assignPath).data.status == 'declined';
       }
 
-      function isRegistrationHackathonDataValid(hackPath, data, checkOrg, organizerId, checkDeadline) {
+      function isRegistrationHackathonDataValid(data, checkOrg, organizerId, checkDeadline) {
         return (!checkOrg || data.organizerId == organizerId)
           && data.organizerId != request.auth.uid
           && isNotAssignedJudgeForHackathon(data.id)
           && data.status == 'published'
-          && (!checkDeadline || !('registrationDeadlineAt' in data) || request.time <= get(/databases/$(database)/documents/hackathons/$(data.id)).data.registrationDeadlineAt);
+          && (!checkDeadline || !('registrationDeadlineAt' in data) || request.time <= data.registrationDeadlineAt);
       }
 
       allow get: if isValidCompositeId(registrationId) && isSignedIn() && (
@@ -2412,8 +2430,8 @@ service cloud.firestore {
         }
 
         function hasValidSubmissionOnTargetCreate(subId, data) {
-          let subPath = /databases/$(database)/documents/submissions/$(subId);
-          return exists(subPath)
+          let sub = get(/databases/$(database)/documents/submissions/$(subId));
+          return sub != null
             && matchesSubmissionForTarget(get(/databases/$(database)/documents/submissions/$(subId)).data, data);
         }
 
@@ -2496,19 +2514,23 @@ service cloud.firestore {
             && !(old.conflictDeclared && (!data.conflictDeclared || data.status != 'conflict'))
             && (old.status != 'conflict' || data.status == 'conflict')
             && isHackathonOpenForJudgingAndNotOrganizer(old.hackathonId, old.judgeId)
-            && isEligibleJudgeAccount(old.judgeId)
-            && !hasApprovedRegistration(old.hackathonId, old.judgeId)
             && (
               (
                 ((old.organizerId == uid && isApprovedOrganizerOrAdmin()) || isAdmin()) &&
                 old.status != 'completed' &&
                 changed.hasOnly(['status', 'updatedAt']) &&
                 data.status in ['assigned', 'removed'] &&
-                (data.status != 'assigned' || isSubmissionJudgeFreeOfCoi(submissionId, old.judgeId, true))
+                (data.status != 'assigned' || (
+                  isEligibleJudgeAccount(old.judgeId) &&
+                  !hasApprovedRegistration(old.hackathonId, old.judgeId) &&
+                  isSubmissionJudgeFreeOfCoi(submissionId, old.judgeId, true)
+                ))
               ) ||
               (
                 old.judgeId == uid &&
                 changed.hasOnly(['status', 'conflictDeclared', 'conflictNotes', 'updatedAt']) &&
+                isEligibleJudgeAccount(old.judgeId) &&
+                !hasApprovedRegistration(old.hackathonId, old.judgeId) &&
                 canJudgeUpdateTarget(assignmentId, data, old)
               )
             );
@@ -2592,52 +2614,42 @@ service cloud.firestore {
       }
 
       function critDocTuple(evalId, critId) {
-        let crit = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId));
-        return crit != null
-          ? [crit.data.weight, (crit.data.get('scoreScale', '0_to_10') == '0_to_100' ? crit.data.score : crit.data.score * 10) * crit.data.weight]
-          : [-10000.0, 0.0];
+        let d = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId)).data;
+        return [d.weight, d.get('scoreScale', '0_to_10') == '0_to_100' ? d.score : d.score * 10];
       }
 
       function critScoreProd(evalId, critId, weight) {
-        let cd = get(/databases/$(database)/documents/evaluations/$(evalId)/criteria/$(critId)).data;
-        return cd.weight == weight
-          ? (cd.get('scoreScale', '0_to_10') == '0_to_100' ? cd.score : cd.score * 10) * weight
-          : -1000000.0;
+        let tup = critDocTuple(evalId, critId);
+        return tup[0] == weight ? tup[1] * weight : -1000000.0;
       }
 
       function matchesRubricWeightedTotal4(evalId, rubric, n, data) {
-        let r0 = rubric[0];
-        let w1 = n >= 2 ? rubric[1].weight : 0.0;
-        let w2 = n >= 3 ? rubric[2].weight : 0.0;
-        let w3 = n >= 4 ? rubric[3].weight : 0.0;
-        let totalProd = critScoreProd(evalId, r0.id, r0.weight)
-          + (n >= 2 ? critScoreProd(evalId, rubric[1].id, w1) : 0.0)
-          + (n >= 3 ? critScoreProd(evalId, rubric[2].id, w2) : 0.0)
-          + (n >= 4 ? critScoreProd(evalId, rubric[3].id, w3) : 0.0);
-        let totalW = r0.weight + w1 + w2 + w3;
+        let totalProd = critScoreProd(evalId, rubric[0].id, rubric[0].weight)
+          + (n >= 2 ? critScoreProd(evalId, rubric[1].id, rubric[1].weight) : 0.0)
+          + (n >= 3 ? critScoreProd(evalId, rubric[2].id, rubric[2].weight) : 0.0)
+          + (n >= 4 ? critScoreProd(evalId, rubric[3].id, rubric[3].weight) : 0.0);
+        let totalW = rubric[0].weight
+          + (n >= 2 ? rubric[1].weight : 0.0)
+          + (n >= 3 ? rubric[2].weight : 0.0)
+          + (n >= 4 ? rubric[3].weight : 0.0);
         return totalProd >= 0.0
           && totalW > 0.0
           && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
       }
 
       function matchesRubricWeightedTotal5To8(evalId, rubric, n, data) {
-        let r0 = rubric[0];
-        let r1 = rubric[1];
-        let r2 = rubric[2];
-        let r3 = rubric[3];
-        let r4 = rubric[4];
-        let w5 = n >= 6 ? rubric[5].weight : 0.0;
-        let w6 = n >= 7 ? rubric[6].weight : 0.0;
-        let w7 = n >= 8 ? rubric[7].weight : 0.0;
-        let totalProd = critScoreProd(evalId, r0.id, r0.weight)
-          + critScoreProd(evalId, r1.id, r1.weight)
-          + critScoreProd(evalId, r2.id, r2.weight)
-          + critScoreProd(evalId, r3.id, r3.weight)
-          + critScoreProd(evalId, r4.id, r4.weight)
-          + (n >= 6 ? critScoreProd(evalId, rubric[5].id, w5) : 0.0)
-          + (n >= 7 ? critScoreProd(evalId, rubric[6].id, w6) : 0.0)
-          + (n >= 8 ? critScoreProd(evalId, rubric[7].id, w7) : 0.0);
-        let totalW = r0.weight + r1.weight + r2.weight + r3.weight + r4.weight + w5 + w6 + w7;
+        let totalProd = critScoreProd(evalId, rubric[0].id, rubric[0].weight)
+          + critScoreProd(evalId, rubric[1].id, rubric[1].weight)
+          + critScoreProd(evalId, rubric[2].id, rubric[2].weight)
+          + critScoreProd(evalId, rubric[3].id, rubric[3].weight)
+          + critScoreProd(evalId, rubric[4].id, rubric[4].weight)
+          + (n >= 6 ? critScoreProd(evalId, rubric[5].id, rubric[5].weight) : 0.0)
+          + (n >= 7 ? critScoreProd(evalId, rubric[6].id, rubric[6].weight) : 0.0)
+          + (n >= 8 ? critScoreProd(evalId, rubric[7].id, rubric[7].weight) : 0.0);
+        let totalW = rubric[0].weight + rubric[1].weight + rubric[2].weight + rubric[3].weight + rubric[4].weight
+          + (n >= 6 ? rubric[5].weight : 0.0)
+          + (n >= 7 ? rubric[6].weight : 0.0)
+          + (n >= 8 ? rubric[7].weight : 0.0);
         return totalProd >= 0.0
           && totalW > 0.0
           && math.abs(data.weightedTotal * totalW - totalProd) <= 0.05 * totalW;
@@ -2788,7 +2800,7 @@ service cloud.firestore {
           return parent.judgeId == request.auth.uid || parent.organizerId == request.auth.uid;
         }
 
-        function canMutateCriterionWithHackathon(parent, evalId, critId, data, hackDoc) {
+        function canMutateCriterionWithHackathon(critId, data, hackDoc) {
           return hackDoc != null
             && hackDoc.data.organizerId != request.auth.uid
             && matchesAnyHackathonRubricItem(hackDoc.data, critId, data.weight);
@@ -2807,8 +2819,6 @@ service cloud.firestore {
             && hasAcceptedUnconflictedAssignment(parent.hackathonId, parent.submissionId)
             && isSubmissionJudgeFreeOfCoi(parent.submissionId, uid, true)
             && canMutateCriterionWithHackathon(
-              parent,
-              evalId,
               critId,
               data,
               get(/databases/$(database)/documents/hackathons/$(parent.hackathonId))
@@ -2904,7 +2914,7 @@ service cloud.firestore {
     // 11. Hackathon Results (Normalized /entries/{submissionId} + bounded topRankings <= 10 + server-only publication)
     match /hackathonResults/{hackathonId} {
       function isHackathonDraftResultsWritable(hack) {
-        return !isHackathonJudgingClosed(hack);
+        return hack.status in ['published', 'judging', 'completed'] && !isHackathonJudgingClosed(hack);
       }
 
       allow get: if isValidId(hackathonId) && (

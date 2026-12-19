@@ -1381,7 +1381,8 @@ export async function createServerApp(options?: {
         rankings,
         tokenKeyId,
         tokenNonce,
-        expiresAtSec
+        expiresAtSec,
+        expectedRubricVersion: authoritative.rubricVersion
       });
 
       if (!publishOutcome.ok) {

@@ -323,6 +323,13 @@ export async function fetchAuthoritativeRankingsInputsFromFirestore(
       error: `Unauthorized Firebase project target (${projectId}). Only ${EXPECTED_FIREBASE_PROJECT_ID} is permitted.`
     };
   }
+  if (databaseId !== '(default)') {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: `Unauthorized Firestore database target (${databaseId}). Only (default) is permitted.`
+    };
+  }
 
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId

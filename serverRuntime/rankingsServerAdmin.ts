@@ -66,6 +66,7 @@ export interface PublishAuthoritativeResultsInput {
   tokenKeyId: string;
   tokenNonce: string;
   expiresAtSec: number;
+  expectedRubricVersion?: number;
   auditLogId?: string;
 }
 
@@ -508,6 +509,27 @@ export function createFirestorePublicationStore(
               error: 'Hackathon must be in "published" or "judging" status to publish final results.'
             }
           };
+        }
+        if (
+          typeof input.expectedRubricVersion === 'number' &&
+          Number.isFinite(input.expectedRubricVersion)
+        ) {
+          const currentRubricVersion =
+            typeof params.hackData.rubricVersion === 'number' &&
+            Number.isFinite(params.hackData.rubricVersion)
+              ? Math.max(1, Math.min(1000, Math.floor(params.hackData.rubricVersion)))
+              : 1;
+          if (currentRubricVersion !== input.expectedRubricVersion) {
+            return {
+              ok: false,
+              result: {
+                ok: false,
+                httpStatus: 409,
+                code: 'INVALID_STATE',
+                error: 'Rubric version changed before publication committed. Recompute rankings before publishing.'
+              }
+            };
+          }
         }
         if (params.nonceExists) {
           return {

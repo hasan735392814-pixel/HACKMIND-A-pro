@@ -42,7 +42,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
 
   it('enforces server-side registration and submission deadlines and published-status locks', () => {
     expect(rulesText).toMatch(
-      /match \/registrations\/\{registrationId\}[\s\S]*data\.status == 'published'[\s\S]*request\.time <= get\(.*hackathons.*registrationDeadlineAt/
+      /match \/registrations\/\{registrationId\}[\s\S]*isRegistrationHackathonDataValid\(get\(hackPath\)\.data[\s\S]*data\.status == 'published'[\s\S]*request\.time <= data\.registrationDeadlineAt/
     );
     expect(rulesText).toMatch(
       /match \/submissions\/\{submissionId\}[\s\S]*data\.status == 'published'[\s\S]*request\.time <= get\(.*hackathons.*submissionDeadlineAt/
