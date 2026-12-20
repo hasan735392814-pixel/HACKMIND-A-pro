@@ -40,6 +40,7 @@ import {
 import { resolveEffectiveRole } from '../services/auth/rbac';
 import { getAIActivitySummary } from '../services/hybridAI/inferenceLogger';
 import {
+  filterPendingRoleRequests,
   resolveOverviewStats,
   type ResolvedOverviewStats
 } from '../utils/dashboardMetrics';
@@ -173,7 +174,9 @@ export function OverviewDashboard() {
         adminUsersCount:
           isAdminRole && adminUsers.status === 'fulfilled' ? adminUsers.value.length : null,
         pendingRoleRequests:
-          isAdminRole && pendingRoles.status === 'fulfilled' ? pendingRoles.value : [],
+          isAdminRole && pendingRoles.status === 'fulfilled'
+            ? filterPendingRoleRequests(pendingRoles.value)
+            : [],
         allHackathonsCount:
           isAdminRole && adminHacks.status === 'fulfilled' ? adminHacks.value.length : null,
         recentAuditCount:

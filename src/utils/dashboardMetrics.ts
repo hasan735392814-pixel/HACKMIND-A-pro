@@ -5,7 +5,8 @@ import type {
   JudgeAssignment,
   Project,
   ProjectSubmission,
-  Team
+  Team,
+  UserProfile
 } from '../types/domain';
 
 export type SettledQueryResult<T> =
@@ -119,4 +120,19 @@ export function resolveOverviewStats(input: OverviewStatsInput): ResolvedOvervie
     publishedResults: pubRes.items,
     queryErrors
   };
+}
+
+export function isPendingRoleRequest(
+  user: Partial<Pick<UserProfile, 'requestedRole' | 'approvedRole'>> | null | undefined
+): boolean {
+  if (!user) return false;
+  const requested = user.requestedRole;
+  if (requested !== 'organizer' && requested !== 'judge' && requested !== 'sponsor') {
+    return false;
+  }
+  return user.approvedRole !== requested;
+}
+
+export function filterPendingRoleRequests(users: readonly UserProfile[]): UserProfile[] {
+  return users.filter(isPendingRoleRequest);
 }

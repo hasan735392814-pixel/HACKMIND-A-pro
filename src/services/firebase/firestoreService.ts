@@ -43,6 +43,7 @@ import {
   type ResolvedRegistrationVerification
 } from '../../utils/registrationResolution';
 import { isHackathonJudgingLocked } from '../../utils/hackathonStatus';
+import { filterPendingRoleRequests } from '../../utils/dashboardMetrics';
 import {
   authorizeResourceAction,
   getActorAuthorizationContext,
@@ -452,7 +453,7 @@ export async function listPendingRoleRequestsForAdmin(
       limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as UserProfile);
+    return filterPendingRoleRequests(snap.docs.map((d) => d.data() as UserProfile));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }

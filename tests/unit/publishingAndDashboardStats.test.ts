@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Hackathon } from '../../src/types/domain';
+import type { Hackathon, UserProfile } from '../../src/types/domain';
 import { cloneCanonicalDefaultRubric } from '../../src/services/judging/fairJudgingEngine';
-import { resolveOverviewStats } from '../../src/utils/dashboardMetrics';
+import {
+  filterPendingRoleRequests,
+  isPendingRoleRequest,
+  resolveOverviewStats
+} from '../../src/utils/dashboardMetrics';
 import { getAllowedHackathonStatusOptions } from '../../src/utils/hackathonStatus';
 
 const mockGetDocs = vi.fn();
@@ -40,6 +44,7 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
 });
 
 import {
+  listPendingRoleRequestsForAdmin,
   listPublishedHackathons,
   normalizeHackathonDoc,
   runHackathonsDiagnostics,
@@ -340,3 +345,112 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
   });
 });
 
+function buildUserProfile(
+  uid: string,
+  requestedRole: UserProfile['requestedRole'],
+  approvedRole: UserProfile['approvedRole']
+): UserProfile {
+  return {
+    uid,
+    displayName: `User ${uid}`,
+    title: '',
+    bio: '',
+    skills: [],
+    experienceLevel: 'intermediate',
+    interests: [],
+    preferredRoles: [],
+    preferredLanguages: ['English'],
+    availability: 'full_time',
+    teamPreference: 'looking_for_team',
+    portfolioUrl: '',
+    githubUrl: '',
+    linkedinUrl: '',
+    photoUrl: '',
+    requestedRole,
+    approvedRole
+  };
+}
+
+describe('Pending Role Request Filtering (Regression Tests)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const approvedOrganizer = buildUserProfile('org_approved', 'organizer', 'organizer');
+  const approvedJudge = buildUserProfile('judge_approved', 'judge', 'judge');
+  const approvedSponsor = buildUserProfile('sponsor_approved', 'sponsor', 'sponsor');
+  const pendingOrganizer = buildUserProfile('org_pending', 'organizer', 'participant');
+  const pendingJudge = buildUserProfile('judge_pending', 'judge', 'participant');
+  const pendingSponsor = buildUserProfile('sponsor_pending', 'sponsor', 'participant');
+  const plainParticipant = buildUserProfile('part_plain', 'participant', 'participant');
+
+  it('classifies approved elevated roles and plain participants as not pending, and unapproved elevated requests as pending', () => {
+    expect(isPendingRoleRequest(approvedOrganizer)).toBe(false);
+    expect(isPendingRoleRequest(approvedJudge)).toBe(false);
+    expect(isPendingRoleRequest(approvedSponsor)).toBe(false);
+    expect(isPendingRoleRequest(plainParticipant)).toBe(false);
+    expect(isPendingRoleRequest(null)).toBe(false);
+
+    expect(isPendingRoleRequest(pendingOrganizer)).toBe(true);
+    expect(isPendingRoleRequest(pendingJudge)).toBe(true);
+    expect(isPendingRoleRequest(pendingSponsor)).toBe(true);
+    // Role change from one approved elevated role to another still counts as pending
+    expect(isPendingRoleRequest(buildUserProfile('judge_to_org', 'organizer', 'judge'))).toBe(true);
+    // Missing approvedRole with elevated requestedRole counts as pending
+    expect(
+      isPendingRoleRequest({ requestedRole: 'organizer', approvedRole: undefined })
+    ).toBe(true);
+  });
+
+  it('filterPendingRoleRequests returns only unapproved elevated-role requests', () => {
+    const allUsers = [
+      approvedOrganizer,
+      approvedJudge,
+      approvedSponsor,
+      pendingOrganizer,
+      pendingJudge,
+      pendingSponsor,
+      plainParticipant
+    ];
+
+    expect(filterPendingRoleRequests(allUsers).map((u) => u.uid)).toEqual([
+      'org_pending',
+      'judge_pending',
+      'sponsor_pending'
+    ]);
+  });
+
+  it('listPendingRoleRequestsForAdmin excludes already-approved elevated-role accounts without altering the Firestore query', async () => {
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        approvedOrganizer,
+        approvedJudge,
+        approvedSponsor,
+        pendingOrganizer,
+        pendingJudge,
+        pendingSponsor
+      ].map((data) => ({ id: data.uid, data: () => data }))
+    });
+
+    const result = await listPendingRoleRequestsForAdmin();
+
+    expect(mockWhere).toHaveBeenCalledWith('requestedRole', 'in', ['organizer', 'judge', 'sponsor']);
+    expect(result.map((u) => u.uid)).toEqual([
+      'org_pending',
+      'judge_pending',
+      'sponsor_pending'
+    ]);
+  });
+
+  it('listPendingRoleRequestsForAdmin returns empty array when all elevated-role users are already approved', async () => {
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [approvedOrganizer, approvedJudge, approvedSponsor].map((data) => ({
+        id: data.uid,
+        data: () => data
+      }))
+    });
+
+    const result = await listPendingRoleRequestsForAdmin();
+    expect(result).toEqual([]);
+  });
+});

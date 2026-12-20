@@ -11,10 +11,17 @@ import {
   loadOfflineDraftWork,
   saveOfflineDraftWork
 } from '../services/hybridAI/inferenceManager';
-import { buildTaskPrompt } from '../services/hybridAI/promptRegistry';
+import {
+  buildMentorProjectUpdate,
+  getMentorCapacityWarnings,
+  validateMentorPayload,
+  type MentorPayload,
+  type MentorTaskPriority,
+  type MentorWorkflowKey
+} from '../services/hybridAI/mentorPayload';
+import { buildTaskPrompt, MENTOR_RESPONSE_SCHEMAS } from '../services/hybridAI/promptRegistry';
 import type { AITaskKey, HybridExecutionResult } from '../services/hybridAI/types';
-import type { Project, ProjectTask } from '../types/domain';
-import { generateFirestoreId } from '../utils/validation';
+import type { Project } from '../types/domain';
 import { formatActionableError } from '../utils/registrationResolution';
 import { InferenceResultBanner } from '../components/common/InferenceBadge';
 import { InferenceModeSelector } from '../components/common/InferenceModeSelector';
@@ -28,19 +35,13 @@ import {
   StatusAlert
 } from '../components/common/SaaSUi';
 
-interface MentorPayload {
-  title?: string;
-  targetUsers?: string;
-  problemStatement?: string;
-  proposedSolution?: string;
-  coreTechnologies?: string[];
-  feasibilityNotes?: string;
-  roadmap?: string[];
-  tasks?: { title: string; role: string; priority: string }[];
-  risks?: string[];
-  shortPitch?: string;
-  presentationOutline?: string[];
-  submissionImprovements?: string[];
+function formatTaskPriorityLabel(priority: MentorTaskPriority, locale: 'en' | 'ar'): string {
+  if (locale === 'ar') {
+    if (priority === 'high') return 'عالية';
+    if (priority === 'low') return 'منخفضة';
+    return 'متوسطة';
+  }
+  return priority;
 }
 
 export function AIMentorPage() {
@@ -55,7 +56,7 @@ function AIMentorPageInner() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [workflow, setWorkflow] = useState<'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch'>(
+  const [workflow, setWorkflow] = useState<MentorWorkflowKey>(
     () => {
       clearLegacyUnscopedDrafts();
       const wf = loadOfflineDraftWork<{ promptInput: string; workflow: AITaskKey }>(
@@ -83,9 +84,20 @@ function AIMentorPageInner() {
   );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<HybridExecutionResult<MentorPayload> | null>(null);
+  const [validationWarnings, setValidationWarnings] = useState<string[]>([]);
+  const [refreshWarning, setRefreshWarning] = useState('');
+  const [approvedProjectIds, setApprovedProjectIds] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const activeUidRef = useRef(ownerUid);
+  const localeRef = useRef(locale);
+  const hasInitializedSelectionRef = useRef(false);
+  const approvedProjectIdsRef = useRef<Set<string>>(new Set());
+  const isSavingRef = useRef(false);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
 
   useEffect(() => {
     activeUidRef.current = ownerUid;
@@ -96,7 +108,14 @@ function AIMentorPageInner() {
       .then((list) => {
         if (!active || activeUidRef.current !== capturedUid) return;
         setProjects(list);
-        if (list.length > 0) setSelectedProjectId(list[0].id);
+        setSelectedProjectId((prev) => {
+          if (!hasInitializedSelectionRef.current) {
+            hasInitializedSelectionRef.current = true;
+            return list.length > 0 ? list[0].id : '';
+          }
+          if (!prev) return '';
+          return list.some((p) => p.id === prev) ? prev : list.length > 0 ? list[0].id : '';
+        });
       })
       .catch((err) => {
         if (!active || activeUidRef.current !== capturedUid) return;
@@ -104,7 +123,7 @@ function AIMentorPageInner() {
         setErrorMsg(
           formatActionableError(
             err,
-            locale === 'ar'
+            localeRef.current === 'ar'
               ? 'تعذر تحميل مشاريعك من Firestore.'
               : 'Unable to load your projects from Firestore.'
           )
@@ -113,7 +132,7 @@ function AIMentorPageInner() {
     return () => {
       active = false;
     };
-  }, [locale, ownerUid, user]);
+  }, [ownerUid, user]);
 
   useEffect(() => {
     if (!ownerUid) return;
@@ -124,14 +143,53 @@ function AIMentorPageInner() {
     saveOfflineDraftWork('mentor', { promptInput, workflow }, ownerUid);
   }, [ownerUid, promptInput, workflow]);
 
-  const handleWorkflowChange = (next: 'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch') => {
+  const resetApprovalLock = () => {
+    approvedProjectIdsRef.current.clear();
+    setApprovedProjectIds([]);
+  };
+
+  const handleWorkflowChange = (next: MentorWorkflowKey) => {
     setWorkflow(next);
     setMode(
       next === 'mentor_roadmap' ? InferenceMode.PREFER_IN_CLOUD : InferenceMode.PREFER_ON_DEVICE
     );
+    setResult(null);
+    setValidationWarnings([]);
+    setRefreshWarning('');
+    resetApprovalLock();
+    setSavedNotice('');
+    setErrorMsg('');
+  };
+
+  const handleProjectChange = (nextProjectId: string) => {
+    setSelectedProjectId(nextProjectId);
+    setSavedNotice('');
+    setErrorMsg('');
+    setRefreshWarning('');
   };
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || null;
+  const isCurrentProjectApproved = Boolean(
+    selectedProject && approvedProjectIds.includes(selectedProject.id)
+  );
+  const existingRoadmapSteps =
+    selectedProject && Array.isArray(selectedProject.roadmap)
+      ? selectedProject.roadmap.filter((step): step is string => typeof step === 'string')
+      : [];
+  const incomingRoadmapSteps = result?.ok && result.data?.roadmap ? result.data.roadmap : [];
+  const roadmapDiffers =
+    incomingRoadmapSteps.length !== existingRoadmapSteps.length ||
+    incomingRoadmapSteps.some((step, idx) => step !== existingRoadmapSteps[idx]);
+  const willReplaceExistingRoadmap = Boolean(
+    result?.ok &&
+      incomingRoadmapSteps.length > 0 &&
+      existingRoadmapSteps.some((step) => step.trim().length > 0) &&
+      roadmapDiffers
+  );
+  const capacityWarnings =
+    result?.ok && result.data && selectedProject && !isCurrentProjectApproved
+      ? getMentorCapacityWarnings(selectedProject, result.data, locale)
+      : [];
 
   const runMentor = async () => {
     if (!promptInput.trim() && !selectedProject) {
@@ -144,6 +202,9 @@ function AIMentorPageInner() {
     }
     setErrorMsg('');
     setSavedNotice('');
+    setRefreshWarning('');
+    resetApprovalLock();
+    setValidationWarnings([]);
     setBusy(true);
     try {
       const prompt = buildTaskPrompt(
@@ -162,23 +223,51 @@ function AIMentorPageInner() {
         locale
       );
 
-      const res = await executeHybridInference<MentorPayload>({
+      const res = await executeHybridInference<unknown>({
         taskKey: workflow,
         prompt,
         preferredMode: mode,
         locale,
+        responseSchema: MENTOR_RESPONSE_SCHEMAS[workflow],
         cloudConsentGranted: Boolean(privateInfo?.aiCloudConsent),
         userId: user?.uid,
         emailVerified
       });
       if (activeUidRef.current !== ownerUid) return;
-      setResult(res);
+
       if (!res.ok) {
+        setResult({
+          ...res,
+          data: null
+        });
         setErrorMsg(
           res.errorMessage ||
             (locale === 'ar' ? 'فشل تنفيذ المرشد الذكي.' : 'Mentor execution failed.')
         );
+        return;
       }
+
+      const validation = validateMentorPayload(workflow, res.data, locale);
+      if (!validation.ok) {
+        setResult({
+          ...res,
+          ok: false,
+          data: null,
+          statusIndicator: 'FAILED',
+          failureCategory: 'parse',
+          failurePhase: 'validating_output',
+          errorMessage: validation.errorMessage
+        });
+        setValidationWarnings(validation.warnings);
+        setErrorMsg(validation.errorMessage);
+        return;
+      }
+
+      setResult({
+        ...res,
+        data: validation.payload
+      });
+      setValidationWarnings(validation.warnings);
     } catch (err) {
       if (activeUidRef.current === ownerUid) {
         setErrorMsg(
@@ -194,6 +283,12 @@ function AIMentorPageInner() {
   };
 
   const handleApproveAndSave = async () => {
+    if (isSavingRef.current) {
+      return;
+    }
+    if (selectedProject && approvedProjectIdsRef.current.has(selectedProject.id)) {
+      return;
+    }
     if (!user || !selectedProject || !result?.ok || !result.data || !emailVerified) {
       setErrorMsg(
         locale === 'ar'
@@ -203,70 +298,158 @@ function AIMentorPageInner() {
       return;
     }
 
-    const d = result.data;
-    const existingTasks = selectedProject.tasks || [];
-    const existingTitles = new Set(existingTasks.map((tk) => tk.title.trim().toLowerCase()));
-    const newTasks: ProjectTask[] = (d.tasks || [])
-      .map((tk) => ({
-        id: generateFirestoreId('tsk'),
-        title: `${tk.title} (${tk.role})`,
-        assigneeName: tk.role || 'Team',
-        status: 'todo' as const,
-        dueDate: ''
-      }))
-      .filter((tk) => !existingTitles.has(tk.title.trim().toLowerCase()));
+    const validation = validateMentorPayload(workflow, result.data, locale);
+    if (!validation.ok) {
+      setValidationWarnings(validation.warnings);
+      setErrorMsg(validation.errorMessage);
+      return;
+    }
 
-    const nextTasks: ProjectTask[] = [...existingTasks, ...newTasks].slice(0, 15);
+    const update = buildMentorProjectUpdate({
+      project: selectedProject,
+      payload: validation.payload,
+      locale
+    });
 
-    const summaryAdditions = [
-      d.feasibilityNotes ? `Feasibility: ${d.feasibilityNotes}` : '',
-      d.shortPitch ? `Pitch: ${d.shortPitch}` : '',
-      d.risks?.length ? `Risks: ${d.risks.join('; ')}` : '',
-      d.submissionImprovements?.length
-        ? `Submission Checklist: ${d.submissionImprovements.join('; ')}`
-        : ''
-    ]
-      .filter(Boolean)
-      .join('\n');
+    if (!update.hasChanges) {
+      setSavedNotice('');
+      const reasons: string[] = [];
+      if (update.skippedDueToTaskLimit > 0) {
+        reasons.push(
+          locale === 'ar'
+            ? `وصل المشروع إلى الحد الأقصى للمهام (15)؛ تعذرت إضافة ${update.skippedDueToTaskLimit} مهمة جديدة.`
+            : `Project task limit (15) reached; ${update.skippedDueToTaskLimit} new task(s) could not be appended.`
+        );
+      }
+      if (update.skippedTechDueToLimit > 0) {
+        reasons.push(
+          locale === 'ar'
+            ? `وصل المشروع إلى الحد الأقصى للتقنيات (15)؛ تعذرت إضافة ${update.skippedTechDueToLimit} تقنية جديدة.`
+            : `Project technology limit (15) reached; ${update.skippedTechDueToLimit} new technology item(s) could not be added.`
+        );
+      }
+      if (update.summaryNoSpaceLeft) {
+        reasons.push(
+          locale === 'ar'
+            ? 'ملخص المرشد الذكي في المشروع وصل إلى الحد الأقصى (5000 حرف).'
+            : 'The project AI Mentor summary has reached its 5,000-character limit.'
+        );
+      }
+      setErrorMsg(
+        reasons.length > 0
+          ? reasons.join(' ')
+          : locale === 'ar'
+            ? 'لا توجد حقول أو مهام جديدة غير مكررة لإضافتها إلى هذا المشروع.'
+            : 'No new, non-duplicate fields or tasks were available to append to this project.'
+      );
+      return;
+    }
 
+    const capturedUid = user.uid;
+    const targetProjectId = selectedProject.id;
+    isSavingRef.current = true;
     setBusy(true);
     setErrorMsg('');
+    setSavedNotice('');
+    setRefreshWarning('');
+    let saveSucceeded = false;
     try {
-      await saveProject(
-        {
-          ...selectedProject,
-          problemStatement: selectedProject.problemStatement || d.problemStatement || '',
-          proposedSolution: selectedProject.proposedSolution || d.proposedSolution || '',
-          targetUsers: selectedProject.targetUsers || d.targetUsers || '',
-          technologies: Array.from(
-            new Set([...(selectedProject.technologies || []), ...(d.coreTechnologies || [])])
-          ).slice(0, 15),
-          roadmap: d.roadmap?.length ? d.roadmap.slice(0, 20) : selectedProject.roadmap,
-          tasks: nextTasks,
-          aiMentorApprovedSummary: [selectedProject.aiMentorApprovedSummary, summaryAdditions]
-            .filter(Boolean)
-            .join('\n\n')
-            .slice(0, 5000)
-        },
-        false
+      await saveProject(update.updatedProject, false);
+      saveSucceeded = true;
+
+      if (activeUidRef.current !== capturedUid) return;
+
+      // Update local state immediately and lock this project for the current result.
+      approvedProjectIdsRef.current.add(targetProjectId);
+      setApprovedProjectIds((prev) =>
+        prev.includes(targetProjectId) ? prev : [...prev, targetProjectId]
+      );
+      setProjects((prev) =>
+        prev.map((p) => (p.id === update.updatedProject.id ? update.updatedProject : p))
       );
 
-      const refreshed = await listUserProjects(user.uid);
-      setProjects(refreshed);
-      setSavedNotice(
+      const notes: string[] = [
         locale === 'ar'
           ? 'تمت إضافة مخرجات المرشد المعتمدة إلى مشروعك في Firestore دون مسح حقولك الحالية.'
           : 'Approved mentor output appended to your Firestore project without overwriting existing fields.'
-      );
+      ];
+      if (update.replacedRoadmap) {
+        notes.push(
+          locale === 'ar'
+            ? 'تم استبدال خارطة الطريق السابقة.'
+            : 'Existing roadmap was replaced.'
+        );
+      }
+      if (update.skippedDuplicates > 0) {
+        notes.push(
+          locale === 'ar'
+            ? `تم تخطي ${update.skippedDuplicates} مهمة مكررة.`
+            : `Skipped ${update.skippedDuplicates} duplicate task(s).`
+        );
+      }
+      if (update.skippedDueToTaskLimit > 0) {
+        notes.push(
+          locale === 'ar'
+            ? `تعذرت إضافة ${update.skippedDueToTaskLimit} مهمة جديدة بسبب الوصول إلى الحد الأقصى (15 مهمة).`
+            : `Could not append ${update.skippedDueToTaskLimit} new task(s) because the 15-task limit has been reached.`
+        );
+      }
+      if (update.skippedTechDueToLimit > 0) {
+        notes.push(
+          locale === 'ar'
+            ? `تعذرت إضافة ${update.skippedTechDueToLimit} تقنية جديدة بسبب الوصول إلى الحد الأقصى (15 تقنية).`
+            : `Could not add ${update.skippedTechDueToLimit} new technology item(s) because the 15-item limit has been reached.`
+        );
+      }
+      if (update.summaryNoSpaceLeft) {
+        notes.push(
+          locale === 'ar'
+            ? 'ملاحظة: لم تتم إضافة نص الملخص لأن ملخص المشروع وصل إلى الحد الأقصى (5000 حرف).'
+            : 'Note: Summary text was not appended because the project summary reached its 5,000-character limit.'
+        );
+      } else if (update.summaryTruncated) {
+        notes.push(
+          locale === 'ar'
+            ? 'ملاحظة: تم تقليص جزء من نص الملخص للبقاء ضمن الحد الأقصى (5000 حرف).'
+            : 'Note: Summary text was truncated to stay within the 5,000-character limit.'
+        );
+      }
+      setSavedNotice(notes.join(' '));
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : locale === 'ar'
-            ? 'تعذر حفظ مخرجات المرشد في المشروع.'
-            : 'Failed to append AI Mentor output to project'
-      );
-    } finally {
+      if (activeUidRef.current === capturedUid) {
+        setErrorMsg(
+          formatActionableError(
+            err,
+            locale === 'ar'
+              ? 'تعذر حفظ مخرجات المرشد في المشروع.'
+              : 'Failed to append AI Mentor output to project.'
+          )
+        );
+      }
+    }
+
+    if (saveSucceeded && activeUidRef.current === capturedUid) {
+      try {
+        const refreshed = await listUserProjects(capturedUid);
+        if (activeUidRef.current === capturedUid) {
+          setProjects(refreshed);
+        }
+      } catch (refreshErr) {
+        if (activeUidRef.current === capturedUid) {
+          setRefreshWarning(
+            formatActionableError(
+              refreshErr,
+              locale === 'ar'
+                ? 'تعذر تحديث قائمة المشاريع من الخادم.'
+                : 'Unable to refresh the project list from the server.'
+            )
+          );
+        }
+      }
+    }
+
+    isSavingRef.current = false;
+    if (activeUidRef.current === capturedUid) {
       setBusy(false);
     }
   };
@@ -323,7 +506,7 @@ function AIMentorPageInner() {
 
           <select
             value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
+            onChange={(e) => handleProjectChange(e.target.value)}
             className={`${SELECT_CLS} w-full md:w-auto`}
           >
             <option value="">
@@ -393,7 +576,32 @@ function AIMentorPageInner() {
       </div>
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {validationWarnings.length > 0 && (
+        <StatusAlert tone="warning">
+          <div className="space-y-1 text-xs">
+            <div className="font-semibold">
+              {locale === 'ar'
+                ? 'تم تنظيف بعض الحقول غير الصالحة من مخرجات النموذج:'
+                : 'Some malformed fields were sanitized or dropped from model output:'}
+            </div>
+            <ul className="list-disc ps-5 space-y-0.5">
+              {validationWarnings.map((warning, idx) => (
+                <li key={`warn-${idx}-${warning.slice(0, 24)}`}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        </StatusAlert>
+      )}
       {savedNotice && <StatusAlert tone="success">{savedNotice}</StatusAlert>}
+      {refreshWarning && (
+        <StatusAlert tone="warning">
+          <span className="text-xs">
+            {locale === 'ar'
+              ? `تم الحفظ بنجاح، لكن تعذر تحديث قائمة المشاريع (${refreshWarning}). لا تُعد الإضافة لتفادي التكرار.`
+              : `Your changes were saved, but refreshing the project list failed (${refreshWarning}). Do not append again to avoid duplicates.`}
+          </span>
+        </StatusAlert>
+      )}
 
       {result && (
         <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
@@ -406,7 +614,26 @@ function AIMentorPageInner() {
                   <div className="text-xs text-[#64748B]">
                     {locale === 'ar' ? 'العنوان المقترح' : 'Suggested Title'}
                   </div>
-                  <div className="font-semibold text-[#0F172A]">{result.data.title}</div>
+                  <div className="font-semibold text-[#0F172A]" dir="auto">
+                    {result.data.title}
+                  </div>
+                  {selectedProject && (
+                    <div className="mt-0.5 text-[11px] text-[#64748B]">
+                      {locale === 'ar'
+                        ? 'يُحفظ داخل خطة المرشد الذكي المعتمدة دون استبدال عنوان المشروع الحالي.'
+                        : 'Saved inside Approved AI Mentor Plan without overwriting your existing project title.'}
+                    </div>
+                  )}
+                </div>
+              )}
+              {result.data.targetUsers && (
+                <div>
+                  <div className="text-xs text-[#64748B]">
+                    {locale === 'ar' ? 'الفئة المستهدفة' : 'Target Users'}
+                  </div>
+                  <p className="text-[#64748B]" dir="auto">
+                    {result.data.targetUsers}
+                  </p>
                 </div>
               )}
               {result.data.problemStatement && (
@@ -414,7 +641,9 @@ function AIMentorPageInner() {
                   <div className="text-xs text-[#64748B]">
                     {locale === 'ar' ? 'بيان المشكلة' : 'Problem Statement'}
                   </div>
-                  <p className="text-[#64748B]">{result.data.problemStatement}</p>
+                  <p className="text-[#64748B]" dir="auto">
+                    {result.data.problemStatement}
+                  </p>
                 </div>
               )}
               {result.data.proposedSolution && (
@@ -422,17 +651,58 @@ function AIMentorPageInner() {
                   <div className="text-xs text-[#64748B]">
                     {locale === 'ar' ? 'الحل المقترح' : 'Proposed Solution'}
                   </div>
-                  <p className="text-[#64748B]">{result.data.proposedSolution}</p>
+                  <p className="text-[#64748B]" dir="auto">
+                    {result.data.proposedSolution}
+                  </p>
+                </div>
+              )}
+              {result.data.coreTechnologies && result.data.coreTechnologies.length > 0 && (
+                <div>
+                  <div className="text-xs text-[#64748B] mb-1.5">
+                    {locale === 'ar' ? 'التقنيات الأساسية' : 'Core Technologies'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.data.coreTechnologies.map((tech, idx) => (
+                      <span
+                        key={`tech-${idx}-${tech}`}
+                        dir="auto"
+                        className="rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-medium text-[#0F172A]"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {result.data.feasibilityNotes && (
+                <div>
+                  <div className="text-xs text-[#64748B]">
+                    {locale === 'ar' ? 'ملاحظات الجدوى' : 'Feasibility Notes'}
+                  </div>
+                  <p className="text-[#64748B]" dir="auto">
+                    {result.data.feasibilityNotes}
+                  </p>
                 </div>
               )}
               {result.data.roadmap && result.data.roadmap.length > 0 && (
-                <div>
-                  <div className="text-xs text-[#64748B] mb-1">
+                <div className="space-y-2">
+                  <div className="text-xs text-[#64748B]">
                     {locale === 'ar' ? 'خارطة طريق التطوير' : 'Development Roadmap'}
                   </div>
+                  {willReplaceExistingRoadmap && (
+                    <StatusAlert tone="warning">
+                      <span className="text-xs">
+                        {locale === 'ar'
+                          ? 'تنبيه: اعتماد هذه الخطة سيستبدل خارطة الطريق الحالية لمشروعك بالكامل.'
+                          : 'Warning: Approving this output will replace your project’s existing roadmap.'}
+                      </span>
+                    </StatusAlert>
+                  )}
                   <ol className="list-decimal ps-5 space-y-1 text-xs text-[#64748B]">
-                    {result.data.roadmap.map((step) => (
-                      <li key={step}>{step}</li>
+                    {result.data.roadmap.map((step, idx) => (
+                      <li key={`roadmap-${idx}-${step.slice(0, 24)}`} dir="auto">
+                        {step}
+                      </li>
                     ))}
                   </ol>
                 </div>
@@ -443,9 +713,28 @@ function AIMentorPageInner() {
                     {locale === 'ar' ? 'المهام القابلة للتنفيذ' : 'Actionable Tasks'}
                   </div>
                   <ul className="space-y-1.5 text-xs">
-                    {result.data.tasks.map((tk) => (
-                      <li key={tk.title} className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-2 text-[#64748B]">
-                        <span className="font-semibold text-[#0F172A]">{tk.title}</span> — {tk.role} ({tk.priority})
+                    {result.data.tasks.map((tk, idx) => (
+                      <li
+                        key={`task-${idx}-${tk.title.slice(0, 24)}`}
+                        dir="auto"
+                        className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-2 text-[#64748B]"
+                      >
+                        <span className="font-semibold text-[#0F172A]">{tk.title}</span>
+                        {tk.role ? ` — ${tk.role}` : ''} ({formatTaskPriorityLabel(tk.priority, locale)})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {result.data.risks && result.data.risks.length > 0 && (
+                <div>
+                  <div className="text-xs text-[#64748B] mb-1">
+                    {locale === 'ar' ? 'المخاطر المحتملة' : 'Key Risks'}
+                  </div>
+                  <ul className="list-disc ps-5 space-y-1 text-xs text-[#64748B]">
+                    {result.data.risks.map((risk, idx) => (
+                      <li key={`risk-${idx}-${risk.slice(0, 24)}`} dir="auto">
+                        {risk}
                       </li>
                     ))}
                   </ul>
@@ -456,7 +745,23 @@ function AIMentorPageInner() {
                   <div className="text-xs text-[#64748B]">
                     {locale === 'ar' ? 'العرض الموجز' : 'Short Pitch'}
                   </div>
-                  <p className="text-[#64748B]">{result.data.shortPitch}</p>
+                  <p className="text-[#64748B]" dir="auto">
+                    {result.data.shortPitch}
+                  </p>
+                </div>
+              )}
+              {result.data.presentationOutline && result.data.presentationOutline.length > 0 && (
+                <div>
+                  <div className="text-xs text-[#64748B] mb-1">
+                    {locale === 'ar' ? 'مخطط العرض التقديمي' : 'Presentation Outline'}
+                  </div>
+                  <ol className="list-decimal ps-5 space-y-1 text-xs text-[#64748B]">
+                    {result.data.presentationOutline.map((slide, idx) => (
+                      <li key={`outline-${idx}-${slide.slice(0, 24)}`} dir="auto">
+                        {slide}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
               {result.data.submissionImprovements && result.data.submissionImprovements.length > 0 && (
@@ -465,22 +770,40 @@ function AIMentorPageInner() {
                     {locale === 'ar' ? 'قائمة فحص التسليم' : 'Submission Checklist'}
                   </div>
                   <ul className="list-disc ps-5 space-y-1 text-xs text-[#64748B]">
-                    {result.data.submissionImprovements.map((imp) => (
-                      <li key={imp}>{imp}</li>
+                    {result.data.submissionImprovements.map((imp, idx) => (
+                      <li key={`imp-${idx}-${imp.slice(0, 24)}`} dir="auto">
+                        {imp}
+                      </li>
                     ))}
                   </ul>
                 </div>
+              )}
+
+              {capacityWarnings.length > 0 && (
+                <StatusAlert tone="warning">
+                  <ul className="list-disc ps-5 space-y-0.5 text-xs">
+                    {capacityWarnings.map((warning, idx) => (
+                      <li key={`cap-${idx}-${warning.slice(0, 24)}`}>{warning}</li>
+                    ))}
+                  </ul>
+                </StatusAlert>
               )}
 
               {selectedProject && (
                 <div className="pt-3 border-t border-[#DBEAFE] flex justify-end">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || isCurrentProjectApproved}
                     onClick={() => void handleApproveAndSave()}
                     className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-[#FFFFFF] shadow-[0_10px_24px_rgba(37,99,235,0.28)] hover:brightness-110 disabled:opacity-50 transition-all"
                   >
-                    {locale === 'ar' ? 'اعتماد وإضافة إلى المشروع' : 'Approve & Append to Project'}
+                    {isCurrentProjectApproved
+                      ? locale === 'ar'
+                        ? 'تم الحفظ في المشروع'
+                        : 'Saved to Project'
+                      : locale === 'ar'
+                        ? 'اعتماد وإضافة إلى المشروع'
+                        : 'Approve & Append to Project'}
                   </button>
                 </div>
               )}

@@ -526,5 +526,119 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
     );
     expect(screen.getByText('Supervisory Teams Content')).toBeTruthy();
   });
+
+  it('keeps OverviewDashboard and AdminConsolePage pending role request counts consistent by excluding already-approved elevated roles', async () => {
+    mockAuthState.isAdmin = true;
+    const makeUser = (
+      uid: string,
+      displayName: string,
+      requestedRole: UserProfile['requestedRole'],
+      approvedRole: UserProfile['approvedRole']
+    ): UserProfile => ({
+      ...mockAuthState.profile,
+      uid,
+      displayName,
+      requestedRole,
+      approvedRole
+    });
+
+    const approvedOrganizer = makeUser('u_org_ok', 'Approved Organizer', 'organizer', 'organizer');
+    const approvedJudge = makeUser('u_judge_ok', 'Approved Judge', 'judge', 'judge');
+    const approvedSponsor = makeUser('u_sponsor_ok', 'Approved Sponsor', 'sponsor', 'sponsor');
+    const plainParticipant = makeUser('u_part', 'Plain Participant', 'participant', 'participant');
+    const pendingOrganizer = makeUser('u_org_pend', 'Pending Organizer', 'organizer', 'participant');
+    const pendingJudge = makeUser('u_judge_pend', 'Pending Judge', 'judge', 'participant');
+    const pendingSponsor = makeUser('u_sponsor_pend', 'Pending Sponsor', 'sponsor', 'participant');
+
+    // Case 1: Only already-approved elevated roles + participant => both report 0
+    const approvedOnly = [approvedOrganizer, approvedJudge, approvedSponsor, plainParticipant];
+    mockFirestore.adminListAllUsers.mockResolvedValue(approvedOnly);
+    mockFirestore.listPendingRoleRequestsForAdmin.mockResolvedValue([
+      approvedOrganizer,
+      approvedJudge,
+      approvedSponsor
+    ]);
+
+    const dashApproved = render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <OverviewDashboard />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      const kpiLabel = screen.getByText('Pending Role Approvals');
+      expect(kpiLabel.closest('.ml-card')?.textContent).toContain('0');
+      expect(screen.getByText(/No pending role upgrade requests/i)).toBeTruthy();
+    });
+    expect(screen.queryByText('Approved Organizer')).toBeNull();
+    dashApproved.unmount();
+
+    const adminApproved = render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <AdminConsolePage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      const adminKpiLabel = screen.getByText('Pending Roles');
+      expect(adminKpiLabel.closest('.ml-card')?.textContent).toContain('0');
+      expect(screen.queryByText(/Pending Role Upgrade Requests/i)).toBeNull();
+    });
+    adminApproved.unmount();
+
+    // Case 2: Mix of approved + unapproved elevated requests + participant => both report 3
+    const mixed = [
+      approvedOrganizer,
+      approvedJudge,
+      approvedSponsor,
+      plainParticipant,
+      pendingOrganizer,
+      pendingJudge,
+      pendingSponsor
+    ];
+    mockFirestore.adminListAllUsers.mockResolvedValue(mixed);
+    mockFirestore.listPendingRoleRequestsForAdmin.mockResolvedValue([
+      approvedOrganizer,
+      approvedJudge,
+      approvedSponsor,
+      pendingOrganizer,
+      pendingJudge,
+      pendingSponsor
+    ]);
+
+    const dashMixed = render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <OverviewDashboard />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      const kpiLabel = screen.getByText('Pending Role Approvals');
+      expect(kpiLabel.closest('.ml-card')?.textContent).toContain('3');
+      expect(screen.getByText('Pending Organizer')).toBeTruthy();
+      expect(screen.getByText('Pending Judge')).toBeTruthy();
+      expect(screen.getByText('Pending Sponsor')).toBeTruthy();
+    });
+    expect(screen.queryByText('Approved Organizer')).toBeNull();
+    expect(screen.queryByText('Approved Judge')).toBeNull();
+    expect(screen.queryByText('Approved Sponsor')).toBeNull();
+    dashMixed.unmount();
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <AdminConsolePage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      const adminKpiLabel = screen.getByText('Pending Roles');
+      expect(adminKpiLabel.closest('.ml-card')?.textContent).toContain('3');
+      expect(screen.getByText('Pending Role Upgrade Requests (3)')).toBeTruthy();
+    });
+  });
 });
 

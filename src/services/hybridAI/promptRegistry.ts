@@ -168,6 +168,82 @@ export const JUDGE_EVIDENCE_SCHEMA: ObjectSchemaRequest = {
   ]
 };
 
+export const MENTOR_IDEATION_SCHEMA: ObjectSchemaRequest = {
+  type: SchemaType.OBJECT,
+  properties: {
+    title: { type: SchemaType.STRING, description: 'Suggested concise project title (max 140 chars).' },
+    targetUsers: { type: SchemaType.STRING, description: 'Primary target user group (max 1000 chars).' },
+    problemStatement: { type: SchemaType.STRING, description: 'Clear problem statement (max 3000 chars).' },
+    proposedSolution: { type: SchemaType.STRING, description: 'Practical MVP solution (max 4000 chars).' },
+    coreTechnologies: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description: 'Up to 15 core technologies (each max 50 chars).'
+    },
+    feasibilityNotes: { type: SchemaType.STRING, description: 'Realistic hackathon feasibility notes (max 1500 chars).' }
+  }
+};
+
+export const MENTOR_ROADMAP_SCHEMA: ObjectSchemaRequest = {
+  type: SchemaType.OBJECT,
+  properties: {
+    roadmap: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description: 'Up to 20 ordered milestone steps (each max 200 chars).'
+    },
+    tasks: {
+      type: SchemaType.ARRAY,
+      items: {
+        type: SchemaType.OBJECT,
+        properties: {
+          title: { type: SchemaType.STRING, description: 'Actionable task title (max 140 chars).' },
+          role: { type: SchemaType.STRING, description: 'Suggested owner role (max 60 chars).' },
+          priority: {
+            type: SchemaType.STRING,
+            format: 'enum',
+            enum: ['high', 'medium', 'low'],
+            description: 'Task priority enum in English.'
+          }
+        },
+        required: ['title', 'role', 'priority']
+      },
+      description: 'Up to 15 actionable tasks.'
+    },
+    risks: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description: 'Up to 15 key implementation risks and mitigations (each max 200 chars).'
+    }
+  }
+};
+
+export const MENTOR_PITCH_SCHEMA: ObjectSchemaRequest = {
+  type: SchemaType.OBJECT,
+  properties: {
+    shortPitch: { type: SchemaType.STRING, description: 'Concise pitch summary without fabricated metrics (max 1500 chars).' },
+    presentationOutline: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description: 'Up to 12 ordered presentation slide points (each max 200 chars).'
+    },
+    submissionImprovements: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description: 'Up to 15 concrete submission checklist improvements (each max 200 chars).'
+    }
+  }
+};
+
+export const MENTOR_RESPONSE_SCHEMAS: Record<
+  'mentor_ideation' | 'mentor_roadmap' | 'mentor_pitch',
+  ObjectSchemaRequest
+> = {
+  mentor_ideation: MENTOR_IDEATION_SCHEMA,
+  mentor_roadmap: MENTOR_ROADMAP_SCHEMA,
+  mentor_pitch: MENTOR_PITCH_SCHEMA
+};
+
 export const PROMPT_REGISTRY: Record<AITaskKey, TaskPromptSpec> = {
   hackathon_builder: {
     taskKey: 'hackathon_builder',
@@ -191,7 +267,7 @@ export const PROMPT_REGISTRY: Record<AITaskKey, TaskPromptSpec> = {
     useHeavyCloudModel: false,
     expectJson: true,
     systemInstruction:
-      'You are an analytical hackathon mentor helping a builder team scope a practical MVP. Return ONLY valid JSON: { title: string, targetUsers: string, problemStatement: string, proposedSolution: string, coreTechnologies: string[], feasibilityNotes: string }.'
+      'You are an analytical hackathon mentor helping a builder team scope a practical MVP. Keep JSON keys exact in English. Return ONLY valid JSON: { title: string (<=140 chars), targetUsers: string (<=1000 chars), problemStatement: string (<=3000 chars), proposedSolution: string (<=4000 chars), coreTechnologies: string[] (<=15 items, each <=50 chars), feasibilityNotes: string (<=1500 chars) }.'
   },
   mentor_roadmap: {
     taskKey: 'mentor_roadmap',
@@ -199,7 +275,7 @@ export const PROMPT_REGISTRY: Record<AITaskKey, TaskPromptSpec> = {
     useHeavyCloudModel: false,
     expectJson: true,
     systemInstruction:
-      'You are a technical lead breaking a hackathon project into actionable milestones and tasks. Return ONLY valid JSON: { roadmap: string[], tasks: array of { title: string, role: string, priority: "high"|"medium" }, risks: string[] }.'
+      'You are a technical lead breaking a hackathon project into actionable milestones and tasks. Keep JSON keys and priority enum values exact in English. Return ONLY valid JSON: { roadmap: string[] (<=20 items, each <=200 chars), tasks: array of { title: string (<=140 chars), role: string (<=60 chars), priority: "high"|"medium"|"low" } (<=15 items), risks: string[] (<=15 items, each <=200 chars) }.'
   },
   mentor_pitch: {
     taskKey: 'mentor_pitch',
@@ -207,7 +283,7 @@ export const PROMPT_REGISTRY: Record<AITaskKey, TaskPromptSpec> = {
     useHeavyCloudModel: false,
     expectJson: true,
     systemInstruction:
-      'You are a hackathon pitch coach. Improve clarity, technical credibility, and demo readiness without inventing unverified metrics. Return ONLY valid JSON: { shortPitch: string, presentationOutline: string[], submissionImprovements: string[] }.'
+      'You are a hackathon pitch coach. Improve clarity, technical credibility, and demo readiness without inventing unverified metrics. Keep JSON keys exact in English. Return ONLY valid JSON: { shortPitch: string (<=1500 chars), presentationOutline: string[] (<=12 items, each <=200 chars), submissionImprovements: string[] (<=15 items, each <=200 chars) }.'
   },
   judge_evidence: {
     taskKey: 'judge_evidence',

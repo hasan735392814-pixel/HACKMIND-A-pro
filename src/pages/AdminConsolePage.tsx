@@ -23,6 +23,7 @@ import {
   isHackathonJudgingLocked
 } from '../utils/hackathonStatus';
 import { buildAuditLogsCsv } from '../utils/csvExport';
+import { filterPendingRoleRequests } from '../utils/dashboardMetrics';
 import {
   formatTimestampDate,
   formatTimestampDateTime,
@@ -298,12 +299,7 @@ export function AdminConsolePage() {
   };
 
   const pendingRequests = useMemo(() => {
-    return usersList.filter(
-      (u) =>
-        u.requestedRole &&
-        u.requestedRole !== 'participant' &&
-        u.approvedRole !== u.requestedRole
-    );
+    return filterPendingRoleRequests(usersList);
   }, [usersList]);
 
   const filteredUsers = useMemo(() => {
