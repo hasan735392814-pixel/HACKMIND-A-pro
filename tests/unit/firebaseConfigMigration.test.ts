@@ -68,24 +68,22 @@ describe('Firebase Migration Config & Error Formatting', () => {
 
     const resolved = resolveFirebaseClientConfig({});
     expect(TARGET_FIREBASE_PROJECT_ID).toBe('hackmind-ai-pro');
-    expect(TARGET_FIREBASE_APP_ID).toBe('');
+    expect(TARGET_FIREBASE_APP_ID).toBe('1:884830626051:web:85b66645850f428ce90936');
     expect(TARGET_FIRESTORE_DATABASE_ID).toBe('(default)');
     expect(appletCfg.projectId).toBe('hackmind-ai-pro');
     expect(appletCfg.appId).toBe('');
-    expect(appletCfg.apiKey).toBe('');
+    expect(typeof appletCfg.apiKey).toBe('string');
+    expect(appletCfg.apiKey.length).toBeGreaterThan(0);
     expect(appletCfg.recaptchaSiteKey).toBe('');
-    expect(appletCfg.oAuthClientId).toBe('');
+    expect(typeof appletCfg.oAuthClientId).toBe('string');
+    expect(appletCfg.oAuthClientId.length).toBeGreaterThan(0);
     expect(appletCfg.firestoreDatabaseId).toBe('(default)');
     expect(resolved.projectId).toBe('hackmind-ai-pro');
     expect(resolved.authDomain).toBe('hackmind-ai-pro.firebaseapp.com');
     expect(resolved.storageBucket).toBe('hackmind-ai-pro.firebasestorage.app');
     expect(resolved.firestoreDatabaseId).toBe('(default)');
     expect(resolved.configured).toBe(false);
-    expect(resolved.missingKeys).toEqual([
-      'VITE_FIREBASE_API_KEY',
-      'VITE_FIREBASE_APP_ID',
-      'VITE_FIREBASE_MESSAGING_SENDER_ID'
-    ]);
+    expect(resolved.missingKeys).toEqual(['VITE_FIREBASE_APP_ID']);
     expect(getAppCheckStatus().initialized).toBe(false);
     expect(getAppCheckStatus().provider).toBe('unconfigured');
     expect(
@@ -93,6 +91,83 @@ describe('Firebase Migration Config & Error Formatting', () => {
         firestoreDatabaseId: 'ai-studio-named-db-override'
       }).firestoreDatabaseId
     ).toBe('(default)');
+
+    const disallowedId = '1:884830626051:web:dc4dee29dbc72dd0e90936';
+    const rejectedEnvApp = resolveFirebaseClientConfig({
+      VITE_FIREBASE_API_KEY: 'test_api_key_placeholder',
+      VITE_FIREBASE_APP_ID: disallowedId,
+      VITE_FIREBASE_MESSAGING_SENDER_ID: '884830626051'
+    });
+    expect(rejectedEnvApp.configured).toBe(false);
+    expect(rejectedEnvApp.firebaseOptions.appId).toBe('');
+    expect(rejectedEnvApp.missingKeys).toContain(
+      'VITE_FIREBASE_APP_ID (disallowed AI Studio App ID rejected)'
+    );
+
+    const rejectedFallbackApp = resolveFirebaseClientConfig({}, undefined, {
+      projectId: 'hackmind-ai-pro',
+      apiKey: 'test_api_key_placeholder',
+      appId: disallowedId,
+      messagingSenderId: '884830626051'
+    });
+    expect(rejectedFallbackApp.configured).toBe(false);
+    expect(rejectedFallbackApp.firebaseOptions.appId).toBe('');
+
+    const rejectedDb = resolveFirebaseClientConfig({
+      VITE_FIREBASE_API_KEY: 'test_api_key_placeholder',
+      VITE_FIREBASE_APP_ID: TARGET_FIREBASE_APP_ID,
+      VITE_FIREBASE_MESSAGING_SENDER_ID: '884830626051',
+      VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'ai-studio-named-db-override'
+    });
+    expect(rejectedDb.configured).toBe(false);
+    expect(rejectedDb.firestoreDatabaseId).toBe('(default)');
+    expect(rejectedDb.missingKeys).toContain(
+      'VITE_FIREBASE_FIRESTORE_DATABASE_ID (must be "(default)")'
+    );
+  });
+
+  it('never falls back to a populated default firebase-applet-config.json appId and refuses non-(default) database init', async () => {
+    vi.resetModules();
+    vi.doMock('../../firebase-applet-config.json', () => ({
+      default: {
+        projectId: 'hackmind-ai-pro',
+        appId: '1:884830626051:web:dc4dee29dbc72dd0e90936',
+        apiKey: 'test_api_key_placeholder',
+        authDomain: 'hackmind-ai-pro.firebaseapp.com',
+        firestoreDatabaseId: 'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a',
+        storageBucket: 'hackmind-ai-pro.firebasestorage.app',
+        messagingSenderId: '884830626051',
+        measurementId: '',
+        oAuthClientId: '',
+        recaptchaSiteKey: ''
+      }
+    }));
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '');
+    vi.stubEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID', '');
+
+    const { resolveFirebaseClientConfig } = await import('../../src/services/firebase/config');
+    const resolved = resolveFirebaseClientConfig({});
+    expect(resolved.configured).toBe(false);
+    expect(resolved.firebaseOptions.appId).toBe('');
+    expect(resolved.firestoreDatabaseId).toBe('(default)');
+    expect(mockInitializeApp).toHaveBeenCalledTimes(1);
+    expect(mockInitializeApp.mock.calls[0]?.[0]?.appId).toBe('');
+    expect(mockGetFirestore).toHaveBeenCalledTimes(1);
+    expect(mockGetFirestore.mock.calls[0]).toHaveLength(1);
+    vi.doUnmock('../../firebase-applet-config.json');
+
+    vi.resetModules();
+    vi.clearAllMocks();
+    vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_api_key_placeholder');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:884830626051:web:85b66645850f428ce90936');
+    vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '884830626051');
+    vi.stubEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID', 'ai-studio-named-db');
+
+    await expect(import('../../src/services/firebase/config')).rejects.toThrow(
+      /Unauthorized Firestore database/
+    );
+    expect(mockGetFirestore).not.toHaveBeenCalled();
+    expect(mockInitializeFirestore).not.toHaveBeenCalled();
   });
 
   it('calls getFirestore with single app argument when database is (default)', async () => {

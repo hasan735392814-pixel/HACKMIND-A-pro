@@ -61,6 +61,8 @@ export interface FirebaseConfigStatus {
   appId: string;
   appletConfigAppId: string;
   appIdMismatch: boolean;
+  targetAppIdMismatch?: boolean;
+  databaseIdMismatch?: boolean;
   projectIdMismatch: boolean;
   configured: boolean;
   missingKeys: string[];
@@ -69,8 +71,11 @@ export interface FirebaseConfigStatus {
 }
 
 export const TARGET_FIREBASE_PROJECT_ID = 'hackmind-ai-pro';
-export const TARGET_FIREBASE_APP_ID = '';
+export const TARGET_FIREBASE_APP_ID = '1:884830626051:web:85b66645850f428ce90936';
 export const TARGET_FIRESTORE_DATABASE_ID = '(default)';
+export const DISALLOWED_AI_STUDIO_APP_IDS = new Set([
+  '1:884830626051:web:dc4dee29dbc72dd0e90936'
+]);
 
 const MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]{4,}$/i;
 
@@ -126,18 +131,36 @@ export function resolveFirebaseClientConfig(
   const apiKey = readEnv('VITE_FIREBASE_API_KEY') || readFallback('apiKey');
   const messagingSenderId =
     readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || readFallback('messagingSenderId');
-  const appId = readEnv('VITE_FIREBASE_APP_ID') || readFallback('appId');
+  const usingDefaultAppletConfig = fallbackAppletConfig === appletConfig;
+  const rawAppId =
+    readEnv('VITE_FIREBASE_APP_ID') || (usingDefaultAppletConfig ? '' : readFallback('appId'));
+  const isDisallowedAppId = Boolean(rawAppId && DISALLOWED_AI_STUDIO_APP_IDS.has(rawAppId));
+  const appId = isDisallowedAppId ? '' : rawAppId;
   const measurementId = resolveOptionalMeasurementId(
     readEnv('VITE_FIREBASE_MEASUREMENT_ID'),
     trustedConfigMeasurementId
   );
-  const firestoreDatabaseId =
-    readEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID') || TARGET_FIRESTORE_DATABASE_ID;
+  const envFirestoreDatabaseId = readEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID');
+  const isInvalidDatabaseId = Boolean(
+    envFirestoreDatabaseId && envFirestoreDatabaseId !== TARGET_FIRESTORE_DATABASE_ID
+  );
+  const firestoreDatabaseId = TARGET_FIRESTORE_DATABASE_ID;
 
   const missingKeys: string[] = [];
   if (!apiKey) missingKeys.push('VITE_FIREBASE_API_KEY');
-  if (!appId) missingKeys.push('VITE_FIREBASE_APP_ID');
+  if (!appId) {
+    missingKeys.push(
+      isDisallowedAppId
+        ? 'VITE_FIREBASE_APP_ID (disallowed AI Studio App ID rejected)'
+        : 'VITE_FIREBASE_APP_ID'
+    );
+  }
   if (!messagingSenderId) missingKeys.push('VITE_FIREBASE_MESSAGING_SENDER_ID');
+  if (isInvalidDatabaseId) {
+    missingKeys.push(
+      `VITE_FIREBASE_FIRESTORE_DATABASE_ID (must be "${TARGET_FIRESTORE_DATABASE_ID}")`
+    );
+  }
 
   const firebaseOptions: FirebaseOptions = {
     projectId,
@@ -175,6 +198,10 @@ export const firebaseApp: FirebaseApp =
 export function getFirebaseConfigStatus(): FirebaseConfigStatus {
   const configuredAppId = resolvedClientConfig.firebaseOptions.appId || '';
   const appletConfigAppId = typeof appletConfig.appId === 'string' ? appletConfig.appId.trim() : '';
+  const requestedEnvDb =
+    typeof import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID === 'string'
+      ? import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID.trim()
+      : '';
   return {
     projectId: resolvedClientConfig.projectId,
     authDomain: resolvedClientConfig.authDomain,
@@ -182,6 +209,8 @@ export function getFirebaseConfigStatus(): FirebaseConfigStatus {
     appId: configuredAppId,
     appletConfigAppId,
     appIdMismatch: Boolean(configuredAppId && appletConfigAppId && configuredAppId !== appletConfigAppId),
+    targetAppIdMismatch: Boolean(configuredAppId && configuredAppId !== TARGET_FIREBASE_APP_ID),
+    databaseIdMismatch: Boolean(requestedEnvDb && requestedEnvDb !== TARGET_FIRESTORE_DATABASE_ID),
     projectIdMismatch: resolvedClientConfig.projectId !== TARGET_FIREBASE_PROJECT_ID,
     configured: resolvedClientConfig.configured,
     missingKeys: [...resolvedClientConfig.missingKeys],
@@ -722,39 +751,40 @@ export async function verifyAppCheckToken(options?: {
 initAppCheckSafely();
 
 function initFirestoreSafely(): Firestore {
+  const requestedEnvDb =
+    typeof import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID === 'string'
+      ? import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID.trim()
+      : '';
+  if (requestedEnvDb && requestedEnvDb !== TARGET_FIRESTORE_DATABASE_ID) {
+    throw new Error(
+      `Unauthorized Firestore database "${requestedEnvDb}". Only "${TARGET_FIRESTORE_DATABASE_ID}" is permitted.`
+    );
+  }
   const databaseId = resolvedClientConfig.firestoreDatabaseId;
-  const usesNamedDatabase =
-    Boolean(databaseId) && databaseId !== TARGET_FIRESTORE_DATABASE_ID;
+  if (databaseId !== TARGET_FIRESTORE_DATABASE_ID) {
+    throw new Error(
+      `Unauthorized Firestore database "${databaseId}". Only "${TARGET_FIRESTORE_DATABASE_ID}" is permitted.`
+    );
+  }
 
   try {
     const maybeInitializeFirestore = (
       firestoreSdk as unknown as {
         initializeFirestore?: (
           app: FirebaseApp,
-          settings: { experimentalForceLongPolling?: boolean },
-          databaseId?: string
+          settings: { experimentalForceLongPolling?: boolean }
         ) => Firestore;
       }
     ).initializeFirestore;
 
     if (typeof maybeInitializeFirestore === 'function') {
-      if (usesNamedDatabase) {
-        maybeInitializeFirestore(
-          firebaseApp,
-          { experimentalForceLongPolling: true },
-          databaseId
-        );
-      } else {
-        maybeInitializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
-      }
+      maybeInitializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
     }
   } catch {
     // Reuse existing Firestore instance if already initialized (e.g., HMR) or partially mocked in unit tests
   }
 
-  return usesNamedDatabase
-    ? getFirestore(firebaseApp, databaseId)
-    : getFirestore(firebaseApp);
+  return getFirestore(firebaseApp);
 }
 
 export const db: Firestore = initFirestoreSafely();

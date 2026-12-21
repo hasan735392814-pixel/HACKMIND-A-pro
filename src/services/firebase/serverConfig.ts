@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 
-function readDefaultAppletConfig(): { projectId?: string; firestoreDatabaseId?: string } {
+function readDefaultAppletConfig(): { projectId?: string } {
   try {
     const configPath = new URL('../../../firebase-applet-config.json', import.meta.url);
     const raw = fs.readFileSync(configPath, 'utf8');
-    return JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
+    const parsed = JSON.parse(raw) as { projectId?: string };
+    return { projectId: parsed.projectId };
   } catch {
     return {};
   }
@@ -14,7 +15,11 @@ function readDefaultAppletConfig(): { projectId?: string; firestoreDatabaseId?: 
 
 export const EXPECTED_FIREBASE_PROJECT_ID = 'hackmind-ai-pro';
 export const EXPECTED_FIREBASE_PROJECT_NUMBER = '884830626051';
+export const EXPECTED_FIREBASE_APP_ID = '1:884830626051:web:85b66645850f428ce90936';
 export const EXPECTED_FIRESTORE_DATABASE_ID = '(default)';
+export const DISALLOWED_AI_STUDIO_APP_IDS = new Set([
+  '1:884830626051:web:dc4dee29dbc72dd0e90936'
+]);
 export const FORBIDDEN_LEGACY_PROJECT_ID = 'hackmind-ai-final';
 export const FORBIDDEN_LEGACY_PROJECT_IDS = new Set([
   'hackmind-ai-final',
@@ -70,7 +75,6 @@ export function resolveServerFirebaseConfig(options?: {
   const firestoreDatabaseId =
     read('FIREBASE_FIRESTORE_DATABASE_ID') ||
     read('VITE_FIREBASE_FIRESTORE_DATABASE_ID') ||
-    (typeof fallback.firestoreDatabaseId === 'string' ? fallback.firestoreDatabaseId.trim() : '') ||
     EXPECTED_FIRESTORE_DATABASE_ID;
 
   const forbiddenProjectDetected = isForbiddenFirebaseProjectId(projectId);
@@ -100,8 +104,8 @@ export function resolveServerFirebaseConfig(options?: {
     );
   }
   if (!databaseIdAligned) {
-    warnings.push(
-      `Server Firestore database is "${firestoreDatabaseId}" instead of expected "${EXPECTED_FIRESTORE_DATABASE_ID}".`
+    errors.push(
+      `Unauthorized server Firestore database "${firestoreDatabaseId}". Expected "${EXPECTED_FIRESTORE_DATABASE_ID}".`
     );
   }
   if (isProduction && !revocationApiKeyConfigured) {

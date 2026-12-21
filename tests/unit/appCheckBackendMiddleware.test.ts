@@ -131,6 +131,80 @@ describe('Backend App Check Middleware & Verification', () => {
       })
     ).toThrow(/unexpected Firebase project number/i);
 
+    const canonicalProId = '1:884830626051:web:85b66645850f428ce90936';
+    const disallowedAiStudioId = '1:884830626051:web:dc4dee29dbc72dd0e90936';
+
+    // Empty env defaults to the canonical HACKMIND-AI-PRO-WEB App ID.
+    expect(
+      resolveAllowedAppCheckAppIds({
+        isProduction: true,
+        env: {}
+      })
+    ).toEqual([canonicalProId]);
+
+    // Disallowed AI Studio App ID is rejected from all env vars and explicit overrideAppIds.
+    for (const env of [
+      { FIREBASE_APP_CHECK_ALLOWED_APP_IDS: disallowedAiStudioId },
+      { FIREBASE_APP_CHECK_ALLOWED_APP_IDS: `${canonicalProId}, ${disallowedAiStudioId}` },
+      { FIREBASE_APP_ID: disallowedAiStudioId },
+      { VITE_FIREBASE_APP_ID: disallowedAiStudioId }
+    ]) {
+      expect(() =>
+        resolveAllowedAppCheckAppIds({
+          isProduction: true,
+          env
+        })
+      ).toThrow(/Disallowed AI Studio Firebase App ID/i);
+    }
+
+    expect(() =>
+      resolveAllowedAppCheckAppIds({
+        isProduction: true,
+        overrideAppIds: [disallowedAiStudioId]
+      })
+    ).toThrow(/Disallowed AI Studio Firebase App ID/i);
+
+    await expect(
+      createServerApp({
+        enableViteDevMiddleware: false,
+        isProduction: true,
+        appCheckEnforcementMode: 'monitor',
+        allowedAppCheckAppIds: [disallowedAiStudioId]
+      })
+    ).rejects.toThrow(/Disallowed AI Studio Firebase App ID/i);
+
+    // Direct verifyAppCheckHeaderForServer rejects disallowed AI Studio App ID in production
+    // even when explicitly passed in allowedAppIds or when allowedAppIds is empty.
+    for (const allowedAppIds of [[disallowedAiStudioId], []]) {
+      const blockedEnforce = await verifyAppCheckHeaderForServer(VALID_JWT, {
+        isProduction: true,
+        mode: 'enforce',
+        allowedAppIds,
+        verifierFn: async () => ({ appId: disallowedAiStudioId })
+      });
+      expect(blockedEnforce).toMatchObject({
+        ok: false,
+        allowed: false,
+        httpStatus: 401,
+        code: 'APP_CHECK_INVALID',
+        event: 'app_check_rejected_invalid'
+      });
+
+      const flaggedMonitor = await verifyAppCheckHeaderForServer(VALID_JWT, {
+        isProduction: true,
+        mode: 'monitor',
+        allowedAppIds,
+        verifierFn: async () => ({ appId: disallowedAiStudioId })
+      });
+      expect(flaggedMonitor).toMatchObject({
+        ok: false,
+        allowed: true,
+        httpStatus: 200,
+        code: 'APP_CHECK_INVALID',
+        event: 'app_check_invalid_monitored'
+      });
+    }
+
     // Valid allowlisted appId passes.
     const okOutcome = await verifyAppCheckHeaderForServer(VALID_JWT, {
       mode: 'enforce',

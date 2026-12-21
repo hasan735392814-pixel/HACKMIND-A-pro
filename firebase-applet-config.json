@@ -1,12 +1,12 @@
 {
   "projectId": "hackmind-ai-pro",
   "appId": "",
-  "apiKey": "",
+  "apiKey": "AIzaSyC87ho5GnXxbCAZ-8q0aJ1dbHfS8VUcCS4",
   "authDomain": "hackmind-ai-pro.firebaseapp.com",
   "firestoreDatabaseId": "(default)",
   "storageBucket": "hackmind-ai-pro.firebasestorage.app",
-  "messagingSenderId": "",
+  "messagingSenderId": "884830626051",
   "measurementId": "",
-  "oAuthClientId": "",
+  "oAuthClientId": "884830626051-1a1mkluvkcjth26robp465u9jecd5f4k.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

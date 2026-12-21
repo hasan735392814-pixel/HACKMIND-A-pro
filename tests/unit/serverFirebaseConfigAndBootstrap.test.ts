@@ -62,6 +62,35 @@ describe('P0 Server Firebase Config, Isolation & Trusted First-Admin Bootstrap',
     expect(readyProd.revocationApiKeySource).toBe('FIREBASE_WEB_API_KEY');
     expect(readyProd.warnings).toEqual([]);
     expect(JSON.stringify(readyProd)).not.toContain(secretSample);
+
+    // Fallback appletConfig.firestoreDatabaseId must never override (default)
+    const withNamedFallback = resolveServerFirebaseConfig({
+      env: { NODE_ENV: 'production' },
+      isProduction: true,
+      fallbackAppletConfig: {
+        projectId: 'hackmind-ai-pro',
+        firestoreDatabaseId: 'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a'
+      }
+    });
+    expect(withNamedFallback.firestoreDatabaseId).toBe('(default)');
+    expect(withNamedFallback.databaseIdAligned).toBe(true);
+    expect(withNamedFallback.errors).toEqual([]);
+
+    // Explicitly configured non-default database must fail closed as a blocking error
+    for (const envVar of ['FIREBASE_FIRESTORE_DATABASE_ID', 'VITE_FIREBASE_FIRESTORE_DATABASE_ID']) {
+      const badDbCfg = resolveServerFirebaseConfig({
+        env: {
+          NODE_ENV: 'production',
+          [envVar]: 'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a'
+        },
+        isProduction: true
+      });
+      expect(badDbCfg.databaseIdAligned).toBe(false);
+      expect(badDbCfg.errors.join(' ')).toContain('Unauthorized server Firestore database');
+      expect(() => assertValidServerFirebaseTarget(badDbCfg)).toThrow(
+        /Unauthorized server Firestore database/
+      );
+    }
   });
 
   it('strictly isolates and rejects hackmind-ai-final across server config, token auth, and rankings loader', async () => {

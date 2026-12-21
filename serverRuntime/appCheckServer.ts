@@ -1,5 +1,9 @@
 import { getAppCheck } from 'firebase-admin/app-check';
-import { EXPECTED_FIREBASE_PROJECT_NUMBER } from '../src/services/firebase/serverConfig.ts';
+import {
+  DISALLOWED_AI_STUDIO_APP_IDS,
+  EXPECTED_FIREBASE_APP_ID,
+  EXPECTED_FIREBASE_PROJECT_NUMBER
+} from '../src/services/firebase/serverConfig.ts';
 import { getServerAdminAppForVerification } from './rankingsServerAdmin.ts';
 
 export type AppCheckEnforcementMode = 'enforce' | 'monitor' | 'off';
@@ -79,7 +83,7 @@ export function resolveAllowedAppCheckAppIds(options?: {
     } else if (viteFallback) {
       rawList = [viteFallback];
     } else {
-      rawList = [];
+      rawList = [EXPECTED_FIREBASE_APP_ID];
     }
   }
 
@@ -91,6 +95,11 @@ export function resolveAllowedAppCheckAppIds(options?: {
     if (!match) {
       throw new Error(
         'Invalid Firebase App Check allowlist entry: expected format "1:<projectNumber>:<platform>:<appHash>".'
+      );
+    }
+    if (DISALLOWED_AI_STUDIO_APP_IDS.has(trimmed)) {
+      throw new Error(
+        'Disallowed AI Studio Firebase App ID cannot be added to the App Check allowlist.'
       );
     }
     const projectNumber = match[1];
@@ -287,7 +296,32 @@ export async function verifyAppCheckHeaderForServer(
       };
     }
 
-    const allowedAppIds = Array.isArray(options?.allowedAppIds) ? options.allowedAppIds : [];
+    const rawAllowedAppIds = Array.isArray(options?.allowedAppIds) ? options.allowedAppIds : [];
+    const allowedAppIds = isProduction
+      ? rawAllowedAppIds.filter((id) => !DISALLOWED_AI_STUDIO_APP_IDS.has(String(id).trim()))
+      : rawAllowedAppIds;
+    if (isProduction && DISALLOWED_AI_STUDIO_APP_IDS.has(decodedAppId)) {
+      if (mode === 'enforce') {
+        return {
+          ok: false,
+          allowed: false,
+          mode,
+          httpStatus: 401,
+          code: 'APP_CHECK_INVALID',
+          reason: 'Firebase App Check token application ID is not authorized.',
+          event: 'app_check_rejected_invalid'
+        };
+      }
+      return {
+        ok: false,
+        allowed: true,
+        mode,
+        httpStatus: 200,
+        code: 'APP_CHECK_INVALID',
+        reason: 'Unauthorized App Check application ID (allowed while in temporary monitor mode).',
+        event: 'app_check_invalid_monitored'
+      };
+    }
     if (allowedAppIds.length > 0 && !allowedAppIds.includes(decodedAppId)) {
       if (mode === 'enforce') {
         return {
