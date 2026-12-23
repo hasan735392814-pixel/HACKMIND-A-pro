@@ -69,7 +69,10 @@ import {
   getAllowedHackathonStatusOptions,
   isHackathonJudgingLocked
 } from '../utils/hackathonStatus';
-import { parseOrganizerEventBoundaryDate } from '../utils/organizerDashboard';
+import {
+  parseOrganizerEventBoundaryDate,
+  validateHackathonForPublish
+} from '../utils/organizerDashboard';
 import {
   formatActionableError,
   indexOrganizerRegistrations
@@ -730,12 +733,27 @@ export function OrganizerStudioPage() {
       setErrorMsg(locale === 'ar' ? authz.reasonAr || 'غير مصرح.' : authz.reason || 'Unauthorized.');
       return;
     }
-    if (h.title.trim().length < 3 || h.description.trim().length < 10) {
+    const publishValidation = validateHackathonForPublish({
+      title: h.title,
+      description: h.description,
+      startDate: h.startDate,
+      endDate: h.endDate,
+      registrationDeadline: h.registrationDeadline,
+      submissionDeadline: h.submissionDeadline,
+      tracks: Array.isArray(h.tracks) ? h.tracks : [],
+      maxTeamSize: h.maxTeamSize,
+      rubric: Array.isArray(h.rubric) ? h.rubric : [],
+      eligibility: h.eligibility,
+      rules: h.rules,
+      registrationApprovalMode: h.registrationApprovalMode || 'auto',
+      coverImageUrl: h.coverImageUrl
+    });
+    if (!publishValidation.valid) {
       loadHackathonIntoForm(h);
       setErrorMsg(
         locale === 'ar'
-          ? 'يرجى إكمال العنوان (3 أحرف على الأقل) والوصف (10 أحرف على الأقل) قبل النشر.'
-          : 'Complete the required title (min 3 chars) and description (min 10 chars) before publishing.'
+          ? publishValidation.errorAr || 'بيانات الهاكاثون غير مكتملة للنشر.'
+          : publishValidation.errorEn || 'Hackathon details are incomplete for publishing.'
       );
       return;
     }
@@ -926,6 +944,35 @@ export function OrganizerStudioPage() {
       );
       return;
     }
+    if (
+      parsedSub &&
+      ((parsedStart && parsedSub.getTime() < parsedStart.getTime()) ||
+        (parsedEnd && parsedSub.getTime() > parsedEnd.getTime()))
+    ) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'يجب أن يقع الموعد النهائي للتسليم بين تاريخي بدء الهاكاثون وانتهائه.'
+          : 'Submission deadline must fall within the hackathon start and end dates.'
+      );
+      return;
+    }
+    if (!Number.isInteger(maxTeamSize) || maxTeamSize < 1 || maxTeamSize > 10) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'يجب أن يكون الحد الأقصى لحجم الفريق عدداً صحيحاً بين 1 و10.'
+          : 'Maximum team size must be a whole number between 1 and 10.'
+      );
+      return;
+    }
+    const candidateCoverUrl = (coverImageUrl || editingHackathon?.coverImageUrl || '').trim();
+    if (candidateCoverUrl && !isValidHttpUrl(candidateCoverUrl)) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'رابط صورة الغلاف غير صالح. استخدم رابط https:// صحيحاً.'
+          : 'Cover image URL is invalid. Provide a valid https:// URL.'
+      );
+      return;
+    }
 
     if (!isApprovedOrganizerOrAdmin) {
       setErrorMsg(
@@ -987,6 +1034,33 @@ export function OrganizerStudioPage() {
       return;
     }
 
+    const parsedTracks = tracksText.split(',').map((s) => s.trim()).filter(Boolean);
+    if (targetStatus === 'published') {
+      const publishValidation = validateHackathonForPublish({
+        title,
+        description,
+        startDate,
+        endDate,
+        registrationDeadline: regDeadline,
+        submissionDeadline: subDeadline,
+        tracks: parsedTracks,
+        maxTeamSize,
+        rubric,
+        eligibility,
+        rules,
+        registrationApprovalMode,
+        coverImageUrl: candidateCoverUrl
+      });
+      if (!publishValidation.valid) {
+        setErrorMsg(
+          locale === 'ar'
+            ? publishValidation.errorAr || 'بيانات الهاكاثون غير مكتملة للنشر.'
+            : publishValidation.errorEn || 'Hackathon details are incomplete for publishing.'
+        );
+        return;
+      }
+    }
+
     const targetId = editingId || generateFirestoreId('hack');
 
     setBusy(true);
@@ -1004,14 +1078,14 @@ export function OrganizerStudioPage() {
       await saveHackathon(
         {
           id: targetId,
-          organizerId: editingHackathon?.organizerId || user.uid,
+          organizerId: resolvedOwnerId,
           organizerName:
             (editingHackathon?.organizerName || profile?.displayName || user.displayName || '').trim() ||
             'Organizer',
           title,
           tagline,
           description,
-          coverImageUrl: (coverImageUrl || editingHackathon?.coverImageUrl || '').trim(),
+          coverImageUrl: candidateCoverUrl,
           startDate,
           endDate,
           registrationDeadline: regDeadline,

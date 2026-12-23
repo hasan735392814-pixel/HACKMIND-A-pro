@@ -507,4 +507,16 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).toContain('function canLogAdminUpdatedTarget(data, col)');
     expect(rulesText).toContain('function canLogAdminDeletedTarget(data, col)');
   });
+
+  it('enforces closed-hackathon immutability on participant registration withdrawal/deletion and team invitation updates', () => {
+    expect(rulesText).toMatch(
+      /incoming\(\)\.status == 'withdrawn' &&\s*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\) &&\s*incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasOnly\(\['status', 'updatedAt'\]\)/
+    );
+    expect(rulesText).toMatch(
+      /existing\(\)\.userId == request\.auth\.uid && existing\(\)\.status in \['pending', 'withdrawn'\] && isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
+    );
+    expect(rulesText).toMatch(
+      /function canUpdateTeamInvitation\(invitationId\)[\s\S]*oldData\.status == 'pending'\s*&& isHackathonNotClosedIfExists\(oldData\.hackathonId\)/
+    );
+  });
 });

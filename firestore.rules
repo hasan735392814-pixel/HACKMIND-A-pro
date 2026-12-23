@@ -1349,6 +1349,7 @@ service cloud.firestore {
               (
                 existing().status in ['pending', 'approved'] &&
                 incoming().status == 'withdrawn' &&
+                isHackathonNotClosedIfExists(existing().hackathonId) &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
               ) ||
               (
@@ -1363,7 +1364,7 @@ service cloud.firestore {
         );
       allow delete: if isValidCompositeId(registrationId) && (
         (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
-        (isVerifiedUser() && existing().userId == request.auth.uid && existing().status in ['pending', 'withdrawn'])
+        (isVerifiedUser() && existing().userId == request.auth.uid && existing().status in ['pending', 'withdrawn'] && isHackathonNotClosedIfExists(existing().hackathonId))
       );
     }
 
@@ -2134,8 +2135,9 @@ service cloud.firestore {
         && newData.createdAt == oldData.createdAt
         && newData.updatedAt == request.time
         && oldData.status == 'pending'
+        && isHackathonNotClosedIfExists(oldData.hackathonId)
         && (
-          (isAdmin() && isHackathonNotClosedIfExists(oldData.hackathonId)) ||
+          isAdmin() ||
           (
             isApprovedParticipant(request.auth.uid) &&
             oldData.toUserId == request.auth.uid &&

@@ -242,7 +242,7 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
 
     mockSetDoc.mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
     await expect(saveHackathon(buildDraftInput({ status: 'published' }), true)).rejects.toThrow(
-      /\[diag isNew=true status=published/
+      /\[diag isNew=true status=published[^\]]*proj=[^\s\]]+\s+db=[^\s\]]+\s+appTail=[^\s\]]+\s+cfgMismatch=(true|false)\]/
     );
   });
 

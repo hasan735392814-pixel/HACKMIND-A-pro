@@ -1,9 +1,9 @@
 {
   "projectId": "hackmind-ai-pro",
-  "appId": "",
+  "appId": "1:884830626051:web:dc4dee29dbc72dd0e90936",
   "apiKey": "AIzaSyC87ho5GnXxbCAZ-8q0aJ1dbHfS8VUcCS4",
   "authDomain": "hackmind-ai-pro.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
+  "firestoreDatabaseId": "ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a",
   "storageBucket": "hackmind-ai-pro.firebasestorage.app",
   "messagingSenderId": "884830626051",
   "measurementId": "",

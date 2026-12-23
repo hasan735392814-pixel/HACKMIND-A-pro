@@ -18,7 +18,8 @@ import {
   classifyOrganizerHackathonTimeline,
   computeOrganizerDashboardMetrics,
   parseOrganizerEventBoundaryDate,
-  resolveOrganizerNextEvent
+  resolveOrganizerNextEvent,
+  validateHackathonForPublish
 } from '../../src/utils/organizerDashboard';
 
 const mockAuthState = vi.hoisted(() => ({
@@ -619,5 +620,230 @@ describe('Organizer Dashboard, Studio & Analytics finalization', () => {
       expect(screen.getByText('Request Hackathon Sponsorship')).toBeTruthy();
       expect(mockFirestore.listPublishedHackathons).toHaveBeenCalled();
     });
+  });
+
+  it('validateHackathonForPublish accepts a complete payload and rejects every invalid condition', () => {
+    const validPayload = {
+      title: 'Global AI Builders 2099',
+      description: 'Build production-grade AI systems with transparent peer evaluation.',
+      startDate: '2099-09-10',
+      endDate: '2099-09-12',
+      registrationDeadline: '2099-09-09',
+      submissionDeadline: '2099-09-12T18:00',
+      tracks: ['AI Agents', 'Edge AI'],
+      maxTeamSize: 4,
+      rubric: [
+        { id: 'innovation', name: 'Innovation', description: 'Novelty', weight: 40 },
+        { id: 'impact', name: 'Impact', description: 'Value', weight: 60 }
+      ],
+      eligibility: 'Open to builders worldwide.',
+      rules: 'Original work only.',
+      registrationApprovalMode: 'auto',
+      coverImageUrl: 'https://cdn.example.com/cover.png'
+    };
+
+    expect(validateHackathonForPublish(validPayload)).toEqual({ valid: true });
+    expect(validateHackathonForPublish({ ...validPayload, coverImageUrl: '' })).toEqual({ valid: true });
+
+    // Short title / description
+    expect(validateHackathonForPublish({ ...validPayload, title: 'AI' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, description: 'Too short' }).valid).toBe(false);
+
+    // Dates
+    expect(validateHackathonForPublish({ ...validPayload, startDate: '' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, endDate: '' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, startDate: '2099-02-30' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, endDate: '2099-09-09' }).valid).toBe(false);
+
+    // Deadlines
+    expect(validateHackathonForPublish({ ...validPayload, registrationDeadline: '' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, registrationDeadline: '2099-02-30' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, registrationDeadline: '2099-09-15' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, submissionDeadline: '' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, submissionDeadline: 'invalid-dt' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, submissionDeadline: '2099-09-09T23:59' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, submissionDeadline: '2099-09-13T01:00' }).valid).toBe(false);
+
+    // Tracks & team size
+    expect(validateHackathonForPublish({ ...validPayload, tracks: ['   '] }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, tracks: [] }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, maxTeamSize: 0 }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, maxTeamSize: 11 }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, maxTeamSize: 2.5 }).valid).toBe(false);
+
+    // Rubric validation (sum, duplicates, ID > 64 chars, empty)
+    expect(validateHackathonForPublish({ ...validPayload, rubric: [] }).valid).toBe(false);
+    expect(
+      validateHackathonForPublish({
+        ...validPayload,
+        rubric: [
+          { id: 'c1', name: 'One', description: '', weight: 50 },
+          { id: 'c2', name: 'Two', description: '', weight: 40 }
+        ]
+      }).valid
+    ).toBe(false);
+    expect(
+      validateHackathonForPublish({
+        ...validPayload,
+        rubric: [
+          { id: 'dup', name: 'One', description: '', weight: 50 },
+          { id: 'dup', name: 'Two', description: '', weight: 50 }
+        ]
+      }).valid
+    ).toBe(false);
+    expect(
+      validateHackathonForPublish({
+        ...validPayload,
+        rubric: [{ id: 'a'.repeat(65), name: 'Too long id', description: '', weight: 100 }]
+      }).valid
+    ).toBe(false);
+
+    // Eligibility, rules, approval mode, cover URL
+    expect(validateHackathonForPublish({ ...validPayload, eligibility: '   ' }).valid).toBe(false);
+    expect(validateHackathonForPublish({ ...validPayload, rules: '' }).valid).toBe(false);
+    expect(
+      validateHackathonForPublish({ ...validPayload, registrationApprovalMode: 'open' }).valid
+    ).toBe(false);
+    expect(
+      validateHackathonForPublish({ ...validPayload, coverImageUrl: 'http://insecure.example.com/a.png' }).valid
+    ).toBe(false);
+    expect(
+      validateHackathonForPublish({ ...validPayload, coverImageUrl: 'javascript:alert(1)' }).valid
+    ).toBe(false);
+  });
+
+  it('OrganizerStudioPage blocks publishing an incomplete draft, loads it into the form, shows validation error, and skips saveHackathon', async () => {
+    const incompleteDraft = makeHackathon({
+      id: 'hack_draft_incomplete',
+      title: 'Incomplete Draft Event',
+      description: 'Valid draft description that still lacks tracks.',
+      status: 'draft',
+      tracks: []
+    });
+    mockFirestore.listOrganizerHackathons.mockResolvedValue([incompleteDraft]);
+    renderWithProviders(<OrganizerStudioPage />, ['/app/organizer?tab=events']);
+
+    await waitFor(() => {
+      expect(screen.getByText('Incomplete Draft Event')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('At least one competition track is required before publishing.')
+      ).toBeTruthy();
+    });
+    const titleInput = document.querySelector('form input[type="text"]') as HTMLInputElement | null;
+    expect(titleInput?.value).toBe('Incomplete Draft Event');
+    expect(mockFirestore.saveHackathon).not.toHaveBeenCalled();
+  });
+
+  it('OrganizerStudioPage blocks direct publish with missing tracks/eligibility/rules, rejects invalid coverImageUrl, and blocks out-of-range submissionDeadline', async () => {
+    const missingTracksDraft = makeHackathon({
+      id: 'hack_missing_tracks',
+      title: 'Draft Without Tracks',
+      description: 'This draft has a good description but no tracks.',
+      status: 'draft',
+      tracks: [],
+      eligibility: 'Open',
+      rules: 'Fair play'
+    });
+    const missingEligibilityDraft = makeHackathon({
+      id: 'hack_missing_elig',
+      title: 'Draft Without Eligibility',
+      description: 'This draft has tracks but no eligibility criteria.',
+      status: 'draft',
+      tracks: ['AI'],
+      eligibility: '',
+      rules: 'Fair play'
+    });
+    const missingRulesDraft = makeHackathon({
+      id: 'hack_missing_rules',
+      title: 'Draft Without Rules',
+      description: 'This draft has tracks and eligibility but no rules.',
+      status: 'draft',
+      tracks: ['AI'],
+      eligibility: 'Open',
+      rules: ''
+    });
+
+    mockFirestore.listOrganizerHackathons.mockResolvedValue([
+      missingTracksDraft,
+      missingEligibilityDraft,
+      missingRulesDraft
+    ]);
+
+    // 1. Direct publish blocked when tracks are missing
+    const r1 = renderWithProviders(
+      <OrganizerStudioPage />,
+      ['/app/organizer?hackathonId=hack_missing_tracks&tab=events']
+    );
+    await waitFor(() => {
+      const titleInput = document.querySelector('form input[type="text"]') as HTMLInputElement | null;
+      expect(titleInput?.value).toBe('Draft Without Tracks');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Hackathon' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('At least one competition track is required before publishing.')
+      ).toBeTruthy();
+    });
+    expect(mockFirestore.saveHackathon).not.toHaveBeenCalled();
+    r1.unmount();
+
+    // 2. Direct publish blocked when eligibility is missing
+    const r2 = renderWithProviders(
+      <OrganizerStudioPage />,
+      ['/app/organizer?hackathonId=hack_missing_elig&tab=events']
+    );
+    await waitFor(() => {
+      const titleInput = document.querySelector('form input[type="text"]') as HTMLInputElement | null;
+      expect(titleInput?.value).toBe('Draft Without Eligibility');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Hackathon' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('Eligibility criteria are required before publishing.')
+      ).toBeTruthy();
+    });
+    expect(mockFirestore.saveHackathon).not.toHaveBeenCalled();
+    r2.unmount();
+
+    // 3. Direct publish blocked when rules are missing; invalid cover URL & out-of-range submissionDeadline blocked on save
+    renderWithProviders(
+      <OrganizerStudioPage />,
+      ['/app/organizer?hackathonId=hack_missing_rules&tab=events']
+    );
+    await waitFor(() => {
+      const titleInput = document.querySelector('form input[type="text"]') as HTMLInputElement | null;
+      expect(titleInput?.value).toBe('Draft Without Rules');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Hackathon' }));
+    await waitFor(() => {
+      expect(screen.getByText('Competition rules are required before publishing.')).toBeTruthy();
+    });
+
+    const subInput = document.querySelector('form input[type="datetime-local"]') as HTMLInputElement | null;
+    expect(subInput).toBeTruthy();
+    fireEvent.change(subInput!, { target: { value: '2099-06-20T12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save as Draft/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('Submission deadline must fall within the hackathon start and end dates.')
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(subInput!, { target: { value: '2099-06-12T18:00' } });
+    const coverInput = document.querySelector('form input[type="url"]') as HTMLInputElement | null;
+    expect(coverInput).toBeTruthy();
+    fireEvent.change(coverInput!, { target: { value: 'javascript:alert(1)' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save as Draft/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('Cover image URL is invalid. Provide a valid https:// URL.')
+      ).toBeTruthy();
+    });
+    expect(mockFirestore.saveHackathon).not.toHaveBeenCalled();
   });
 });

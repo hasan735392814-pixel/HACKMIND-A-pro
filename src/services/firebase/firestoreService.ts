@@ -24,7 +24,7 @@ import {
   type QueryDocumentSnapshot,
   type Unsubscribe
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './config';
+import { auth, db, getFirebaseConfigStatus, handleFirestoreError, OperationType } from './config';
 import {
   deriveJoinCodeProofAndVerifier,
   generateFirestoreId,
@@ -1038,8 +1038,15 @@ export async function saveHackathon(
     );
   }
 
+  if (rawRubric.length > 0) {
+    const rawRubricCheck = validateRubricWeights(rawRubric);
+    if (!rawRubricCheck.valid) {
+      throw new Error(rawRubricCheck.error || 'Rubric weights must sum to 100%.');
+    }
+  }
+
   const sanitizedRubric = rawRubric.map((item) => ({
-    id: sanitizeString(item.id || '', 80),
+    id: sanitizeString(item.id || '', 64),
     name: sanitizeString(item.name || '', 120),
     description: sanitizeString(item.description || '', 500),
     weight: Number(item.weight)
@@ -1232,8 +1239,12 @@ export async function saveHackathon(
         snap && snap.exists() ? String((snap.data() as Partial<UserProfile>)?.approvedRole || 'missing') : 'no_doc'
       )
       .catch(() => 'read_err');
+    const maxCritIdLen = sanitizedRubric.reduce((max, item) => Math.max(max, item.id.length), 0);
+    const cfgStatus =
+      typeof getFirebaseConfigStatus === 'function' ? getFirebaseConfigStatus() : null;
+    const appTail = cfgStatus?.appId ? cfgStatus.appId.slice(-8) : 'unknown';
     const enrichedErr = new Error(
-      `${baseMsg} [diag isNew=${String(isNew)} status=${payload.status} uidMatch=${String(auth?.currentUser?.uid === payload.organizerId)} emailVerifiedClaim=${String(tokenClaimVerified)} hasAdminDoc=${String(hasAdminDoc)} approvedRole=${String(approvedRole)} rubricLen=${sanitizedRubric.length} coverUrlLen=${payload.coverImageUrl.length}]`
+      `${baseMsg} [diag isNew=${String(isNew)} status=${payload.status} uidMatch=${String(auth?.currentUser?.uid === payload.organizerId)} emailVerifiedClaim=${String(tokenClaimVerified)} hasAdminDoc=${String(hasAdminDoc)} approvedRole=${String(approvedRole)} rubricLen=${sanitizedRubric.length} maxCritIdLen=${maxCritIdLen} coverUrlLen=${payload.coverImageUrl.length} hasAudit=${String(Boolean(options?.auditEntry))} titleLen=${cleanTitle.length} descLen=${cleanDescription.length} orgNameLen=${payload.organizerName.length} hasRegAt=${String(Boolean(regAt))} hasSubAt=${String(Boolean(subAt))} mode=${payload.mode} approval=${payload.registrationApprovalMode} maxTeamSize=${payload.maxTeamSize} tracksLen=${payload.tracks.length} techLen=${payload.technologies.length} prizesLen=${payload.prizes.length} sponsorsLen=${payload.sponsors.length} proj=${cfgStatus?.projectId || 'unknown'} db=${cfgStatus?.firestoreDatabaseId || 'unknown'} appTail=${appTail} cfgMismatch=${String(Boolean(cfgStatus?.projectIdMismatch || cfgStatus?.databaseIdMismatch || cfgStatus?.targetAppIdMismatch))}]`
     );
     handleFirestoreError(enrichedErr, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }

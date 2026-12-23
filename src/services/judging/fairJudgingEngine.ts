@@ -61,7 +61,7 @@ export function cloneCanonicalDefaultRubric(): RubricCriterion[] {
 
 export const MAX_RUBRIC_CRITERIA = 8;
 
-const VALID_CRITERION_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_CRITERION_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function roundWeightedScore(value: number): number {
   if (!Number.isFinite(value)) return 0;

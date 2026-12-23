@@ -9388,6 +9388,350 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
           })
         );
       });
+
+      // Phase 8: Organizer Hackathon Creation, Draft Lifecycle, Atomic Audit Rollback & Publishing (prepared for GitHub Actions CI)
+      it('Phase 8 (Creation): approved Organizer creates own Draft atomically with auditLog; unauthorized roles, mismatched UID, invalid rubric, and failed auditLog rollback all deny cleanly', async () => {
+        const prefix = 'org_p8_create';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org_${prefix}_other`;
+        const partId = `part_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const partDb = verifiedCtx(partId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+        const buildDraftPayload = (id: string, organizerId: string, overrides: Record<string, unknown> = {}) => ({
+          id,
+          organizerId,
+          organizerName: 'Organizer P8',
+          title: 'Phase 8 Global AI Challenge Draft',
+          tagline: 'Build resilient AI apps',
+          description: 'Build production-grade hybrid edge and cloud applications with fair peer evaluation and clear engineering criteria.',
+          coverImageUrl: '',
+          startDate: '2026-12-10',
+          endDate: '2026-12-12',
+          registrationDeadline: '2026-12-09',
+          submissionDeadline: '2026-12-12T18:00',
+          registrationDeadlineAt: Timestamp.fromMillis(Date.now() + 86_400_000 * 5),
+          submissionDeadlineAt: Timestamp.fromMillis(Date.now() + 86_400_000 * 10),
+          mode: 'online',
+          location: 'Global',
+          tracks: ['AI Agents', 'Edge AI', 'Climate', 'Health', 'FinTech', 'DevTools'],
+          technologies: ['TypeScript', 'React', 'Firebase', 'Gemini'],
+          eligibility: 'Open to verified builders worldwide.',
+          rules: 'Original work only.',
+          prizes: ['$10,000 First Prize', '$5,000 Second Prize'],
+          sponsors: [],
+          rubric: [
+            { id: 'innovation_and_novelty', name: 'Innovation', description: 'Novel approach', weight: 25 },
+            { id: 'technical_architecture', name: 'Architecture', description: 'System depth', weight: 25 },
+            { id: 'user_experience_impact', name: 'Impact', description: 'Real usefulness', weight: 25 },
+            { id: 'presentation_and_demo', name: 'Demo', description: 'Clarity of delivery', weight: 25 }
+          ],
+          rubricVersion: 1,
+          rubricLocked: false,
+          maxTeamSize: 4,
+          registrationApprovalMode: 'auto',
+          status: 'draft',
+          resultsPublished: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          ...overrides
+        });
+
+        const buildHackAudit = (
+          logId: string,
+          actorId: string,
+          action: string,
+          hackId: string,
+          auditHackId: string = hackId
+        ) => ({
+          id: logId,
+          actorId,
+          actorName: 'Organizer P8',
+          action,
+          targetCollection: 'hackathons',
+          targetId: hackId,
+          hackathonId: auditHackId,
+          details: `Hackathon ${hackId} ${action}`,
+          createdAt: serverTimestamp()
+        });
+
+        // 1. Approved Organizer creates own Draft atomically with auditLog -> SUCCEEDS
+        const okHackId = `hack_${prefix}_ok`;
+        const okLogId = `log_${prefix}_ok`;
+        const okBatch = writeBatch(orgDb);
+        okBatch.set(doc(orgDb, 'hackathons', okHackId), buildDraftPayload(okHackId, orgId));
+        okBatch.set(
+          doc(orgDb, 'auditLogs', okLogId),
+          buildHackAudit(okLogId, orgId, 'hackathon_created_draft', okHackId)
+        );
+        await assertSucceeds(okBatch.commit());
+
+        // 2. Participant, Judge, and unauthenticated users -> DENIED
+        await assertFails(setDoc(doc(partDb, 'hackathons', `hack_${prefix}_part`), buildDraftPayload(`hack_${prefix}_part`, partId)));
+        await assertFails(setDoc(doc(judgeDb, 'hackathons', `hack_${prefix}_judge`), buildDraftPayload(`hack_${prefix}_judge`, judgeId)));
+        await assertFails(setDoc(doc(unauthDb, 'hackathons', `hack_${prefix}_unauth`), buildDraftPayload(`hack_${prefix}_unauth`, orgId)));
+
+        // 3. Organizer creating for another UID -> DENIED
+        await assertFails(
+          setDoc(doc(orgDb, 'hackathons', `hack_${prefix}_spoof`), buildDraftPayload(`hack_${prefix}_spoof`, otherOrgId))
+        );
+
+        // 4. Invalid rubric (criterion ID > 64 chars & wrong weight sum) -> DENIED
+        await assertFails(
+          setDoc(
+            doc(orgDb, 'hackathons', `hack_${prefix}_badid`),
+            buildDraftPayload(`hack_${prefix}_badid`, orgId, {
+              rubric: [{ id: 'c'.repeat(65), name: 'Bad ID', description: 'Too long', weight: 100 }]
+            })
+          )
+        );
+        await assertFails(
+          setDoc(
+            doc(orgDb, 'hackathons', `hack_${prefix}_badsum`),
+            buildDraftPayload(`hack_${prefix}_badsum`, orgId, {
+              rubric: [
+                { id: 'c1', name: 'One', description: '', weight: 40 },
+                { id: 'c2', name: 'Two', description: '', weight: 40 }
+              ]
+            })
+          )
+        );
+
+        // 5. Failed auditLog write (mismatched hackathonId or wrong action) rolls back the entire writeBatch
+        const rollbackHackId = `hack_${prefix}_rb1`;
+        const rbBatchMismatch = writeBatch(orgDb);
+        rbBatchMismatch.set(doc(orgDb, 'hackathons', rollbackHackId), buildDraftPayload(rollbackHackId, orgId));
+        rbBatchMismatch.set(
+          doc(orgDb, 'auditLogs', `log_${prefix}_rb1`),
+          buildHackAudit(`log_${prefix}_rb1`, orgId, 'hackathon_created_draft', rollbackHackId, 'hack_other_mismatch')
+        );
+        await assertFails(rbBatchMismatch.commit());
+
+        const rollbackHackId2 = `hack_${prefix}_rb2`;
+        const rbBatchBadAction = writeBatch(orgDb);
+        rbBatchBadAction.set(doc(orgDb, 'hackathons', rollbackHackId2), buildDraftPayload(rollbackHackId2, orgId));
+        rbBatchBadAction.set(
+          doc(orgDb, 'auditLogs', `log_${prefix}_rb2`),
+          buildHackAudit(`log_${prefix}_rb2`, orgId, 'hackathon_created_published', rollbackHackId2)
+        );
+        await assertFails(rbBatchBadAction.commit());
+
+        // Confirm zero partial hackathon docs persisted
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          const adminReadDb = ctx.firestore();
+          expect((await getDoc(doc(adminReadDb, 'hackathons', rollbackHackId))).exists()).toBe(false);
+          expect((await getDoc(doc(adminReadDb, 'hackathons', rollbackHackId2))).exists()).toBe(false);
+        });
+      });
+
+      it('Phase 8 (Draft Lifecycle): owner reloads & edits Draft; other Organizer cannot read or edit; Participant & Judge cannot edit; organizerId spoofing denied', async () => {
+        const prefix = 'org_p8_draft';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org_${prefix}_other`;
+        const partId = `part_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const draftId = `hack_${prefix}`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedHackathon({ id: draftId, organizerId: orgId, status: 'draft' });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const partDb = verifiedCtx(partId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+
+        // Owner reloads & edits draft -> SUCCEEDS
+        const ownerSnap = await assertSucceeds(getDoc(doc(orgDb, 'hackathons', draftId)));
+        expect(ownerSnap.exists()).toBe(true);
+        await assertSucceeds(
+          updateDoc(doc(orgDb, 'hackathons', draftId), {
+            title: 'Updated Draft Title',
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Another Organizer cannot read or edit Draft -> DENIED
+        await assertFails(getDoc(doc(otherOrgDb, 'hackathons', draftId)));
+        await assertFails(
+          updateDoc(doc(otherOrgDb, 'hackathons', draftId), {
+            title: 'Hijacked Draft',
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Participant & Judge cannot edit Draft -> DENIED
+        await assertFails(
+          updateDoc(doc(partDb, 'hackathons', draftId), {
+            title: 'Participant Edit',
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(judgeDb, 'hackathons', draftId), {
+            title: 'Judge Edit',
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Ownership spoofing (organizerId change) -> DENIED
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathons', draftId), {
+            organizerId: otherOrgId,
+            updatedAt: serverTimestamp()
+          })
+        );
+      });
+
+      it('Phase 8 (Publishing): valid Draft transitions draft -> published atomically with auditLog and becomes readable by unauth discovery; unauthorized roles & direct resultsPublished denied', async () => {
+        const prefix = 'org_p8_pub';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org_${prefix}_other`;
+        const partId = `part_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const draftId = `hack_${prefix}`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedHackathon({ id: draftId, organizerId: orgId, status: 'draft' });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const partDb = verifiedCtx(partId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+        // Draft is hidden from unauthenticated discovery before publishing
+        await assertFails(getDoc(doc(unauthDb, 'hackathons', draftId)));
+
+        // Unauthorized roles cannot publish
+        await assertFails(
+          updateDoc(doc(otherOrgDb, 'hackathons', draftId), { status: 'published', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(partDb, 'hackathons', draftId), { status: 'published', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(judgeDb, 'hackathons', draftId), { status: 'published', updatedAt: serverTimestamp() })
+        );
+
+        // Direct resultsPublished: true during publish -> DENIED
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathons', draftId), {
+            status: 'published',
+            resultsPublished: true,
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Owner transitions draft -> published atomically with hackathon_updated_published auditLog -> SUCCEEDS
+        const pubBatch = writeBatch(orgDb);
+        pubBatch.update(doc(orgDb, 'hackathons', draftId), {
+          status: 'published',
+          updatedAt: serverTimestamp()
+        });
+        pubBatch.set(doc(orgDb, 'auditLogs', `log_${prefix}_pub`), {
+          id: `log_${prefix}_pub`,
+          actorId: orgId,
+          actorName: 'Organizer One',
+          action: 'hackathon_updated_published',
+          targetCollection: 'hackathons',
+          targetId: draftId,
+          hackathonId: draftId,
+          details: `Published ${draftId}`,
+          createdAt: serverTimestamp()
+        });
+        await assertSucceeds(pubBatch.commit());
+
+        // Now readable by unauthenticated discovery
+        const publicSnap = await assertSucceeds(getDoc(doc(unauthDb, 'hackathons', draftId)));
+        expect(publicSnap.exists()).toBe(true);
+        expect(publicSnap.data()?.status).toBe('published');
+      });
+
+      it('Phase 8 (Closed Immutability): participants cannot withdraw/delete registrations or reject/cancel pending teamInvitations after hackathon closes (completed && resultsPublished === true)', async () => {
+        const prefix = 'part_closed_lock';
+        const hackClosedId = `hack_${prefix}`;
+        const orgId = `org_${prefix}`;
+        const p1 = `p1_${prefix}`;
+        const p2 = `p2_${prefix}`;
+        const invId = `inv_${prefix}`;
+        const regApprovedId = `${hackClosedId}_${p1}`;
+        const regPendingId = `${hackClosedId}_${p2}`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: p1, approvedRole: 'participant' });
+        await seedUser({ uid: p2, approvedRole: 'participant' });
+        await seedHackathon({
+          id: hackClosedId,
+          organizerId: orgId,
+          status: 'completed',
+          resultsPublished: true
+        });
+        await seedRegistration({
+          hackathonId: hackClosedId,
+          organizerId: orgId,
+          userId: p1,
+          status: 'approved'
+        });
+        await seedRegistration({
+          hackathonId: hackClosedId,
+          organizerId: orgId,
+          userId: p2,
+          status: 'pending'
+        });
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore(), 'teamInvitations', invId), {
+            id: invId,
+            teamId: `team_${prefix}`,
+            teamName: 'Closed Team',
+            hackathonId: hackClosedId,
+            fromUserId: p1,
+            toUserId: p2,
+            status: 'pending',
+            createdAt: Timestamp.now(),
+            updatedAt: Timestamp.now()
+          });
+        });
+
+        const p1Db = verifiedCtx(p1).firestore();
+        const p2Db = verifiedCtx(p2).firestore();
+
+        // Participant cannot withdraw approved registration on closed hackathon
+        await assertFails(
+          updateDoc(doc(p1Db, 'registrations', regApprovedId), {
+            status: 'withdrawn',
+            updatedAt: serverTimestamp()
+          })
+        );
+        // Participant cannot delete pending registration on closed hackathon
+        await assertFails(deleteDoc(doc(p2Db, 'registrations', regPendingId)));
+        // Recipient cannot reject and sender cannot cancel pending invitation on closed hackathon
+        await assertFails(
+          updateDoc(doc(p2Db, 'teamInvitations', invId), {
+            status: 'rejected',
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(p1Db, 'teamInvitations', invId), {
+            status: 'cancelled',
+            updatedAt: serverTimestamp()
+          })
+        );
+      });
     });
   });
 });

@@ -1,5 +1,6 @@
-import type { Hackathon, HackathonMode, HackathonResults, HackathonStatus } from '../types/domain';
+import type { Hackathon, HackathonMode, HackathonResults, HackathonStatus, RubricCriterion } from '../types/domain';
 import type { BarChartDatum } from '../components/common/SaaSUi';
+import { validateRubricWeights } from '../services/judging/fairJudgingEngine';
 
 export type OrganizerTimelineCategory =
   | 'draft'
@@ -267,3 +268,201 @@ export function computeOrganizerDashboardMetrics(params: {
     modeBars
   };
 }
+
+export interface HackathonPublishValidationInput {
+  title: string;
+  description: string;
+  startDate?: string;
+  endDate?: string;
+  registrationDeadline?: string;
+  submissionDeadline?: string;
+  tracks: string[];
+  maxTeamSize: number;
+  rubric: RubricCriterion[];
+  eligibility?: string;
+  rules?: string;
+  registrationApprovalMode?: string;
+  coverImageUrl?: string;
+}
+
+export interface HackathonPublishValidationResult {
+  valid: boolean;
+  errorEn?: string;
+  errorAr?: string;
+}
+
+function isValidHttpsUrlOrEmpty(raw: string | undefined): boolean {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) return true;
+  if (/\s/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validates every required field and invariant before transitioning a hackathon
+ * draft to `published`. Pure and unit-testable.
+ */
+export function validateHackathonForPublish(
+  input: HackathonPublishValidationInput
+): HackathonPublishValidationResult {
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+  const description = typeof input.description === 'string' ? input.description.trim() : '';
+  if (title.length < 3 || description.length < 10) {
+    return {
+      valid: false,
+      errorEn: 'Title (min 3 chars) and description (min 10 chars) are required before publishing.',
+      errorAr: 'العنوان (3 أحرف على الأقل) والوصف (10 أحرف على الأقل) مطلوبان قبل النشر.'
+    };
+  }
+
+  const startRaw = typeof input.startDate === 'string' ? input.startDate.trim() : '';
+  const endRaw = typeof input.endDate === 'string' ? input.endDate.trim() : '';
+  const regRaw = typeof input.registrationDeadline === 'string' ? input.registrationDeadline.trim() : '';
+  const subRaw = typeof input.submissionDeadline === 'string' ? input.submissionDeadline.trim() : '';
+
+  if (!startRaw || !endRaw) {
+    return {
+      valid: false,
+      errorEn: 'Start date and end date are required before publishing.',
+      errorAr: 'تاريخ البدء وتاريخ الانتهاء مطلوبان قبل النشر.'
+    };
+  }
+  const parsedStart = parseOrganizerEventBoundaryDate(startRaw, 'start');
+  const parsedEnd = parseOrganizerEventBoundaryDate(endRaw, 'end');
+  if (!parsedStart || !parsedEnd) {
+    return {
+      valid: false,
+      errorEn: 'Start date and end date must be valid calendar dates.',
+      errorAr: 'يجب أن يكون تاريخ البدء وتاريخ الانتهاء تاريخين صحيحين.'
+    };
+  }
+  if (parsedEnd.getTime() < parsedStart.getTime()) {
+    return {
+      valid: false,
+      errorEn: 'End date cannot be earlier than start date.',
+      errorAr: 'لا يمكن أن يسبق تاريخ الانتهاء تاريخ البدء.'
+    };
+  }
+
+  if (!regRaw) {
+    return {
+      valid: false,
+      errorEn: 'Registration deadline is required before publishing.',
+      errorAr: 'الموعد النهائي للتسجيل مطلوب قبل النشر.'
+    };
+  }
+  const parsedReg = parseOrganizerEventBoundaryDate(regRaw, 'end');
+  if (!parsedReg) {
+    return {
+      valid: false,
+      errorEn: 'Registration deadline must be a valid date.',
+      errorAr: 'يجب أن يكون الموعد النهائي للتسجيل تاريخاً صحيحاً.'
+    };
+  }
+  if (parsedReg.getTime() > parsedEnd.getTime()) {
+    return {
+      valid: false,
+      errorEn: 'Registration deadline cannot be after the hackathon end date.',
+      errorAr: 'لا يمكن أن يتجاوز الموعد النهائي للتسجيل تاريخ انتهاء الهاكاثون.'
+    };
+  }
+
+  if (!subRaw) {
+    return {
+      valid: false,
+      errorEn: 'Submission deadline is required before publishing.',
+      errorAr: 'الموعد النهائي للتسليم مطلوب قبل النشر.'
+    };
+  }
+  const parsedSub = parseOrganizerEventBoundaryDate(subRaw, 'end');
+  if (!parsedSub) {
+    return {
+      valid: false,
+      errorEn: 'Submission deadline must be a valid date/time.',
+      errorAr: 'يجب أن يكون الموعد النهائي للتسليم تاريخاً أو وقتاً صحيحاً.'
+    };
+  }
+  if (parsedSub.getTime() < parsedStart.getTime() || parsedSub.getTime() > parsedEnd.getTime()) {
+    return {
+      valid: false,
+      errorEn: 'Submission deadline must fall within the hackathon start and end dates.',
+      errorAr: 'يجب أن يقع الموعد النهائي للتسليم بين تاريخي بدء الهاكاثون وانتهائه.'
+    };
+  }
+
+  const validTracks = (Array.isArray(input.tracks) ? input.tracks : [])
+    .map((t) => (typeof t === 'string' ? t.trim() : ''))
+    .filter(Boolean);
+  if (validTracks.length === 0) {
+    return {
+      valid: false,
+      errorEn: 'At least one competition track is required before publishing.',
+      errorAr: 'يجب إضافة مسار واحد على الأقل قبل النشر.'
+    };
+  }
+
+  if (
+    typeof input.maxTeamSize !== 'number' ||
+    !Number.isInteger(input.maxTeamSize) ||
+    input.maxTeamSize < 1 ||
+    input.maxTeamSize > 10
+  ) {
+    return {
+      valid: false,
+      errorEn: 'Maximum team size must be a whole number between 1 and 10.',
+      errorAr: 'يجب أن يكون الحد الأقصى لحجم الفريق عدداً صحيحاً بين 1 و10.'
+    };
+  }
+
+  const rubricCheck = validateRubricWeights(Array.isArray(input.rubric) ? input.rubric : []);
+  if (!rubricCheck.valid) {
+    return {
+      valid: false,
+      errorEn: rubricCheck.error || `Rubric weights must sum to 100% (currently ${rubricCheck.sum}%).`,
+      errorAr: `يجب أن تكون معايير التحكيم صالحة ومجموع أوزانها 100% (الحالي: ${rubricCheck.sum}%).`
+    };
+  }
+
+  if (!(typeof input.eligibility === 'string' && input.eligibility.trim().length > 0)) {
+    return {
+      valid: false,
+      errorEn: 'Eligibility criteria are required before publishing.',
+      errorAr: 'معايير الأهلية مطلوبة قبل النشر.'
+    };
+  }
+  if (!(typeof input.rules === 'string' && input.rules.trim().length > 0)) {
+    return {
+      valid: false,
+      errorEn: 'Competition rules are required before publishing.',
+      errorAr: 'قواعد المنافسة مطلوبة قبل النشر.'
+    };
+  }
+
+  if (
+    input.registrationApprovalMode !== undefined &&
+    input.registrationApprovalMode !== 'auto' &&
+    input.registrationApprovalMode !== 'manual'
+  ) {
+    return {
+      valid: false,
+      errorEn: 'Registration approval mode must be either "auto" or "manual".',
+      errorAr: 'يجب أن يكون وضع قبول التسجيل تلقائياً أو يدوياً.'
+    };
+  }
+
+  if (!isValidHttpsUrlOrEmpty(input.coverImageUrl)) {
+    return {
+      valid: false,
+      errorEn: 'Cover image URL must be a valid https:// URL when provided.',
+      errorAr: 'يجب أن يبدأ رابط صورة الغلاف بـ https:// عند إدخاله.'
+    };
+  }
+
+  return { valid: true };
+}
+
