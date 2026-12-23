@@ -46,6 +46,9 @@ const mockFirestore = vi.hoisted(() => ({
   listUserProjects: vi.fn(),
   listUserSubmissions: vi.fn(),
   listJudgeAssignmentsByJudge: vi.fn(),
+  listJudgeAssignmentTargets: vi.fn(),
+  listJudgeEvaluations: vi.fn(),
+  updateJudgeAssignmentResponse: vi.fn(),
   listPublishedResults: vi.fn(),
   adminListAllUsers: vi.fn(),
   listPendingRoleRequestsForAdmin: vi.fn(),
@@ -178,6 +181,9 @@ describe('Role-specific OverviewDashboards, Team Leader badging, and RBAC enforc
     mockFirestore.listUserProjects.mockResolvedValue([]);
     mockFirestore.listUserSubmissions.mockResolvedValue([]);
     mockFirestore.listJudgeAssignmentsByJudge.mockResolvedValue([]);
+    mockFirestore.listJudgeAssignmentTargets.mockResolvedValue([]);
+    mockFirestore.listJudgeEvaluations.mockResolvedValue([]);
+    mockFirestore.updateJudgeAssignmentResponse.mockResolvedValue(undefined);
     mockFirestore.listPublishedResults.mockResolvedValue([]);
     mockFirestore.adminListAllUsers.mockResolvedValue([]);
     mockFirestore.listPendingRoleRequestsForAdmin.mockResolvedValue([]);
@@ -380,7 +386,8 @@ describe('Role-specific OverviewDashboards, Team Leader badging, and RBAC enforc
     });
   });
 
-  it('preserves Arctic Ice light-only mode and toggles Arabic RTL in DashboardLayout', () => {
+  it('defaults to Light Mode, toggles real Dark/Light theme, and toggles Arabic RTL in DashboardLayout', () => {
+    localStorage.removeItem('hackmind_theme');
     render(
       <MemoryRouter initialEntries={['/app']}>
         <ThemeProvider>
@@ -396,7 +403,11 @@ describe('Role-specific OverviewDashboards, Team Leader badging, and RBAC enforc
     const themeBtn = screen.getByRole('button', { name: /Toggle theme/i });
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     fireEvent.click(themeBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('hackmind_theme')).toBe('dark');
+    fireEvent.click(themeBtn);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('hackmind_theme')).toBe('light');
 
     fireEvent.click(screen.getByRole('button', { name: /العربية/i }));
     expect(document.documentElement.dir).toBe('rtl');

@@ -292,7 +292,9 @@ function getAppCheckRuntimeState(): AppCheckRuntimeState {
   return g[APP_CHECK_STATE_SYMBOL];
 }
 
-const APP_CHECK_PROVIDER_TIMEOUT_MS = 10_000;
+// Keep well below Firestore's hardcoded ONLINE_STATE_TIMEOUT_MS (10_000ms) because
+// PersistentStream.auth() awaits appCheck.getToken() before opening the Watch stream.
+const APP_CHECK_PROVIDER_TIMEOUT_MS = 4_000;
 const APP_CHECK_TIMEOUT_COOLDOWN_MS = 10_000;
 let appCheckProviderCooldownUntil = 0;
 let appCheckCooldownGeneration = 0;

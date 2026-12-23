@@ -177,6 +177,14 @@ export function TeamsMatchingPage() {
   };
 
   const handleInvite = async (match: TeammateMatchRecommendation) => {
+    if (isSupervisory) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'حسابات الإدارة والتنظيم لا يمكنها إرسال دعوات فرق كمنافسين؛ استخدم استوديو المنظمين لإدارة الفرق.'
+          : 'Admin and organizer accounts cannot send participant team invitations; use Organizer Studio for team oversight.'
+      );
+      return;
+    }
     if (!user || !emailVerified) {
       setErrorMsg(
         locale === 'ar'
@@ -238,6 +246,14 @@ export function TeamsMatchingPage() {
 
   const handleRespondInvitation = async (inv: TeamInvitation, accept: boolean) => {
     if (!user) return;
+    if (accept && isSupervisory) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'حسابات الإدارة والتنظيم لا يمكنها قبول دعوات الانضمام لفرق المشاركين.'
+          : 'Admin and organizer accounts cannot accept participant team invitations.'
+      );
+      return;
+    }
     setBusy(true);
     setErrorMsg('');
     try {
@@ -393,7 +409,7 @@ export function TeamsMatchingPage() {
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || isSupervisory}
                         onClick={() => void handleRespondInvitation(inv, true)}
                         className={BTN_PRIMARY_CLS}
                       >
@@ -552,7 +568,13 @@ export function TeamsMatchingPage() {
                   <div className="flex flex-wrap gap-2 pt-2">
                     <button
                       type="button"
-                      disabled={busy || alreadyInvited || isSelectedTeamClosed || isSelectedTeamFull}
+                      disabled={
+                        busy ||
+                        isSupervisory ||
+                        alreadyInvited ||
+                        isSelectedTeamClosed ||
+                        isSelectedTeamFull
+                      }
                       onClick={() => void handleInvite(m)}
                       className={BTN_PRIMARY_CLS}
                     >

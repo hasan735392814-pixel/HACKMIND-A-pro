@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { InferenceMode } from 'firebase/ai';
 import {
   AlertTriangle,
@@ -30,7 +30,6 @@ import {
   listOrganizerSubmissions,
   listOrganizerTeams,
   listSponsorRecords,
-  recordAuditLog,
   reviewSponsorRequest,
   saveHackathon,
   saveHackathonResults,
@@ -65,11 +64,12 @@ import type {
   Team,
   UserProfile
 } from '../types/domain';
-import { generateFirestoreId } from '../utils/validation';
+import { generateFirestoreId, isValidHttpUrl } from '../utils/validation';
 import {
   getAllowedHackathonStatusOptions,
   isHackathonJudgingLocked
 } from '../utils/hackathonStatus';
+import { parseOrganizerEventBoundaryDate } from '../utils/organizerDashboard';
 import {
   formatActionableError,
   indexOrganizerRegistrations
@@ -146,9 +146,28 @@ type PendingConfirmAction =
 
 type StudioTab = 'events' | 'registrations' | 'teams' | 'judging' | 'results';
 
+function resolveInitialStudioTab(rawTab: string | null): StudioTab {
+  if (
+    rawTab === 'events' ||
+    rawTab === 'registrations' ||
+    rawTab === 'teams' ||
+    rawTab === 'judging' ||
+    rawTab === 'results'
+  ) {
+    return rawTab;
+  }
+  if (rawTab === 'submissions') {
+    return 'teams';
+  }
+  return 'events';
+}
+
 export function OrganizerStudioPage() {
   const { user, profile, privateInfo, emailVerified, isAdmin, updateCloudConsent } = useAuth();
   const { locale, t } = useLanguage();
+  const [searchParams] = useSearchParams();
+  const requestedHackathonId = searchParams.get('hackathonId') || '';
+  const requestedTabParam = searchParams.get('tab');
 
   const isApprovedOrganizerOrAdmin =
     Boolean(isAdmin || profile?.approvedRole === 'organizer');
@@ -164,7 +183,13 @@ export function OrganizerStudioPage() {
   const [sponsors, setSponsors] = useState<SponsorRecord[]>([]);
   const [sponsorTiers, setSponsorTiers] = useState<Record<string, SponsorRecord['tier']>>({});
 
-  const [activeTab, setActiveTab] = useState<StudioTab>('events');
+  const [activeTab, setActiveTab] = useState<StudioTab>(() =>
+    resolveInitialStudioTab(requestedTabParam)
+  );
+  const [scopeFilterHackathonId, setScopeFilterHackathonId] = useState<string>(
+    () => requestedHackathonId || ''
+  );
+  const deepLinkedEventLoadedRef = useRef(false);
 
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -401,11 +426,14 @@ export function OrganizerStudioPage() {
       setAssignmentTargets(data.assignTargets);
       setSponsors(data.spList);
       setSelectedHackathonId((prev) => {
+        if (requestedHackathonId && data.hacks.some((h) => h.id === requestedHackathonId)) {
+          return requestedHackathonId;
+        }
         if (prev && data.hacks.some((h) => h.id === prev)) return prev;
         return data.hacks[0]?.id || '';
       });
     },
-    []
+    [requestedHackathonId]
   );
 
   const loadAll = useCallback(async () => {
@@ -475,6 +503,9 @@ export function OrganizerStudioPage() {
       setAssignments((prev) => mergeById(prev, extraScope.assigns));
       setAssignmentTargets((prev) => mergeById(prev, extraScope.assignTargets));
       setSponsors((prev) => mergeById(prev, extraScope.spList));
+      if (Array.isArray(extraScope.scopeErrors) && extraScope.scopeErrors.length > 0) {
+        setErrorMsg(Array.from(new Set(extraScope.scopeErrors)).join(' · '));
+      }
     });
     return () => {
       active = false;
@@ -533,7 +564,7 @@ export function OrganizerStudioPage() {
     editingHackathon?.resultsPublished
   );
 
-  const loadHackathonIntoForm = (h: Hackathon) => {
+  const loadHackathonIntoForm = useCallback((h: Hackathon) => {
     setErrorMsg('');
     setFeedback('');
     setEditingId(h.id);
@@ -557,7 +588,23 @@ export function OrganizerStudioPage() {
     setRules(h.rules || '');
     setRubric(h.rubric && h.rubric.length ? h.rubric : DEFAULT_RUBRIC);
     setStatus(h.status);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (
+      deepLinkedEventLoadedRef.current ||
+      !requestedHackathonId ||
+      resolveInitialStudioTab(requestedTabParam) !== 'events' ||
+      hackathons.length === 0
+    ) {
+      return;
+    }
+    const target = hackathons.find((h) => h.id === requestedHackathonId);
+    if (target) {
+      deepLinkedEventLoadedRef.current = true;
+      loadHackathonIntoForm(target);
+    }
+  }, [hackathons, loadHackathonIntoForm, requestedHackathonId, requestedTabParam]);
 
   const resetForm = () => {
     const schedule = buildDefaultHackathonSchedule();
@@ -712,23 +759,19 @@ export function OrganizerStudioPage() {
           status: 'published',
           resultsPublished: Boolean(h.resultsPublished)
         },
-        false
+        false,
+        {
+          auditEntry: {
+            actorId: user.uid,
+            actorName: (profile?.displayName || user.displayName || '').trim() || 'Organizer',
+            action: 'hackathon_updated_published',
+            targetCollection: 'hackathons',
+            targetId: h.id,
+            hackathonId: h.id,
+            details: `Hackathon "${h.title}" published to Discovery directory`
+          }
+        }
       );
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: (profile?.displayName || user.displayName || '').trim() || 'Organizer',
-        action: 'hackathon_updated_published',
-        targetCollection: 'hackathons',
-        targetId: h.id,
-        hackathonId: h.id,
-        details: `Hackathon "${h.title}" published to Discovery directory`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          locale === 'ar'
-            ? `تم النشر، لكن تعذر حفظ سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Hackathon published, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
-      });
       await loadAll();
       if (editingId === h.id) {
         setStatus('published');
@@ -854,7 +897,20 @@ export function OrganizerStudioPage() {
       return;
     }
 
-    if (startDate && endDate && new Date(endDate).getTime() < new Date(startDate).getTime()) {
+    const parsedStart = startDate ? parseOrganizerEventBoundaryDate(startDate, 'start') : null;
+    const parsedEnd = endDate ? parseOrganizerEventBoundaryDate(endDate, 'end') : null;
+    const parsedReg = regDeadline ? parseOrganizerEventBoundaryDate(regDeadline, 'end') : null;
+    const parsedSub = subDeadline ? parseOrganizerEventBoundaryDate(subDeadline, 'end') : null;
+
+    if ((startDate && !parsedStart) || (endDate && !parsedEnd) || (regDeadline && !parsedReg) || (subDeadline && !parsedSub)) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'صيغة أحد التواريخ غير صالحة. استخدم تاريخاً صحيحاً.'
+          : 'One or more hackathon dates are invalid. Please provide valid calendar dates.'
+      );
+      return;
+    }
+    if (parsedStart && parsedEnd && parsedEnd.getTime() < parsedStart.getTime()) {
       setErrorMsg(
         locale === 'ar'
           ? 'لا يمكن أن يسبق تاريخ الانتهاء تاريخ البدء.'
@@ -862,7 +918,7 @@ export function OrganizerStudioPage() {
       );
       return;
     }
-    if (regDeadline && endDate && new Date(regDeadline).getTime() > new Date(endDate).getTime()) {
+    if (parsedReg && parsedEnd && parsedReg.getTime() > parsedEnd.getTime()) {
       setErrorMsg(
         locale === 'ar'
           ? 'لا يمكن أن يتجاوز الموعد النهائي للتسجيل تاريخ انتهاء الهاكاثون.'
@@ -880,12 +936,22 @@ export function OrganizerStudioPage() {
       return;
     }
 
+    if (editingId && !editingHackathon) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المحدد. أعد تحميل القائمة قبل التعديل.'
+          : 'Unable to verify ownership for the selected hackathon. Reload before editing.'
+      );
+      return;
+    }
+
+    const resolvedOwnerId = editingId ? editingHackathon!.organizerId : user.uid;
     const mutateAuthz = authorizeResourceAction('hackathon:mutate', {
       actorUid: user.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: editingHackathon?.organizerId || user.uid
+      organizerId: resolvedOwnerId
     });
     if (!mutateAuthz.allowed) {
       setErrorMsg(
@@ -966,24 +1032,19 @@ export function OrganizerStudioPage() {
           rubricVersion: editingHackathon?.rubricVersion,
           rubricLocked: editingHackathon?.rubricLocked
         },
-        !editingId
+        !editingId,
+        {
+          auditEntry: {
+            actorId: user.uid,
+            actorName: profile?.displayName || user.displayName || 'Organizer',
+            action: editingId ? `hackathon_updated_${targetStatus}` : `hackathon_created_${targetStatus}`,
+            targetCollection: 'hackathons',
+            targetId,
+            hackathonId: targetId,
+            details: `Hackathon "${title}" saved with status ${targetStatus}`
+          }
+        }
       );
-
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || user.displayName || 'Organizer',
-        action: editingId ? `hackathon_updated_${targetStatus}` : `hackathon_created_${targetStatus}`,
-        targetCollection: 'hackathons',
-        targetId,
-        hackathonId: targetId,
-        details: `Hackathon "${title}" saved with status ${targetStatus}`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          locale === 'ar'
-            ? `تم الحفظ، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Hackathon saved, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
-      });
 
       await loadAll();
       setEditingId(targetId);
@@ -1016,6 +1077,14 @@ export function OrganizerStudioPage() {
     const judgeProfile = judges.find((j) => j.uid === selectedJudgeId);
     if (!judgeProfile) return;
     const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    if (!targetHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المحدد.'
+          : 'Unable to verify ownership of the selected hackathon.'
+      );
+      return;
+    }
     if (isHackathonJudgingLocked(targetHack)) {
       setErrorMsg(
         locale === 'ar'
@@ -1024,7 +1093,15 @@ export function OrganizerStudioPage() {
       );
       return;
     }
-    const targetOrganizerId = targetHack?.organizerId || user.uid;
+    const targetOrganizerId = targetHack.organizerId;
+    if (!targetOrganizerId) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'الهاكاثون المحدد لا يحتوي على معرف منظّم صالح.'
+          : 'Selected hackathon is missing a valid organizerId.'
+      );
+      return;
+    }
     if (judgeProfile.uid === targetOrganizerId) {
       setErrorMsg(
         locale === 'ar'
@@ -1040,8 +1117,8 @@ export function OrganizerStudioPage() {
       approvedRole: profile?.approvedRole,
       emailVerified,
       organizerId: targetOrganizerId,
-      hackathonStatus: targetHack?.status,
-      resultsPublished: targetHack?.resultsPublished
+      hackathonStatus: targetHack.status,
+      resultsPublished: targetHack.resultsPublished
     });
     if (!assignAuthz.allowed) {
       setErrorMsg(
@@ -1055,7 +1132,7 @@ export function OrganizerStudioPage() {
     try {
       await assignJudgeToHackathon({
         hackathonId: selectedHackathonId,
-        organizerId: targetHack?.organizerId || user.uid,
+        organizerId: targetOrganizerId,
         judgeId: judgeProfile.uid,
         judgeName: judgeProfile.displayName,
         submissionIds: selectedSubIds
@@ -1247,12 +1324,22 @@ export function OrganizerStudioPage() {
   const handleSaveResults = async (publishFinal: boolean) => {
     if (!user || !selectedHackathonId || computedRankings.length === 0) return;
     const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    if (!targetHack || !targetHack.organizerId) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المحدد.'
+          : 'Unable to verify ownership of the selected hackathon.'
+      );
+      return;
+    }
     const resAuthz = authorizeResourceAction('results:publish', {
       actorUid: user.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: targetHack?.organizerId || user.uid
+      organizerId: targetHack.organizerId,
+      hackathonStatus: targetHack.status,
+      resultsPublished: targetHack.resultsPublished
     });
     if (!resAuthz.allowed) {
       setErrorMsg(
@@ -1260,7 +1347,7 @@ export function OrganizerStudioPage() {
       );
       return;
     }
-    if (savedResultsDoc?.published || targetHack?.resultsPublished) {
+    if (savedResultsDoc?.published || targetHack.resultsPublished) {
       setErrorMsg(
         locale === 'ar'
           ? 'النتائج النهائية منشورة ومقفلة مسبقاً.'
@@ -1268,7 +1355,7 @@ export function OrganizerStudioPage() {
       );
       return;
     }
-    if (publishFinal && targetHack?.status === 'draft') {
+    if (publishFinal && targetHack.status === 'draft') {
       setErrorMsg(
         locale === 'ar'
           ? 'انشر الهاكاثون أو حوّل حالته إلى "قيد التحكيم" قبل نشر النتائج النهائية.'
@@ -1276,7 +1363,7 @@ export function OrganizerStudioPage() {
       );
       return;
     }
-    if (publishFinal && targetHack?.status === 'completed' && !isAdmin) {
+    if (publishFinal && targetHack.status === 'completed' && !isAdmin) {
       setErrorMsg(
         locale === 'ar'
           ? 'تم وضع الهاكاثون كمكتمل قبل نشر النتائج. يجب أن يكون الهاكاثون في حالة "قيد التحكيم" عند النشر النهائي للنتائج.'
@@ -1291,7 +1378,7 @@ export function OrganizerStudioPage() {
     setFeedback('');
 
     try {
-      const targetOrganizerId = targetHack?.organizerId || user.uid;
+      const targetOrganizerId = targetHack.organizerId;
 
       if (publishFinal) {
         // Enforce authoritative server ranking calculation for official publication
@@ -1405,12 +1492,22 @@ export function OrganizerStudioPage() {
   ) => {
     if (!user) return;
     const regHack = hackathons.find((h) => h.id === reg.hackathonId);
+    if (!isAdmin && !regHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المرتبط بهذا التسجيل.'
+          : 'Unable to verify ownership of the hackathon for this registration.'
+      );
+      return;
+    }
     const regAuthz = authorizeResourceAction('registration:review', {
       actorUid: user.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: regHack?.organizerId || reg.organizerId
+      organizerId: regHack?.organizerId || reg.organizerId,
+      hackathonStatus: regHack?.status,
+      resultsPublished: regHack?.resultsPublished
     });
     if (!regAuthz.allowed) {
       setErrorMsg(
@@ -1424,22 +1521,16 @@ export function OrganizerStudioPage() {
     try {
       await updateRegistrationStatus(reg.id, nextStatus, {
         expectedCurrentStatus: reg.status,
-        actorRole: isAdmin ? 'admin' : 'organizer'
-      });
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Organizer',
-        action: nextStatus === 'approved' ? 'registration_approved' : 'registration_rejected',
-        targetCollection: 'registrations',
-        targetId: reg.id,
-        hackathonId: reg.hackathonId,
-        details: `${reg.userName} (${reg.userId}) ${nextStatus}.`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          locale === 'ar'
-            ? `تم تحديث التسجيل، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Registration updated, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
+        actorRole: isAdmin ? 'admin' : 'organizer',
+        auditEntry: {
+          actorId: user.uid,
+          actorName: profile?.displayName || (isAdmin ? 'Admin' : 'Organizer'),
+          action: nextStatus === 'approved' ? 'registration_approved' : 'registration_rejected',
+          targetCollection: 'registrations',
+          targetId: reg.id,
+          hackathonId: reg.hackathonId,
+          details: `${reg.userName} (${reg.userId}) ${nextStatus}.`
+        }
       });
       await loadAll();
       setFeedback(
@@ -1459,12 +1550,23 @@ export function OrganizerStudioPage() {
     nextStatus: 'approved' | 'rejected'
   ) => {
     if (!user) return;
+    const spHack = hackathons.find((h) => h.id === sp.hackathonId);
+    if (!isAdmin && !spHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المرتبط بطلب الرعاية.'
+          : 'Unable to verify ownership of the hackathon for this sponsorship request.'
+      );
+      return;
+    }
     const spAuthz = authorizeResourceAction('registration:review', {
       actorUid: user.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: sp.organizerId
+      organizerId: spHack?.organizerId || sp.organizerId,
+      hackathonStatus: spHack?.status,
+      resultsPublished: spHack?.resultsPublished
     });
     if (!spAuthz.allowed) {
       setErrorMsg(
@@ -1480,22 +1582,16 @@ export function OrganizerStudioPage() {
       await reviewSponsorRequest({
         sponsorId: sp.id,
         status: nextStatus,
-        tier: chosenTier
-      });
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Organizer',
-        action: nextStatus === 'approved' ? 'sponsor_approved' : 'sponsor_rejected',
-        targetCollection: 'sponsors',
-        targetId: sp.id,
-        hackathonId: sp.hackathonId,
-        details: `Sponsor ${sp.organizationName} ${nextStatus} (${chosenTier}).`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          locale === 'ar'
-            ? `تم تحديث طلب الرعاية، لكن تعذر حفظ سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Sponsor updated, but the audit log could not be saved: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
+        tier: chosenTier,
+        auditEntry: {
+          actorId: user.uid,
+          actorName: profile?.displayName || 'Organizer',
+          action: nextStatus === 'approved' ? 'sponsor_approved' : 'sponsor_rejected',
+          targetCollection: 'sponsors',
+          targetId: sp.id,
+          hackathonId: sp.hackathonId,
+          details: `Sponsor ${sp.organizationName} ${nextStatus} (${chosenTier}).`
+        }
       });
       await loadAll();
       setFeedback(
@@ -1513,8 +1609,33 @@ export function OrganizerStudioPage() {
   const { resolved: resolvedRegistrations, duplicateCountByKey } =
     indexOrganizerRegistrations(registrations);
 
+  const activeScopeHackathonId =
+    scopeFilterHackathonId && hackathons.some((h) => h.id === scopeFilterHackathonId)
+      ? scopeFilterHackathonId
+      : '';
+  const visibleRegistrations = activeScopeHackathonId
+    ? resolvedRegistrations.filter((r) => r.hackathonId === activeScopeHackathonId)
+    : resolvedRegistrations;
+  const visibleSponsors = activeScopeHackathonId
+    ? sponsors.filter((sp) => sp.hackathonId === activeScopeHackathonId)
+    : sponsors;
+  const visibleTeams = activeScopeHackathonId
+    ? teams.filter((tm) => tm.hackathonId === activeScopeHackathonId)
+    : teams;
+  const visibleSubmissions = activeScopeHackathonId
+    ? submissions.filter((s) => s.hackathonId === activeScopeHackathonId)
+    : submissions;
+
   const exportReport = () => {
     const targetHack = hackathons.find((h) => h.id === selectedHackathonId);
+    if (!selectedHackathonId || !targetHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'اختر هاكاثوناً أولاً قبل تصدير التقرير.'
+          : 'Select a hackathon before exporting its report.'
+      );
+      return;
+    }
     const report = {
       generatedAt: new Date().toISOString(),
       hackathon: targetHack,
@@ -1528,7 +1649,7 @@ export function OrganizerStudioPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hackathon-report-${selectedHackathonId || 'export'}.json`;
+    a.download = `hackathon-report-${selectedHackathonId}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2329,12 +2450,29 @@ export function OrganizerStudioPage() {
       {activeTab === 'registrations' && (
         <div className="space-y-6">
           <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
-            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-              {locale === 'ar'
-                ? `تسجيلات المشاركين (${resolvedRegistrations.length})`
-                : `Participant Registrations (${resolvedRegistrations.length})`}
-            </h2>
-            {resolvedRegistrations.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-semibold text-[#0F172A]">
+                {locale === 'ar'
+                  ? `تسجيلات المشاركين (${visibleRegistrations.length})`
+                  : `Participant Registrations (${visibleRegistrations.length})`}
+              </h2>
+              {hackathons.length > 0 && (
+                <select
+                  aria-label={locale === 'ar' ? 'تصفية حسب الهاكاثون' : 'Filter by hackathon'}
+                  value={activeScopeHackathonId}
+                  onChange={(e) => setScopeFilterHackathonId(e.target.value)}
+                  className={`${SELECT_CLS} !min-h-[36px] !py-1.5 !text-xs`}
+                >
+                  <option value="">{locale === 'ar' ? 'جميع الهاكاثونات' : 'All Hackathons'}</option>
+                  {hackathons.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {visibleRegistrations.length === 0 ? (
               <EmptyStateCard
                 icon={<Users className="h-5 w-5" />}
                 title={locale === 'ar' ? 'لا توجد تسجيلات مشاركين بعد' : 'No participant registrations yet'}
@@ -2357,7 +2495,9 @@ export function OrganizerStudioPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {resolvedRegistrations.map((reg) => {
+                    {visibleRegistrations.map((reg) => {
+                      const regHack = hackathons.find((h) => h.id === reg.hackathonId);
+                      const regHackClosed = isHackathonJudgingLocked(regHack);
                       const dupCount =
                         duplicateCountByKey.get(`${reg.hackathonId}::${reg.userId}`) || 1;
                       const regTone =
@@ -2398,7 +2538,7 @@ export function OrganizerStudioPage() {
                             <div className="inline-flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
-                                disabled={busy || reg.status === 'withdrawn'}
+                                disabled={busy || reg.status === 'withdrawn' || regHackClosed}
                                 onClick={() => void handleRegistrationReview(reg, 'approved')}
                                 className="inline-flex min-h-[36px] items-center rounded-full border border-[#38BDF8]/45 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE]/70 disabled:opacity-40 transition-colors"
                               >
@@ -2406,7 +2546,7 @@ export function OrganizerStudioPage() {
                               </button>
                               <button
                                 type="button"
-                                disabled={busy || reg.status === 'withdrawn'}
+                                disabled={busy || reg.status === 'withdrawn' || regHackClosed}
                                 onClick={() =>
                                   setPendingConfirmAction({
                                     type: 'reject_registration',
@@ -2431,10 +2571,10 @@ export function OrganizerStudioPage() {
           <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
             <h2 className="font-display text-lg font-semibold text-[#0F172A]">
               {locale === 'ar'
-                ? `طلبات شراكة الرعاة (${sponsors.length})`
-                : `Sponsor Partnership Requests (${sponsors.length})`}
+                ? `طلبات شراكة الرعاة (${visibleSponsors.length})`
+                : `Sponsor Partnership Requests (${visibleSponsors.length})`}
             </h2>
-            {sponsors.length === 0 ? (
+            {visibleSponsors.length === 0 ? (
               <EmptyStateCard
                 icon={<Sparkles className="h-5 w-5" />}
                 title={locale === 'ar' ? 'لا توجد طلبات رعاية بعد' : 'No sponsor requests yet'}
@@ -2457,7 +2597,9 @@ export function OrganizerStudioPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {sponsors.map((sp) => {
+                    {visibleSponsors.map((sp) => {
+                      const spHack = hackathons.find((h) => h.id === sp.hackathonId);
+                      const spHackClosed = isHackathonJudgingLocked(spHack);
                       const spTone =
                         sp.status === 'approved'
                           ? 'success'
@@ -2483,6 +2625,7 @@ export function OrganizerStudioPage() {
                           </td>
                           <td className="py-3">
                             <select
+                              disabled={busy || spHackClosed}
                               value={sponsorTiers[sp.id] || sp.tier || 'community'}
                               onChange={(e) =>
                                 setSponsorTiers((prev) => ({
@@ -2490,7 +2633,7 @@ export function OrganizerStudioPage() {
                                   [sp.id]: e.target.value as SponsorRecord['tier']
                                 }))
                               }
-                              className={`${SELECT_CLS} !min-h-[34px] !py-1 !px-2.5 !text-xs`}
+                              className={`${SELECT_CLS} !min-h-[34px] !py-1 !px-2.5 !text-xs disabled:opacity-50`}
                             >
                               <option value="community">{formatSponsorTier('community', locale)}</option>
                               <option value="silver">{formatSponsorTier('silver', locale)}</option>
@@ -2502,7 +2645,7 @@ export function OrganizerStudioPage() {
                             <div className="inline-flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || spHackClosed}
                                 onClick={() => void handleSponsorReview(sp, 'approved')}
                                 className="inline-flex min-h-[36px] items-center rounded-full border border-[#38BDF8]/45 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE]/70 disabled:opacity-50 transition-colors"
                               >
@@ -2510,7 +2653,7 @@ export function OrganizerStudioPage() {
                               </button>
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || spHackClosed}
                                 onClick={() =>
                                   setPendingConfirmAction({
                                     type: 'reject_sponsor',
@@ -2536,13 +2679,57 @@ export function OrganizerStudioPage() {
 
       {activeTab === 'teams' && (
         <div className="space-y-6">
+          {isAdmin && (
+            <div className="rounded-[20px] border border-[#38BDF8]/40 bg-gradient-to-r from-[#EFF6FF] via-[#F8FAFC] to-[#EDE9FE]/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  {locale === 'ar'
+                    ? 'إدارة المسؤول المباشرة للفرق والتسليمات والمشاريع'
+                    : 'Admin Management Workspace'}
+                </div>
+                <p className="text-xs text-[#64748B]">
+                  {locale === 'ar'
+                    ? 'لتحرير بيانات الفرق وإدارة الأعضاء أو مراجعة التسليمات والمشاريع عبر المنصة بالكامل، افتح وحدة التحكم الإدارية.'
+                    : 'Open the Admin Console to edit metadata, manage team rosters, moderate submissions, or inspect projects cross-platform.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link to="/app/admin?tab=teams" className={BTN_SECONDARY_CLS}>
+                  {locale === 'ar' ? 'إدارة الفرق' : 'Manage Teams'}
+                </Link>
+                <Link to="/app/admin?tab=submissions" className={BTN_SECONDARY_CLS}>
+                  {locale === 'ar' ? 'إدارة التسليمات' : 'Manage Submissions'}
+                </Link>
+                <Link to="/app/admin?tab=projects" className={BTN_SECONDARY_CLS}>
+                  {locale === 'ar' ? 'إدارة المشاريع' : 'Manage Projects'}
+                </Link>
+              </div>
+            </div>
+          )}
           <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
-            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-              {locale === 'ar'
-                ? `الفرق المسجلة (${teams.length})`
-                : `Organizer Teams (${teams.length})`}
-            </h2>
-            {teams.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-semibold text-[#0F172A]">
+                {locale === 'ar'
+                  ? `الفرق المسجلة (${visibleTeams.length})`
+                  : `Organizer Teams (${visibleTeams.length})`}
+              </h2>
+              {hackathons.length > 0 && (
+                <select
+                  aria-label={locale === 'ar' ? 'تصفية الفرق والتسليمات حسب الهاكاثون' : 'Filter teams and submissions by hackathon'}
+                  value={activeScopeHackathonId}
+                  onChange={(e) => setScopeFilterHackathonId(e.target.value)}
+                  className={`${SELECT_CLS} !min-h-[36px] !py-1.5 !text-xs`}
+                >
+                  <option value="">{locale === 'ar' ? 'جميع الهاكاثونات' : 'All Hackathons'}</option>
+                  {hackathons.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {visibleTeams.length === 0 ? (
               <EmptyStateCard
                 icon={<Users className="h-5 w-5" />}
                 title={locale === 'ar' ? 'لا توجد فرق منشأة بعد' : 'No teams created yet'}
@@ -2565,7 +2752,7 @@ export function OrganizerStudioPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {teams.map((tm) => (
+                    {visibleTeams.map((tm) => (
                       <tr key={tm.id} className="border-b border-[#DBEAFE] last:border-b-0">
                         <td className="py-3">
                           <div className="font-semibold text-[#0F172A]">{tm.name}</div>
@@ -2590,13 +2777,13 @@ export function OrganizerStudioPage() {
             )}
           </div>
 
-          <div className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
+          <div id="submissions" className={`${CARD_CLS} p-5 sm:p-6 space-y-4`}>
             <h2 className="font-display text-lg font-semibold text-[#0F172A]">
               {locale === 'ar'
-                ? `تسليمات المشاريع (${submissions.length})`
-                : `Project Submissions (${submissions.length})`}
+                ? `تسليمات المشاريع (${visibleSubmissions.length})`
+                : `Project Submissions (${visibleSubmissions.length})`}
             </h2>
-            {submissions.length === 0 ? (
+            {visibleSubmissions.length === 0 ? (
               <EmptyStateCard
                 icon={<FileCode2 className="h-5 w-5" />}
                 title={locale === 'ar' ? 'لا توجد تسليمات مشاريع بعد' : 'No project submissions yet'}
@@ -2619,7 +2806,7 @@ export function OrganizerStudioPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {submissions.map((sub) => (
+                    {visibleSubmissions.map((sub) => (
                       <tr key={sub.id} className="border-b border-[#DBEAFE] last:border-b-0">
                         <td className="py-3">
                           <div className="font-semibold text-[#0F172A]">{sub.title}</div>
@@ -2631,14 +2818,14 @@ export function OrganizerStudioPage() {
                         <td className="py-3 hidden md:table-cell text-[#64748B]">{hackathonTitleById.get(sub.hackathonId) || sub.hackathonId}</td>
                         <td className="py-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            {sub.githubUrl && (
-                              <a href={sub.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
+                            {sub.githubUrl && isValidHttpUrl(sub.githubUrl) && (
+                              <a href={sub.githubUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
                                 <span>GitHub</span>
                                 <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
-                            {sub.demoUrl && (
-                              <a href={sub.demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
+                            {sub.demoUrl && isValidHttpUrl(sub.demoUrl) && (
+                              <a href={sub.demoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline">
                                 <span>Demo</span>
                                 <ExternalLink className="h-3 w-3" />
                               </a>

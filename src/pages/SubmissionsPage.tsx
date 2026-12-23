@@ -318,6 +318,14 @@ function SubmissionsPageInner() {
 
   const handleSaveSubmission = async (e: FormEvent, finalSubmit: boolean) => {
     e.preventDefault();
+    if (isSupervisory) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'حسابات الإدارة والتنظيم لا يمكنها إنشاء أو تسليم مشاريع كمشاركين؛ راجع التسليمات من استوديو المنظمين.'
+          : 'Admin and organizer accounts cannot author or submit competitor deliverables; review submissions in Organizer Studio.'
+      );
+      return;
+    }
     if (!user || !emailVerified) {
       setErrorMsg(
         locale === 'ar'
@@ -560,9 +568,24 @@ function SubmissionsPageInner() {
                   : 'Create a project in Builder Workspace, then prepare your submission here.'
               }
               action={
-                <Link to="/app/builder" className={BTN_PRIMARY_CLS}>
-                  {t.sidebar.builder}
-                </Link>
+                isSupervisory ? (
+                  <Link
+                    to={effectiveRole === 'admin' ? '/app/admin' : '/app/organizer'}
+                    className={BTN_PRIMARY_CLS}
+                  >
+                    {effectiveRole === 'admin'
+                      ? locale === 'ar'
+                        ? 'لوحة الإدارة'
+                        : 'Admin Console'
+                      : locale === 'ar'
+                        ? 'استوديو المنظمين'
+                        : 'Organizer Studio'}
+                  </Link>
+                ) : (
+                  <Link to="/app/builder" className={BTN_PRIMARY_CLS}>
+                    {t.sidebar.builder}
+                  </Link>
+                )
               }
             />
           ) : (
@@ -806,14 +829,14 @@ function SubmissionsPageInner() {
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             <button
               type="submit"
-              disabled={busy || Boolean(existingSubmissionForSelectedProject)}
+              disabled={busy || isSupervisory || Boolean(existingSubmissionForSelectedProject)}
               className={BTN_SECONDARY_CLS}
             >
               {locale === 'ar' ? 'حفظ المسودة' : 'Save Draft'}
             </button>
             <button
               type="button"
-              disabled={busy || Boolean(existingSubmissionForSelectedProject)}
+              disabled={busy || isSupervisory || Boolean(existingSubmissionForSelectedProject)}
               onClick={(e) => void handleSaveSubmission(e, true)}
               className={BTN_PRIMARY_CLS}
             >

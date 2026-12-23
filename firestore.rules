@@ -78,6 +78,11 @@ service cloud.firestore {
         && hasParticipantUserDoc(uid);
     }
 
+    function isAuthenticatedParticipant() {
+      return !exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('approvedRole', 'participant') == 'participant';
+    }
+
     function hasApprovedRegistrationDocData(regId, hackathonId, uid) {
       let reg = get(/databases/$(database)/documents/registrations/$(regId));
       return reg != null && isApprovedRegistrationData(reg.data, hackathonId, uid);
@@ -115,7 +120,7 @@ service cloud.firestore {
 
     function isHackathonNotClosedIfExists(hackathonId) {
       let hack = get(/databases/$(database)/documents/hackathons/$(hackathonId));
-      return hack == null || !isHackathonJudgingClosed(hack.data);
+      return hack != null && !isHackathonJudgingClosed(hack.data);
     }
 
     function isTeamOrProjectDataFreeOfCoi(docData, judgeId) {
@@ -277,22 +282,28 @@ service cloud.firestore {
 
     function isValidIdList10Bounded(listVal) {
       return listVal is list && listVal.size() <= 10 && (
-        listVal.size() == 0 ||
-        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
+        listVal.size() == 0 || (
+          listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$') &&
+          listVal.join('|').matches('^[a-zA-Z0-9_\\-]{1,128}(\\|[a-zA-Z0-9_\\-]{1,128})*$')
+        )
       );
     }
 
     function isValidIdList20(listVal) {
       return listVal is list && listVal.size() <= 20 && (
-        listVal.size() == 0 ||
-        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
+        listVal.size() == 0 || (
+          listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$') &&
+          listVal.join('|').matches('^[a-zA-Z0-9_\\-]{1,128}(\\|[a-zA-Z0-9_\\-]{1,128})*$')
+        )
       );
     }
 
     function isValidIdList50(listVal) {
       return listVal is list && listVal.size() <= 50 && (
-        listVal.size() == 0 ||
-        listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$')
+        listVal.size() == 0 || (
+          listVal.join(',').matches('^[a-zA-Z0-9_\\-]{1,128}(,[a-zA-Z0-9_\\-]{1,128})*$') &&
+          listVal.join('|').matches('^[a-zA-Z0-9_\\-]{1,128}(\\|[a-zA-Z0-9_\\-]{1,128})*$')
+        )
       );
     }
 
@@ -351,38 +362,52 @@ service cloud.firestore {
         && isValidRubricWeightSum(rubric, rubric.size());
     }
 
-    function isValidProjectTask(t, all, st) {
+    function isValidProjectTask(t, all) {
       return t.keys().hasOnly(all)
-        && t.status in st
-        && (t.id + t.title).size() >= 2
-        && t.values().join('').size() <= 479;
+        && t.title.matches('^[\\s\\S]{1,140}$')
+        && (t.id + '|' + t.status + '|' + t.get('assigneeName', '') + t.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$');
+    }
+
+    function isValidProjectTaskBlock5(t0, t1, t2, t3, t4, all) {
+      return t0.keys().hasOnly(all)
+        && t0.title.matches('^[\\s\\S]{1,140}$')
+        && (t0.id + '|' + t0.status + '|' + t0.get('assigneeName', '') + t0.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$')
+        && t1.keys().hasOnly(all)
+        && t1.title.matches('^[\\s\\S]{1,140}$')
+        && (t1.id + '|' + t1.status + '|' + t1.get('assigneeName', '') + t1.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$')
+        && t2.keys().hasOnly(all)
+        && t2.title.matches('^[\\s\\S]{1,140}$')
+        && (t2.id + '|' + t2.status + '|' + t2.get('assigneeName', '') + t2.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$')
+        && t3.keys().hasOnly(all)
+        && t3.title.matches('^[\\s\\S]{1,140}$')
+        && (t3.id + '|' + t3.status + '|' + t3.get('assigneeName', '') + t3.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$')
+        && t4.keys().hasOnly(all)
+        && t4.title.matches('^[\\s\\S]{1,140}$')
+        && (t4.id + '|' + t4.status + '|' + t4.get('assigneeName', '') + t4.get('dueDate', '')).matches('^[a-zA-Z0-9_\\-]{1,128}\\|(todo|in_progress|done)\\|[\\s\\S]{0,200}$');
+    }
+
+    function isValidProjectTaskTail(tasks, n, base, all) {
+      return isValidProjectTask(tasks[base], all)
+        && (n <= base + 1 || isValidProjectTask(tasks[base + 1], all))
+        && (n <= base + 2 || isValidProjectTask(tasks[base + 2], all))
+        && (n <= base + 3 || isValidProjectTask(tasks[base + 3], all));
     }
 
     function isValidProjectTaskList(tasks) {
       let all = ['id', 'title', 'assigneeName', 'status', 'dueDate'];
-      let st = ['todo', 'in_progress', 'done'];
       let n = tasks.size();
-      return tasks is list && n <= 15 && (
+      return tasks is list && (
         n == 0 || (
-          isValidProjectTask(tasks[0], all, st)
-          && (n <= 1 || isValidProjectTask(tasks[1], all, st))
-          && (n <= 2 || isValidProjectTask(tasks[2], all, st))
-          && (n <= 3 || isValidProjectTask(tasks[3], all, st))
-          && (n <= 4 || isValidProjectTask(tasks[4], all, st))
-          && (n <= 5 || (
-            isValidProjectTask(tasks[5], all, st)
-            && (n <= 6 || isValidProjectTask(tasks[6], all, st))
-            && (n <= 7 || isValidProjectTask(tasks[7], all, st))
-            && (n <= 8 || isValidProjectTask(tasks[8], all, st))
-            && (n <= 9 || isValidProjectTask(tasks[9], all, st))
-          ))
-          && (n <= 10 || (
-            isValidProjectTask(tasks[10], all, st)
-            && (n <= 11 || isValidProjectTask(tasks[11], all, st))
-            && (n <= 12 || isValidProjectTask(tasks[12], all, st))
-            && (n <= 13 || isValidProjectTask(tasks[13], all, st))
-            && (n <= 14 || isValidProjectTask(tasks[14], all, st))
-          ))
+          n == 15 ? (
+            isValidProjectTaskBlock5(tasks[0], tasks[1], tasks[2], tasks[3], tasks[4], all) &&
+            isValidProjectTaskBlock5(tasks[5], tasks[6], tasks[7], tasks[8], tasks[9], all) &&
+            isValidProjectTaskBlock5(tasks[10], tasks[11], tasks[12], tasks[13], tasks[14], all)
+          ) : (
+            n <= 15 &&
+            (n >= 5 ? isValidProjectTaskBlock5(tasks[0], tasks[1], tasks[2], tasks[3], tasks[4], all) : isValidProjectTaskTail(tasks, n, 0, all)) &&
+            (n <= 5 || (n >= 10 ? isValidProjectTaskBlock5(tasks[5], tasks[6], tasks[7], tasks[8], tasks[9], all) : isValidProjectTaskTail(tasks, n, 5, all))) &&
+            (n <= 10 || isValidProjectTaskTail(tasks, n, 10, all))
+          )
         )
       );
     }
@@ -665,7 +690,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
         && isStrMaxLen(data.get('description', ''), 600)
         && isValidId(data.leaderId)
-        && isValidIdList10(data.memberIds)
+        && data.memberIds is list && data.memberIds.size() >= 1 && isValidIdList10Bounded(data.memberIds)
         && (!('memberNames' in data) || isValidStringList10(data.memberNames, 100))
         && (!('lookingForRoles' in data) || isValidStringList6(data.lookingForRoles, 60))
         && isStrMaxLen(data.get('track', ''), 100)
@@ -707,6 +732,11 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidProjectScalars(data) {
+      return (data.status + '|' + data.title).matches('^(ideation|building|submitted)\\|[\\s\\S]{2,140}$')
+        && (data.get('problemStatement', '') + data.get('proposedSolution', '') + data.get('targetUsers', '') + data.get('notes', '') + data.get('aiMentorApprovedSummary', '')).size() <= 18000;
+    }
+
     function isValidProject(data) {
       return data.keys().hasOnly([
           'id', 'hackathonId', 'organizerId', 'teamId', 'ownerId', 'memberIds', 'memberNames',
@@ -714,21 +744,10 @@ service cloud.firestore {
           'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
           'status', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.id)
-        && isValidId(data.hackathonId)
-        && isValidId(data.organizerId)
-        && isValidId(data.teamId)
-        && isValidId(data.ownerId)
-        && isValidIdList10Bounded(data.memberIds)
-        && (!('memberNames' in data) || isValidStringList10(data.memberNames, 100))
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
-        && (data.get('problemStatement', '') + data.get('proposedSolution', '') + data.get('targetUsers', '') + data.get('notes', '') + data.get('aiMentorApprovedSummary', '')).size() <= 18000
-        && (!('technologies' in data) || isValidStringList15(data.technologies, 60))
-        && (!('roadmap' in data) || isValidStringList20(data.roadmap, 250))
-        && (!('tasks' in data) || isValidProjectTaskList(data.tasks))
-        && data.status in ['ideation', 'building', 'submitted']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidProjectScalars(data)
+        && (!('technologies' in data) || (data.technologies.size() <= 15 && data.technologies.join('').size() <= 900))
+        && (!('roadmap' in data) || (data.roadmap.size() <= 20 && data.roadmap.join('').size() <= 5000))
+        && (!('tasks' in data) || isValidProjectTaskList(data.tasks));
     }
 
     function isValidSubmission(data) {
@@ -1043,9 +1062,15 @@ service cloud.firestore {
           'hackathon_created_draft', 'hackathon_created_published', 'hackathon_created_judging', 'hackathon_created_completed',
           'hackathon_updated_draft', 'hackathon_updated_published', 'hackathon_updated_judging', 'hackathon_updated_completed',
           'results_published', 'registration_approved', 'registration_rejected', 'registration_withdrawn',
-          'sponsor_approved', 'sponsor_rejected', 'role_approved'
+          'sponsor_approved', 'sponsor_rejected', 'role_approved', 'role_updated', 'role_revoked',
+          'project_updated', 'project_deleted', 'team_updated', 'team_member_added',
+          'team_member_removed', 'team_deleted', 'submission_moderated', 'submission_deleted',
+          'judge_assignment_deleted'
         ]
-        && data.targetCollection in ['hackathons', 'hackathonResults', 'registrations', 'sponsors', 'users']
+        && data.targetCollection in [
+          'hackathons', 'hackathonResults', 'registrations', 'sponsors', 'users',
+          'projects', 'teams', 'submissions', 'judgeAssignments'
+        ]
         && isValidCompositeId(data.targetId)
         && isStrMaxLen(data.get('hackathonId', ''), 128)
         && isStrMaxLen(data.get('details', ''), 1000)
@@ -1148,12 +1173,10 @@ service cloud.firestore {
           && isValidUserPrivateInfo(incoming())
           && incoming().uid == existing().uid
           && incoming().updatedAt == request.time
-          && (
-            isAdmin() ||
-            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
-              'email', 'notificationsEnabled', 'aiCloudConsent', 'preferredLocale', 'updatedAt'
-            ]))
-          );
+          && isOwner(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'notificationsEnabled', 'aiCloudConsent', 'preferredLocale', 'updatedAt'
+          ]);
         allow delete: if isValidId(docId) && isAdmin();
       }
     }
@@ -1232,11 +1255,12 @@ service cloud.firestore {
           ) ||
           (
             isAdmin() &&
-            incoming().resultsPublished == existing().resultsPublished
+            incoming().resultsPublished == existing().resultsPublished &&
+            (!(existing().status in ['judging', 'completed']) || incoming().status != 'draft')
           )
         );
       allow delete: if isValidId(hackathonId) && !isHackathonJudgingClosed(existing()) && (
-        isAdmin() ||
+        (isAdmin() && existing().status in ['draft', 'published']) ||
         (isApprovedOrganizerOrAdmin() && existing().organizerId == request.auth.uid && existing().status == 'draft')
       );
     }
@@ -1304,10 +1328,11 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isValidRegistration(incoming())
         && (
-          isAdmin() ||
+          (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
           (
             isApprovedOrganizerOrAdmin() &&
             existing().organizerId == request.auth.uid &&
+            isHackathonNotClosedIfExists(existing().hackathonId) &&
             incoming().status in ['approved', 'rejected'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
@@ -1337,7 +1362,7 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidCompositeId(registrationId) && (
-        isAdmin() ||
+        (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
         (isVerifiedUser() && existing().userId == request.auth.uid && existing().status in ['pending', 'withdrawn'])
       );
     }
@@ -1429,24 +1454,26 @@ service cloud.firestore {
         );
     }
 
+    function hasLinkedProjectAfterForTeam(teamId, addedList) {
+      let projAfter = getAfter(/databases/$(database)/documents/projects/$(addedList[0]));
+      return addedList.size() == 1 && projAfter != null && projAfter.data.teamId == teamId;
+    }
+
     function isValidTeamProjectLinkUpdate(teamId, newData, oldData) {
       let oldIds = oldData.get('linkedProjectIds', []);
       let newIds = newData.get('linkedProjectIds', []);
-      let added = newIds.removeAll(oldIds);
-      let removed = oldIds.removeAll(newIds);
       return request.auth.uid in oldData.memberIds
         && newData.diff(oldData).affectedKeys().hasOnly(['linkedProjectIds', 'updatedAt'])
         && (
           (
-            added.size() == 1 &&
-            removed.size() == 0 &&
-            existsAfter(/databases/$(database)/documents/projects/$(added[0])) &&
-            getAfter(/databases/$(database)/documents/projects/$(added[0])).data.teamId == teamId
+            newIds.size() == oldIds.size() + 1 &&
+            newIds.hasAll(oldIds) &&
+            hasLinkedProjectAfterForTeam(teamId, newIds.removeAll(oldIds))
           ) ||
           (
-            removed.size() == 1 &&
-            added.size() == 0 &&
-            !existsAfter(/databases/$(database)/documents/projects/$(removed[0]))
+            oldIds.size() == newIds.size() + 1 &&
+            oldIds.hasAll(newIds) &&
+            !existsAfter(/databases/$(database)/documents/projects/$(oldIds.removeAll(newIds)[0]))
           )
         );
     }
@@ -1497,12 +1524,78 @@ service cloud.firestore {
         ));
     }
 
+    function isAdminTeamRosterAddValid(teamId, newData, oldData) {
+      let added = newData.memberIds.removeAll(oldData.memberIds);
+      let removed = oldData.memberIds.removeAll(newData.memberIds);
+      let hackPath = /databases/$(database)/documents/hackathons/$(oldData.hackathonId);
+      return added.size() == 1
+        && removed.size() == 0
+        && added[0] in newData.memberIds
+        && !(added[0] in oldData.memberIds)
+        && isApprovedParticipant(added[0])
+        && !exists(/databases/$(database)/documents/teams/$(teamId)/members/$(added[0]))
+        && exists(hackPath)
+        && newData.memberIds.size() <= get(hackPath).data.maxTeamSize
+        && existsAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(added[0]))
+        && isValidJoinMemberNamesOnJoin(newData, oldData);
+    }
+
+    function isAdminTeamRosterRemoveValid(teamId, newData, oldData) {
+      return oldData.memberIds.hasAll(newData.memberIds)
+        && newData.memberIds.size() < oldData.memberIds.size()
+        && allRemovedTeamMemberDocsDeleted(teamId, newData, oldData)
+        && (
+          !('memberNames' in newData) ||
+          (
+            newData.memberNames is list &&
+            newData.memberNames.size() <= newData.memberIds.size() &&
+            (!('memberNames' in oldData) || oldData.memberNames.hasAll(newData.memberNames))
+          )
+        );
+    }
+
+    function isAdminTeamLinkCleanupValid(newData, oldData, fieldName, targetCollection) {
+      let oldIds = oldData.get(fieldName, []);
+      let newIds = newData.get(fieldName, []);
+      return oldIds.size() == newIds.size() + 1
+        && oldIds.hasAll(newIds)
+        && !existsAfter(/databases/$(database)/documents/$(targetCollection)/$(oldIds.removeAll(newIds)[0]));
+    }
+
+    function canAdminUpdateTeam(teamId, newData, oldData, changed) {
+      return isAdmin()
+        && (
+          changed.hasOnly(['name', 'description', 'lookingForRoles', 'track', 'updatedAt']) ||
+          (
+            oldData.status == 'forming' &&
+            changed.hasOnly(['memberIds', 'memberNames', 'updatedAt']) &&
+            oldData.leaderId in newData.memberIds &&
+            (
+              isAdminTeamRosterAddValid(teamId, newData, oldData) ||
+              isAdminTeamRosterRemoveValid(teamId, newData, oldData)
+            )
+          )
+        );
+    }
+
+    function isTeamHackathonNotClosed(teamId) {
+      let teamPath = /databases/$(database)/documents/teams/$(teamId);
+      return exists(teamPath) && isHackathonNotClosedIfExists(get(teamPath).data.hackathonId);
+    }
+
     function canDeleteTeam(teamId) {
       let teamData = existing();
       return isValidId(teamId) && (
-        isAdmin() ||
+        (
+          isAdmin() &&
+          isHackathonNotClosedIfExists(teamData.hackathonId) &&
+          teamData.status == 'forming' &&
+          teamData.get('linkedProjectIds', []).size() == 0 &&
+          teamData.get('linkedSubmissionIds', []).size() == 0
+        ) ||
         (
           isVerifiedUser() &&
+          isHackathonNotClosedIfExists(teamData.hackathonId) &&
           teamData.leaderId == request.auth.uid &&
           teamData.status == 'forming' &&
           teamData.get('linkedSubmissionIds', []).size() == 0 &&
@@ -1514,6 +1607,7 @@ service cloud.firestore {
     function canUpdateTeam(teamId) {
       let newData = request.resource.data;
       let oldData = resource.data;
+      let changed = newData.diff(oldData).affectedKeys();
       return isValidId(teamId)
         && isVerifiedUser()
         && newData.id == oldData.id
@@ -1522,39 +1616,48 @@ service cloud.firestore {
         && newData.leaderId == oldData.leaderId
         && newData.createdAt == oldData.createdAt
         && newData.updatedAt == request.time
-        && isValidTeam(newData)
+        && isHackathonNotClosedIfExists(oldData.hackathonId)
         && (
-          isAdmin() ||
-          (
-            oldData.leaderId == request.auth.uid &&
-            newData.diff(oldData).affectedKeys().hasOnly(['name', 'description', 'lookingForRoles', 'track', 'status', 'updatedAt']) &&
+          changed.hasOnly(['linkedProjectIds', 'updatedAt']) ? (
+            isValidIdList10Bounded(newData.get('linkedProjectIds', [])) &&
+            (isValidTeamProjectLinkUpdate(teamId, newData, oldData) || (isAdmin() && isAdminTeamLinkCleanupValid(newData, oldData, 'linkedProjectIds', 'projects')))
+          ) : changed.hasOnly(['linkedSubmissionIds', 'updatedAt']) ? (
+            isValidIdList10Bounded(newData.get('linkedSubmissionIds', [])) &&
+            (isValidTeamSubmissionLinkUpdate(teamId, newData, oldData) || (isAdmin() && isAdminTeamLinkCleanupValid(newData, oldData, 'linkedSubmissionIds', 'submissions')))
+          ) : (
+            isValidTeam(newData) &&
             (
-              newData.status == oldData.status ||
-              (oldData.status == 'forming' && newData.status in ['locked', 'submitted']) ||
-              (oldData.status == 'locked' && newData.status == 'submitted')
-            )
-          ) ||
-          (
-            oldData.leaderId == request.auth.uid &&
-            oldData.status == 'forming' &&
-            newData.diff(oldData).affectedKeys().hasOnly(['memberIds', 'memberNames', 'updatedAt']) &&
-            oldData.memberIds.hasAll(newData.memberIds) &&
-            newData.memberIds.size() < oldData.memberIds.size() &&
-            oldData.leaderId in newData.memberIds &&
-            allRemovedTeamMemberDocsDeleted(teamId, newData, oldData) &&
-            (
-              !('memberNames' in newData) ||
+              canAdminUpdateTeam(teamId, newData, oldData, changed) ||
               (
-                newData.memberNames is list &&
-                newData.memberNames.size() <= newData.memberIds.size() &&
-                (!('memberNames' in oldData) || oldData.memberNames.hasAll(newData.memberNames))
-              )
+                oldData.leaderId == request.auth.uid && (
+                  changed.hasOnly(['name', 'description', 'lookingForRoles', 'track', 'status', 'updatedAt']) ? (
+                    newData.status == oldData.status ||
+                    (oldData.status == 'forming' && newData.status in ['locked', 'submitted']) ||
+                    (oldData.status == 'locked' && newData.status == 'submitted')
+                  ) : (
+                    oldData.status == 'forming' &&
+                    changed.hasOnly(['memberIds', 'memberNames', 'updatedAt']) &&
+                    oldData.memberIds.hasAll(newData.memberIds) &&
+                    newData.memberIds.size() < oldData.memberIds.size() &&
+                    oldData.leaderId in newData.memberIds &&
+                    allRemovedTeamMemberDocsDeleted(teamId, newData, oldData) &&
+                    (
+                      !('memberNames' in newData) ||
+                      (
+                        newData.memberNames is list &&
+                        newData.memberNames.size() <= newData.memberIds.size() &&
+                        (!('memberNames' in oldData) || oldData.memberNames.hasAll(newData.memberNames))
+                      )
+                    )
+                  )
+                )
+              ) ||
+              (oldData.status == 'forming' && changed.hasOnly(['memberIds', 'memberNames', 'updatedAt']) && (
+                canLeaveTeam(teamId, newData, oldData) ||
+                canJoinTeamViaClaim(teamId, newData, oldData)
+              ))
             )
-          ) ||
-          isValidTeamProjectLinkUpdate(teamId, newData, oldData) ||
-          isValidTeamSubmissionLinkUpdate(teamId, newData, oldData) ||
-          canJoinTeamViaClaim(teamId, newData, oldData) ||
-          canLeaveTeam(teamId, newData, oldData)
+          )
         );
     }
 
@@ -1574,17 +1677,41 @@ service cloud.firestore {
         );
     }
 
+    function canAdminAddTeamMemberWithHack(teamData, data, memberId, hack) {
+      return hack != null
+        && !isHackathonJudgingClosed(hack.data)
+        && teamData.memberIds.size() <= hack.data.maxTeamSize
+        && isValidNewMemberTeamState(teamData, data, memberId);
+    }
+
+    function canAdminAddTeamMemberDoc(teamData, data, memberId) {
+      return isAdmin()
+        && teamData.status == 'forming'
+        && isApprovedParticipant(memberId)
+        && canAdminAddTeamMemberWithHack(
+          teamData,
+          data,
+          memberId,
+          get(/databases/$(database)/documents/hackathons/$(teamData.hackathonId))
+        );
+    }
+
     function canCreateTeamMember(teamId, memberId) {
       let data = request.resource.data;
       let teamPath = /databases/$(database)/documents/teams/$(teamId);
       return isValidId(memberId)
         && isVerifiedUser()
         && data.uid == memberId
-        && memberId == request.auth.uid
         && data.joinedAt == request.time
         && isValidTeamMember(data)
         && existsAfter(teamPath)
-        && isValidNewMemberTeamState(getAfter(teamPath).data, data, memberId);
+        && (
+          (
+            memberId == request.auth.uid &&
+            isValidNewMemberTeamState(getAfter(teamPath).data, data, memberId)
+          ) ||
+          canAdminAddTeamMemberDoc(getAfter(teamPath).data, data, memberId)
+        );
     }
 
     function canReadTeamSubdoc(teamId) {
@@ -1621,6 +1748,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/hackathons/$(incoming().hackathonId))
+        && !isHackathonJudgingClosed(get(/databases/$(database)/documents/hackathons/$(incoming().hackathonId)).data)
         && get(/databases/$(database)/documents/hackathons/$(incoming().hackathonId)).data.organizerId == incoming().organizerId
         && (
           ('registrationId' in incoming() && hasApprovedRegistrationDoc(incoming().registrationId, incoming().hackathonId, request.auth.uid)) ||
@@ -1691,11 +1819,13 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (!('expiresAt' in incoming()) || (incoming().expiresAt is timestamp && incoming().expiresAt > request.time))
           && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+          && isHackathonNotClosedIfExists(getAfter(/databases/$(database)/documents/teams/$(teamId)).data.hackathonId)
           && getAfter(/databases/$(database)/documents/teams/$(teamId)).data.leaderId == request.auth.uid
           && hasValidAfterTeamJoinCode(incoming().verifierHash);
         allow update: if isValidId(docId)
           && docId == 'joinCode'
           && isVerifiedUser()
+          && isTeamHackathonNotClosed(teamId)
           && incoming().keys().hasAll(['verifierHash', 'leaderId', 'active', 'updatedAt'])
           && incoming().keys().hasOnly(['verifierHash', 'leaderId', 'active', 'updatedAt', 'expiresAt'])
           && isValidSha256Hex(incoming().verifierHash)
@@ -1703,7 +1833,9 @@ service cloud.firestore {
           && incoming().active is bool
           && incoming().updatedAt == request.time
           && canUpdateTeamJoinCodeDocs(incoming(), existing());
-        allow delete: if isValidId(docId) && (isAdmin() || (isVerifiedUser() && existing().leaderId == request.auth.uid));
+        allow delete: if isValidId(docId)
+          && isTeamHackathonNotClosed(teamId)
+          && (isAdmin() || (isVerifiedUser() && existing().leaderId == request.auth.uid));
       }
 
       match /joinClaims/{claimUid} {
@@ -1772,6 +1904,7 @@ service cloud.firestore {
             && data.presentedAt == request.time
             && data.mode in ['join_code', 'invitation']
             && exists(teamPath)
+            && isHackathonNotClosedIfExists(get(teamPath).data.hackathonId)
             && hasValidClaimTeamAndRegistration(data, get(teamPath).data)
             && request.auth.uid in getAfter(teamPath).data.memberIds
             && (
@@ -1783,13 +1916,17 @@ service cloud.firestore {
 
         allow read: if false;
         allow create, update: if canWriteJoinClaim();
-        allow delete: if isValidId(claimUid) && (isAdmin() || (isVerifiedUser() && isOwner(claimUid)));
+        allow delete: if isValidId(claimUid)
+          && isTeamHackathonNotClosed(teamId)
+          && (isAdmin() || (isVerifiedUser() && isOwner(claimUid)));
       }
 
       match /members/{memberId} {
         function canUpdateMemberWithTeam(memberId, newData, oldData) {
           let teamPath = /databases/$(database)/documents/teams/$(teamId);
-          return exists(teamPath) && canUpdateMemberTeamData(memberId, newData, oldData, get(teamPath).data);
+          return exists(teamPath)
+            && isHackathonNotClosedIfExists(get(teamPath).data.hackathonId)
+            && canUpdateMemberTeamData(memberId, newData, oldData, get(teamPath).data);
         }
 
         function canUpdateMemberTeamData(memberId, newData, oldData, team) {
@@ -1811,34 +1948,40 @@ service cloud.firestore {
           && incoming().joinedAt == existing().joinedAt
           && isValidTeamMember(incoming())
           && (
-            isAdmin() ||
+            (isAdmin() && isTeamHackathonNotClosed(teamId) && incoming().diff(existing()).affectedKeys().hasOnly(['roleInTeam', 'displayName'])) ||
             canUpdateMemberWithTeam(memberId, incoming(), existing())
           );
-        allow delete: if isValidId(memberId) && (
-          isAdmin() ||
-          (
-            isVerifiedUser() &&
-            exists(/databases/$(database)/documents/teams/$(teamId)) &&
-            (memberId == request.auth.uid || get(/databases/$(database)/documents/teams/$(teamId)).data.leaderId == request.auth.uid) &&
+        allow delete: if isValidId(memberId)
+          && isTeamHackathonNotClosed(teamId)
+          && (
+            isAdmin() ||
             (
-              !existsAfter(/databases/$(database)/documents/teams/$(teamId)) ||
-              !(memberId in getAfter(/databases/$(database)/documents/teams/$(teamId)).data.memberIds)
+              isVerifiedUser() &&
+              exists(/databases/$(database)/documents/teams/$(teamId)) &&
+              (memberId == request.auth.uid || get(/databases/$(database)/documents/teams/$(teamId)).data.leaderId == request.auth.uid) &&
+              (
+                !existsAfter(/databases/$(database)/documents/teams/$(teamId)) ||
+                !(memberId in getAfter(/databases/$(database)/documents/teams/$(teamId)).data.memberIds)
+              )
             )
-          )
-        );
+          );
       }
 
       match /resourceRefs/{refId} {
         function isValidTeamResourceRef(data) {
           return data.keys().hasAll(['id', 'teamId', 'resourceType', 'resourceId', 'updatedAt'])
             && data.keys().hasOnly(['id', 'teamId', 'resourceType', 'resourceId', 'updatedAt'])
-            && isValidId(data.id)
             && data.id == refId
-            && isValidId(data.teamId)
             && data.teamId == teamId
             && data.resourceType in ['project', 'submission']
-            && isValidId(data.resourceId)
-            && data.updatedAt is timestamp;
+            && isValidId(data.resourceId);
+        }
+
+        function canWriteTeamResourceRef() {
+          let team = get(/databases/$(database)/documents/teams/$(teamId));
+          return team != null
+            && isHackathonNotClosedIfExists(team.data.hackathonId)
+            && (request.auth.uid in team.data.memberIds || isAdmin());
         }
 
         allow get, list: if isSignedIn() && (
@@ -1848,21 +1991,17 @@ service cloud.firestore {
           && isVerifiedUser()
           && incoming().updatedAt == request.time
           && isValidTeamResourceRef(incoming())
+          && canWriteTeamResourceRef();
+        allow delete: if isValidId(refId)
+          && isTeamHackathonNotClosed(teamId)
           && (
             isAdmin() ||
             (
+              isVerifiedUser() &&
               exists(/databases/$(database)/documents/teams/$(teamId)) &&
               request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds
             )
           );
-        allow delete: if isValidId(refId) && (
-          isAdmin() ||
-          (
-            isVerifiedUser() &&
-            exists(/databases/$(database)/documents/teams/$(teamId)) &&
-            request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds
-          )
-        );
       }
     }
 
@@ -1908,9 +2047,10 @@ service cloud.firestore {
         && incoming().active == true
         && incoming().createdAt == request.time
         && (!('expiresAt' in incoming()) || (incoming().expiresAt is timestamp && incoming().expiresAt > request.time))
+        && isHackathonNotClosedIfExists(incoming().hackathonId)
         && hasValidCreatedJoinCodeRefs(incoming(), verifierHash);
       allow update: if isValidSha256Hex(verifierHash) && (
-        isAdmin() ||
+        (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
         (
           isVerifiedUser() &&
           (
@@ -1922,9 +2062,10 @@ service cloud.firestore {
         )
       );
       allow delete: if isValidSha256Hex(verifierHash) && (
-        isAdmin() ||
+        (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
         (
           isVerifiedUser() &&
+          isHackathonNotClosedIfExists(existing().hackathonId) &&
           existing().leaderId == request.auth.uid &&
           (
             !exists(/databases/$(database)/documents/teams/$(existing().teamId)) ||
@@ -1972,6 +2113,7 @@ service cloud.firestore {
         && data.createdAt == request.time
         && data.updatedAt == request.time
         && isValidTeamInvitation(data)
+        && isHackathonNotClosedIfExists(data.hackathonId)
         && exists(teamPath)
         && isValidInvitationCreateTeam(data, get(teamPath).data);
     }
@@ -1993,7 +2135,7 @@ service cloud.firestore {
         && newData.updatedAt == request.time
         && oldData.status == 'pending'
         && (
-          isAdmin() ||
+          (isAdmin() && isHackathonNotClosedIfExists(oldData.hackathonId)) ||
           (
             isApprovedParticipant(request.auth.uid) &&
             oldData.toUserId == request.auth.uid &&
@@ -2029,7 +2171,7 @@ service cloud.firestore {
       );
       allow create: if canCreateTeamInvitation(invitationId);
       allow update: if canUpdateTeamInvitation(invitationId);
-      allow delete: if isValidId(invitationId) && isAdmin();
+      allow delete: if isValidId(invitationId) && isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId);
     }
 
     // 7. Projects
@@ -2050,7 +2192,7 @@ service cloud.firestore {
 
       function canSyncProjectTeamMembership(oldData, newData) {
         let teamPath = /databases/$(database)/documents/teams/$(oldData.teamId);
-        return newData.diff(oldData).affectedKeys().hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt'])
+        return (request.auth.uid in oldData.memberIds || request.auth.uid in newData.memberIds)
           && exists(teamPath)
           && existsAfter(teamPath)
           && canSyncProjectTeamMembershipDocs(oldData, newData, get(teamPath).data, getAfter(teamPath).data);
@@ -2058,23 +2200,82 @@ service cloud.firestore {
 
       function canSyncProjectTeamMembershipDocs(oldData, newData, liveTeam, targetTeam) {
         return (request.auth.uid in liveTeam.memberIds || request.auth.uid in targetTeam.memberIds)
-          && matchesExactTeamRoster(newData, targetTeam)
           && (
             (oldData.ownerId in targetTeam.memberIds && newData.ownerId == oldData.ownerId) ||
             (!(oldData.ownerId in targetTeam.memberIds) && newData.ownerId == targetTeam.leaderId && targetTeam.leaderId in newData.memberIds)
-          );
+          )
+          && matchesExactTeamRoster(newData, targetTeam);
       }
 
       function isValidProjectCreateTeam(data, teamData) {
+        let m = data.memberIds;
+        let tm = teamData.memberIds;
         return teamData.hackathonId == data.hackathonId
           && teamData.organizerId == data.organizerId
-          && request.auth.uid in teamData.memberIds
-          && matchesExactTeamRoster(data, teamData);
+          && m.size() <= 10
+          && m.size() == tm.size()
+          && tm.toSet() == m.toSet()
+          && (!('memberNames' in data) || (data.memberNames.size() <= 10 && data.memberNames.join('').size() <= 1000));
+      }
+
+      function hasValidTeamOnProjectCreate(projectId, data) {
+        let teamPath = /databases/$(database)/documents/teams/$(data.teamId);
+        return isValidId(data.teamId)
+          && isValidProjectCreateTeam(data, get(teamPath).data)
+          && projectId in getAfter(teamPath).data.get('linkedProjectIds', []);
+      }
+
+      function canCreateProject(projectId, data) {
+        let uid = request.auth.uid;
+        let now = request.time;
+        return data.id == projectId
+          && data.ownerId == uid
+          && uid in data.memberIds
+          && data.createdAt == now
+          && data.updatedAt == now
+          && isHackathonNotClosedIfExists(data.hackathonId)
+          && hasValidTeamOnProjectCreate(projectId, data)
+          && isValidProject(data);
+      }
+
+      function canMemberUpdateProjectTeam(newData, teamPath, rosterChanged) {
+        return request.auth.uid in get(teamPath).data.memberIds
+          && (
+            !rosterChanged ||
+            (
+              request.auth.uid in getAfter(teamPath).data.memberIds &&
+              matchesExactTeamRoster(newData, getAfter(teamPath).data)
+            )
+          );
+      }
+
+      function canAdminUpdateProjectDocs(oldData, newData, teamPath, changed) {
+        return isAdmin()
+          && changed.hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt'])
+          && (newData.ownerId == oldData.ownerId || !(oldData.ownerId in newData.memberIds))
+          && exists(teamPath)
+          && existsAfter(teamPath)
+          && getAfter(teamPath).data.hackathonId == oldData.hackathonId
+          && (
+            (oldData.ownerId in getAfter(teamPath).data.memberIds && newData.ownerId == oldData.ownerId) ||
+            (!(oldData.ownerId in getAfter(teamPath).data.memberIds) && newData.ownerId == getAfter(teamPath).data.leaderId && getAfter(teamPath).data.leaderId in newData.memberIds)
+          )
+          && matchesExactTeamRoster(newData, getAfter(teamPath).data);
+      }
+
+      function isValidProjectUpdateContent(oldData, newData, changed) {
+        return isValidProjectScalars(newData)
+          && (!('memberIds' in changed) || isValidIdList10Bounded(newData.memberIds))
+          && (!('memberNames' in changed) || !('memberNames' in newData) || isValidStringList10(newData.memberNames, 100))
+          && (!('technologies' in changed) || !('technologies' in newData) || isValidStringList15(newData.technologies, 60))
+          && (!('roadmap' in changed) || !('roadmap' in newData) || isValidStringList20(newData.roadmap, 250))
+          && (!('tasks' in changed) || !('tasks' in newData) || isValidProjectTaskList(newData.tasks));
       }
 
       function isValidProjectUpdate() {
         let newData = request.resource.data;
         let oldData = resource.data;
+        let changed = newData.diff(oldData).affectedKeys();
         let teamPath = /databases/$(database)/documents/teams/$(oldData.teamId);
         return newData.id == oldData.id
           && newData.hackathonId == oldData.hackathonId
@@ -2082,28 +2283,38 @@ service cloud.firestore {
           && newData.teamId == oldData.teamId
           && newData.createdAt == oldData.createdAt
           && newData.updatedAt == request.time
-          && isValidProject(newData)
+          && isHackathonNotClosedIfExists(oldData.hackathonId)
           && (
-            isAdmin() ||
-            canSyncProjectTeamMembership(oldData, newData) ||
-            (
+            changed.hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt']) ? (
+              newData.memberIds is list &&
+              isValidIdList10Bounded(newData.memberIds) &&
+              (!('memberNames' in newData) || isValidStringList10(newData.memberNames, 100)) &&
+              isValidId(newData.ownerId) &&
+              (canAdminUpdateProjectDocs(oldData, newData, teamPath, changed) || canSyncProjectTeamMembership(oldData, newData))
+            ) : (
               newData.ownerId == oldData.ownerId &&
-              request.auth.uid in oldData.memberIds &&
-              newData.diff(oldData).affectedKeys().hasOnly([
-                'title', 'problemStatement', 'proposedSolution', 'targetUsers',
-                'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
-                'memberIds', 'memberNames', 'status', 'updatedAt'
-              ]) &&
-              exists(teamPath) &&
-              request.auth.uid in get(teamPath).data.memberIds &&
+              oldData.status != 'submitted' &&
               (
-                !existsAfter(teamPath) ||
-                request.auth.uid in getAfter(teamPath).data.memberIds
+                (
+                  changed.hasOnly([
+                    'title', 'problemStatement', 'proposedSolution', 'targetUsers',
+                    'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
+                    'status', 'updatedAt'
+                  ]) &&
+                  isAdmin() &&
+                  newData.status != 'submitted'
+                ) ||
+                (
+                  request.auth.uid in oldData.memberIds &&
+                  changed.hasOnly([
+                    'title', 'problemStatement', 'proposedSolution', 'targetUsers',
+                    'technologies', 'roadmap', 'tasks', 'notes', 'aiMentorApprovedSummary',
+                    'memberIds', 'memberNames', 'status', 'updatedAt'
+                  ]) &&
+                  canMemberUpdateProjectTeam(newData, teamPath, changed.hasAny(['memberIds', 'memberNames']))
+                )
               ) &&
-              (
-                !newData.diff(oldData).affectedKeys().hasAny(['memberIds', 'memberNames']) ||
-                matchesExactTeamRoster(newData, getAfter(teamPath).data)
-              )
+              isValidProjectUpdateContent(oldData, newData, changed)
             )
           );
       }
@@ -2123,24 +2334,24 @@ service cloud.firestore {
       );
       allow create: if isValidId(projectId)
         && isVerifiedUser()
-        && isApprovedParticipant(request.auth.uid)
-        && incoming().id == projectId
-        && incoming().ownerId == request.auth.uid
-        && request.auth.uid in incoming().memberIds
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && isValidProject(incoming())
-        && exists(/databases/$(database)/documents/teams/$(incoming().teamId))
-        && isValidProjectCreateTeam(incoming(), get(/databases/$(database)/documents/teams/$(incoming().teamId)).data)
-        && existsAfter(/databases/$(database)/documents/teams/$(incoming().teamId))
-        && projectId in getAfter(/databases/$(database)/documents/teams/$(incoming().teamId)).data.get('linkedProjectIds', []);
+        && isAuthenticatedParticipant()
+        && canCreateProject(projectId, incoming());
       allow update: if isValidId(projectId)
         && isVerifiedUser()
         && isValidProjectUpdate();
       allow delete: if isValidId(projectId) && (
-        isAdmin() ||
+        (
+          isAdmin() &&
+          isHackathonNotClosedIfExists(existing().hackathonId) &&
+          existing().status != 'submitted' &&
+          (
+            !existsAfter(/databases/$(database)/documents/teams/$(existing().teamId)) ||
+            !(projectId in getAfter(/databases/$(database)/documents/teams/$(existing().teamId)).data.get('linkedProjectIds', []))
+          )
+        ) ||
         (
           isVerifiedUser() &&
+          isHackathonNotClosedIfExists(existing().hackathonId) &&
           existing().ownerId == request.auth.uid &&
           request.auth.uid in existing().memberIds &&
           exists(/databases/$(database)/documents/teams/$(existing().teamId)) &&
@@ -2173,8 +2384,10 @@ service cloud.firestore {
       function canSyncSubmissionTeamMembership(oldData, newData) {
         let teamPath = /databases/$(database)/documents/teams/$(oldData.teamId);
         return newData.diff(oldData).affectedKeys().hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt'])
+          && isHackathonNotClosedIfExists(oldData.hackathonId)
           && exists(teamPath)
           && existsAfter(teamPath)
+          && getAfter(teamPath).data.hackathonId == oldData.hackathonId
           && canSyncSubmissionTeamMembershipDocs(oldData, newData, get(teamPath).data, getAfter(teamPath).data);
       }
 
@@ -2239,6 +2452,67 @@ service cloud.firestore {
           && submissionId in getAfter(/databases/$(database)/documents/teams/$(data.teamId)).data.get('linkedSubmissionIds', []);
       }
 
+      function isAdminSubmissionEditAllowed(oldData, newData, changed, hackStatus) {
+        return (oldData.status != 'draft' || newData.status == 'draft')
+          && (!(oldData.status in ['under_review', 'evaluated']) || (newData.status != 'draft' && changed.hasOnly(['status', 'track', 'updatedAt'])))
+          && (
+            !(hackStatus in ['judging', 'completed']) ||
+            (
+              newData.status != 'draft' &&
+              (oldData.status != 'evaluated' || newData.status == 'evaluated') &&
+              changed.hasOnly(['status', 'track', 'updatedAt'])
+            )
+          );
+      }
+
+      function canAdminUpdateSubmissionWithHack(oldData, newData, changed, hackDoc) {
+        let teamPath = /databases/$(database)/documents/teams/$(oldData.teamId);
+        return hackDoc != null
+          && !isHackathonJudgingClosed(hackDoc.data)
+          && (
+            (
+              newData.ownerId == oldData.ownerId &&
+              isAdminSubmissionEditAllowed(oldData, newData, changed, hackDoc.data.status) &&
+              changed.hasOnly([
+                'title', 'shortDescription', 'fullDescription', 'problemStatement',
+                'proposedSolution', 'technologies', 'githubUrl', 'demoUrl',
+                'videoUrl', 'screenshotUrls', 'track', 'status', 'updatedAt'
+              ]) &&
+              (
+                changed.hasOnly(['status', 'track', 'updatedAt'])
+                  ? (newData.status in ['draft', 'submitted', 'under_review', 'evaluated'] && isStrMaxLen(newData.get('track', ''), 100))
+                  : isValidSubmission(newData)
+              )
+            ) ||
+            (
+              changed.hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt']) &&
+              newData.memberIds is list &&
+              isValidIdList10Bounded(newData.memberIds) &&
+              (!('memberNames' in newData) || isValidStringList10(newData.memberNames, 100)) &&
+              isValidId(newData.ownerId) &&
+              exists(teamPath) &&
+              existsAfter(teamPath) &&
+              getAfter(teamPath).data.hackathonId == oldData.hackathonId &&
+              matchesExactSubmissionTeamRoster(newData, getAfter(teamPath).data) &&
+              (
+                (oldData.ownerId in getAfter(teamPath).data.memberIds && newData.ownerId == oldData.ownerId) ||
+                (!(oldData.ownerId in getAfter(teamPath).data.memberIds) && newData.ownerId == getAfter(teamPath).data.leaderId && getAfter(teamPath).data.leaderId in newData.memberIds)
+              )
+            )
+          );
+      }
+
+      function canAdminUpdateSubmissionDocs(oldData, newData, changed) {
+        return isAdmin()
+          && !changed.hasAny(['assignedJudgeIds', 'submittedAt'])
+          && canAdminUpdateSubmissionWithHack(
+            oldData,
+            newData,
+            changed,
+            get(/databases/$(database)/documents/hackathons/$(oldData.hackathonId))
+          );
+      }
+
       function canUpdateSubmission() {
         let newData = request.resource.data;
         let oldData = resource.data;
@@ -2254,13 +2528,15 @@ service cloud.firestore {
           && newData.createdAt == oldData.createdAt
           && newData.updatedAt == request.time
           && (
-            ((isAdmin() && isHackathonNotClosedIfExists(oldData.hackathonId)) && isValidSubmission(newData)) ||
-            canSyncSubmissionTeamMembership(oldData, newData) ||
+            canAdminUpdateSubmissionDocs(oldData, newData, changed) ||
+            (changed.hasOnly(['memberIds', 'memberNames', 'ownerId', 'updatedAt']) && canSyncSubmissionTeamMembership(oldData, newData)) ||
             (
               newData.ownerId == oldData.ownerId &&
               oldData.organizerId == uid &&
-              newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+              changed.hasOnly(['status', 'updatedAt']) &&
               newData.status in ['draft', 'submitted', 'under_review', 'evaluated'] &&
+              (!(oldData.status in ['under_review', 'evaluated']) || newData.status != 'draft') &&
+              (oldData.status != 'draft' || newData.status == 'draft') &&
               isApprovedOrganizerOrAdmin() &&
               isHackathonOpenForJudging(oldData.hackathonId)
             ) ||
@@ -2314,7 +2590,17 @@ service cloud.firestore {
       );
       allow create: if canCreateSubmission();
       allow update: if canUpdateSubmission();
-      allow delete: if isValidId(submissionId) && isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId);
+      allow delete: if isValidId(submissionId)
+        && isAdmin()
+        && existing().status in ['draft', 'submitted']
+        && isHackathonNotClosedIfExists(existing().hackathonId)
+        && get(/databases/$(database)/documents/hackathons/$(existing().hackathonId)).data.status in ['draft', 'published']
+        && get(/databases/$(database)/documents/hackathons/$(existing().hackathonId)).data.resultsPublished != true
+        && !exists(/databases/$(database)/documents/hackathonResults/$(existing().hackathonId)/entries/$(submissionId))
+        && (
+          !existsAfter(/databases/$(database)/documents/teams/$(existing().teamId)) ||
+          !(submissionId in getAfter(/databases/$(database)/documents/teams/$(existing().teamId)).data.get('linkedSubmissionIds', []))
+        );
     }
 
     // 9. Judge Assignments & Per-Submission Targets (/targets/{submissionId})
@@ -2373,7 +2659,8 @@ service cloud.firestore {
         && (
           (
             isAdmin() &&
-            incoming().get('assignmentVersion', 'v1_legacy') == 'v2_targets'
+            incoming().get('assignmentVersion', 'v1_legacy') == 'v2_targets' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['assignedSubmissionIds', 'assignmentVersion', 'updatedAt'])
           ) ||
           (
             isApprovedOrganizerOrAdmin() &&
@@ -2562,12 +2849,17 @@ service cloud.firestore {
         allow delete: if isValidCompositeId(assignmentId)
           && isValidId(submissionId)
           && existing().conflictDeclared == false
-          && existing().status != 'conflict'
+          && !(existing().status in ['conflict', 'under_review', 'completed'])
           && (
             (isAdmin() && isHackathonNotClosedIfExists(existing().hackathonId)) ||
             (isApprovedOrganizerOrAdmin() && existing().organizerId == request.auth.uid && isHackathonOpenForJudging(existing().hackathonId))
           );
       }
+    }
+
+    // 9b. Admin-only collectionGroup read for global judging oversight targets (eliminates N+1)
+    match /{path=**}/targets/{submissionId} {
+      allow list: if isSignedIn() && isAdmin();
     }
 
     // 10. Evaluations (Normalized subcollection /criteria/{criterionId} + v2_targets + live COI + draft -> finalizing -> submitted)
@@ -2741,19 +3033,7 @@ service cloud.firestore {
           );
       }
 
-      function canAdminUpdateEvaluation() {
-        let data = request.resource.data;
-        let old = resource.data;
-        return isHackathonNotClosedIfExists(old.hackathonId)
-          && data.id == old.id
-          && data.hackathonId == old.hackathonId
-          && data.organizerId == old.organizerId
-          && data.submissionId == old.submissionId
-          && data.judgeId == old.judgeId
-          && data.createdAt == old.createdAt
-          && data.updatedAt == request.time
-          && isValidEvaluation(data);
-      }
+
 
       function canCreateEvaluationScalars(evaluationId, data) {
         let uid = request.auth.uid;
@@ -2782,18 +3062,11 @@ service cloud.firestore {
         && canCreateEvaluationDocs(incoming());
       allow update: if isValidCompositeId(evaluationId)
         && isVerifiedUser()
-        && (
-          (
-            existing().judgeId == request.auth.uid &&
-            existing().status in ['draft', 'finalizing'] &&
-            canJudgeUpdateEvaluationCore() &&
-            canJudgeUpdateOpenHackathonEvaluation(evaluationId, existing().hackathonId, incoming())
-          ) ||
-          (existing().judgeId != request.auth.uid && isAdmin() && canAdminUpdateEvaluation())
-        );
-      allow delete: if isValidCompositeId(evaluationId)
-        && isAdmin()
-        && isHackathonNotClosedIfExists(existing().hackathonId);
+        && existing().judgeId == request.auth.uid
+        && existing().status in ['draft', 'finalizing']
+        && canJudgeUpdateEvaluationCore()
+        && canJudgeUpdateOpenHackathonEvaluation(evaluationId, existing().hackathonId, incoming());
+      allow delete: if false;
 
       match /criteria/{criterionId} {
         function canReadParentEvalData(parent) {
@@ -2840,32 +3113,8 @@ service cloud.firestore {
           return parentDoc != null && canDeleteCriterionWithParent(parentDoc.data);
         }
 
-        function canAdminMutateCriterionWithParentDoc(parentDoc, data) {
-          return parentDoc != null
-            && data.hackathonId == parentDoc.data.hackathonId
-            && data.submissionId == parentDoc.data.submissionId
-            && data.judgeId == parentDoc.data.judgeId
-            && isHackathonNotClosedIfExists(parentDoc.data.hackathonId);
-        }
-
-        function canAdminDeleteCriterionWithParentDoc(parentDoc, existingData) {
-          return isHackathonNotClosedIfExists(existingData.hackathonId)
-            && (parentDoc == null || isHackathonNotClosedIfExists(parentDoc.data.hackathonId));
-        }
-
         function canMutateCriterionWithLoadedParent(parentDoc, evalId, critId, data) {
-          return canMutateCriterionWithParentDoc(parentDoc, evalId, critId, data) || (
-            isAdmin() &&
-            (
-              resource == null ||
-              (
-                data.hackathonId == resource.data.hackathonId &&
-                data.submissionId == resource.data.submissionId &&
-                data.judgeId == resource.data.judgeId
-              )
-            ) &&
-            canAdminMutateCriterionWithParentDoc(parentDoc, data)
-          );
+          return canMutateCriterionWithParentDoc(parentDoc, evalId, critId, data);
         }
 
         allow get: if isValidId(criterionId) && isSignedIn() && (
@@ -2896,17 +3145,8 @@ service cloud.firestore {
         allow delete: if isValidCompositeId(evaluationId)
           && isValidId(criterionId)
           && isVerifiedUser()
-          && (
-            canDeleteCriterionWithParentDoc(
-              get(/databases/$(database)/documents/evaluations/$(evaluationId))
-            ) ||
-            (
-              isAdmin() &&
-              canAdminDeleteCriterionWithParentDoc(
-                get(/databases/$(database)/documents/evaluations/$(evaluationId)),
-                existing()
-              )
-            )
+          && canDeleteCriterionWithParentDoc(
+            get(/databases/$(database)/documents/evaluations/$(evaluationId))
           );
       }
     }
@@ -2931,46 +3171,51 @@ service cloud.firestore {
         ))
       );
       allow list: if resource.data.published == true || (isSignedIn() && (resource.data.organizerId == request.auth.uid || isAdmin()));
+      function canCreateHackathonResultsWithHack(data, hack) {
+        return hack != null
+          && hack.data.organizerId == data.organizerId
+          && isHackathonDraftResultsWritable(hack.data);
+      }
+
       function canCreateHackathonResults() {
         let data = request.resource.data;
-        let hackPath = /databases/$(database)/documents/hackathons/$(hackathonId);
-        return isApprovedOrganizerOrAdmin()
-          && data.hackathonId == hackathonId
-          && (isAdmin() || data.organizerId == request.auth.uid)
-          && data.updatedAt == request.time
-          && isValidHackathonResults(data)
+        return data.hackathonId == hackathonId
           && data.published == false
           && !('publishedAt' in data)
-          && exists(hackPath)
-          && get(hackPath).data.organizerId == data.organizerId
-          && isHackathonDraftResultsWritable(get(hackPath).data);
+          && data.updatedAt == request.time
+          && isApprovedOrganizerOrAdmin()
+          && (data.organizerId == request.auth.uid || isAdmin())
+          && canCreateHackathonResultsWithHack(data, get(/databases/$(database)/documents/hackathons/$(hackathonId)))
+          && isValidHackathonResults(data);
+      }
+
+      function canUpdateHackathonResultsWithHack(hack) {
+        return hack != null && isHackathonDraftResultsWritable(hack.data);
       }
 
       function canUpdateHackathonResults() {
         let data = request.resource.data;
         let old = resource.data;
-        let hackPath = /databases/$(database)/documents/hackathons/$(old.hackathonId);
         return data.hackathonId == old.hackathonId
           && data.organizerId == old.organizerId
-          && data.updatedAt == request.time
-          && isValidHackathonResults(data)
           && old.published == false
           && data.published == false
           && !('publishedAt' in data)
-          && exists(hackPath)
-          && isHackathonDraftResultsWritable(get(hackPath).data)
+          && data.updatedAt == request.time
           && (
-            isAdmin() ||
             (
-              isApprovedOrganizerOrAdmin() &&
               old.organizerId == request.auth.uid &&
+              isApprovedOrganizerOrAdmin() &&
               data.diff(old).affectedKeys().hasOnly([
                 'rankings', 'topRankings', 'totalEntries',
                 'rubricVersion', 'computationMethod', 'integrityHash',
                 'updatedAt'
               ])
-            )
-          );
+            ) ||
+            isAdmin()
+          )
+          && canUpdateHackathonResultsWithHack(get(/databases/$(database)/documents/hackathons/$(old.hackathonId)))
+          && isValidHackathonResults(data);
       }
 
       allow create: if isValidId(hackathonId) && canCreateHackathonResults();
@@ -3075,12 +3320,12 @@ service cloud.firestore {
       let targetPath = /databases/$(database)/documents/hackathons/$(data.targetId);
       return isApprovedOrganizerOrAdmin()
         && data.hackathonId == data.targetId
-        && exists(targetPath)
-        && canLogHackathonData(data, get(targetPath).data);
+        && existsAfter(targetPath)
+        && canLogHackathonData(data, getAfter(targetPath).data);
     }
 
     function canLogHackathonData(data, h) {
-      return h.organizerId == request.auth.uid
+      return (h.organizerId == request.auth.uid || isAdmin())
         && data.action.matches('hackathon_(created|updated)_' + h.status);
     }
 
@@ -3088,23 +3333,23 @@ service cloud.firestore {
       let targetPath = /databases/$(database)/documents/hackathonResults/$(data.targetId);
       return isApprovedOrganizerOrAdmin()
         && data.hackathonId == data.targetId
-        && exists(targetPath)
-        && canLogResultsData(get(targetPath).data);
+        && existsAfter(targetPath)
+        && canLogResultsData(getAfter(targetPath).data);
     }
 
     function canLogResultsData(r) {
-      return r.organizerId == request.auth.uid && r.published == true;
+      return (r.organizerId == request.auth.uid || isAdmin()) && r.published == true;
     }
 
     function canLogRegistrationOrgTarget(data) {
       let targetPath = /databases/$(database)/documents/registrations/$(data.targetId);
       return isApprovedOrganizerOrAdmin()
-        && exists(targetPath)
-        && canLogRegistrationOrgData(data, get(targetPath).data);
+        && existsAfter(targetPath)
+        && canLogRegistrationOrgData(data, getAfter(targetPath).data);
     }
 
     function canLogRegistrationOrgData(data, reg) {
-      return reg.organizerId == request.auth.uid
+      return (reg.organizerId == request.auth.uid || isAdmin())
         && reg.hackathonId == data.hackathonId
         && (
           (data.action == 'registration_approved' && reg.status == 'approved') ||
@@ -3114,7 +3359,7 @@ service cloud.firestore {
 
     function canLogRegistrationWithdrawTarget(data) {
       let targetPath = /databases/$(database)/documents/registrations/$(data.targetId);
-      return exists(targetPath) && canLogRegistrationWithdrawData(data, get(targetPath).data);
+      return existsAfter(targetPath) && canLogRegistrationWithdrawData(data, getAfter(targetPath).data);
     }
 
     function canLogRegistrationWithdrawData(data, reg) {
@@ -3126,12 +3371,12 @@ service cloud.firestore {
     function canLogSponsorTarget(data) {
       let targetPath = /databases/$(database)/documents/sponsors/$(data.targetId);
       return isApprovedOrganizerOrAdmin()
-        && exists(targetPath)
-        && canLogSponsorData(data, get(targetPath).data);
+        && existsAfter(targetPath)
+        && canLogSponsorData(data, getAfter(targetPath).data);
     }
 
     function canLogSponsorData(data, sp) {
-      return sp.organizerId == request.auth.uid
+      return (sp.organizerId == request.auth.uid || isAdmin())
         && sp.hackathonId == data.hackathonId
         && (
           (data.action == 'sponsor_approved' && sp.status == 'approved') ||
@@ -3139,49 +3384,111 @@ service cloud.firestore {
         );
     }
 
-    function canCreateAuthorizedAuditLog(data) {
-      return isAdmin() || (
-        (
-          data.action in [
-            'hackathon_created_draft', 'hackathon_created_published', 'hackathon_created_judging', 'hackathon_created_completed',
-            'hackathon_updated_draft', 'hackathon_updated_published', 'hackathon_updated_judging', 'hackathon_updated_completed'
-          ] &&
-          data.targetCollection == 'hackathons' &&
-          canLogHackathonTarget(data)
-        ) ||
-        (
-          data.action == 'results_published' &&
-          data.targetCollection == 'hackathonResults' &&
-          canLogResultsTarget(data)
-        ) ||
-        (
-          data.action in ['registration_approved', 'registration_rejected'] &&
-          data.targetCollection == 'registrations' &&
-          canLogRegistrationOrgTarget(data)
-        ) ||
-        (
-          data.action == 'registration_withdrawn' &&
-          data.targetCollection == 'registrations' &&
-          canLogRegistrationWithdrawTarget(data)
-        ) ||
-        (
-          data.action in ['sponsor_approved', 'sponsor_rejected'] &&
-          data.targetCollection == 'sponsors' &&
-          canLogSponsorTarget(data)
-        )
+    function canLogAdminRoleTarget(data) {
+      return isAdmin()
+        && data.targetCollection == 'users'
+        && existsAfter(/databases/$(database)/documents/users/$(data.targetId));
+    }
+
+    function canLogAdminUpdatedTarget(data, col) {
+      let targetPath = /databases/$(database)/documents/$(col)/$(data.targetId);
+      return isAdmin()
+        && data.targetCollection == col
+        && data.hackathonId != ''
+        && existsAfter(targetPath)
+        && getAfter(targetPath).data.hackathonId == data.hackathonId;
+    }
+
+    function canLogAdminDeletedTarget(data, col) {
+      let targetPath = /databases/$(database)/documents/$(col)/$(data.targetId);
+      return isAdmin()
+        && data.targetCollection == col
+        && data.hackathonId != ''
+        && exists(targetPath)
+        && !existsAfter(targetPath)
+        && get(targetPath).data.hackathonId == data.hackathonId;
+    }
+
+    function canLogJudgeAssignmentDeleteTarget(data) {
+      let targetPath = /databases/$(database)/documents/judgeAssignments/$(data.targetId);
+      return data.targetCollection == 'judgeAssignments'
+        && data.hackathonId != ''
+        && exists(targetPath)
+        && !existsAfter(targetPath)
+        && get(targetPath).data.hackathonId == data.hackathonId
+        && (isAdmin() || (isApprovedOrganizerOrAdmin() && get(targetPath).data.organizerId == request.auth.uid));
+    }
+
+    function canLogAdminColAction(data, col, updActions, delAction) {
+      return isAdmin() && (
+        (data.action in updActions && canLogAdminUpdatedTarget(data, col)) ||
+        (data.action == delAction && canLogAdminDeletedTarget(data, col))
       );
+    }
+
+    function canCreateAuthorizedAuditLog(data) {
+      let col = data.targetCollection;
+      let act = data.action;
+      return (
+        col == 'hackathons' &&
+        act.matches('^hackathon_(created|updated)_(draft|published|judging|completed)$') &&
+        canLogHackathonTarget(data)
+      ) ||
+      (
+        col == 'hackathonResults' &&
+        act == 'results_published' &&
+        canLogResultsTarget(data)
+      ) ||
+      (
+        col == 'registrations' && (
+          (act in ['registration_approved', 'registration_rejected'] && canLogRegistrationOrgTarget(data)) ||
+          (act == 'registration_withdrawn' && canLogRegistrationWithdrawTarget(data))
+        )
+      ) ||
+      (
+        col == 'sponsors' &&
+        act in ['sponsor_approved', 'sponsor_rejected'] &&
+        canLogSponsorTarget(data)
+      ) ||
+      (
+        col == 'users' &&
+        act in ['role_approved', 'role_updated', 'role_revoked'] &&
+        canLogAdminRoleTarget(data)
+      ) ||
+      (
+        col == 'projects' &&
+        canLogAdminColAction(data, 'projects', ['project_updated'], 'project_deleted')
+      ) ||
+      (
+        col == 'teams' &&
+        canLogAdminColAction(data, 'teams', ['team_updated', 'team_member_added', 'team_member_removed'], 'team_deleted')
+      ) ||
+      (
+        col == 'submissions' &&
+        canLogAdminColAction(data, 'submissions', ['submission_moderated'], 'submission_deleted')
+      ) ||
+      (
+        col == 'judgeAssignments' &&
+        act == 'judge_assignment_deleted' &&
+        canLogJudgeAssignmentDeleteTarget(data)
+      );
+    }
+
+    function canCreateAuditLog(logId) {
+      let data = request.resource.data;
+      return isValidId(logId)
+        && isVerifiedUser()
+        && data.id == logId
+        && data.actorId == request.auth.uid
+        && data.createdAt == request.time
+        && isValidAuditLog(data)
+        && canCreateAuthorizedAuditLog(data);
     }
 
     match /auditLogs/{logId} {
       allow get: if isValidId(logId) && resource != null && isSignedIn() && (existing().actorId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.actorId == request.auth.uid || isAdmin());
-      allow create: if isValidId(logId)
-        && isVerifiedUser()
-        && incoming().id == logId
-        && incoming().actorId == request.auth.uid
-        && incoming().createdAt == request.time
-        && isValidAuditLog(incoming())
-        && canCreateAuthorizedAuditLog(incoming());
+      allow create: if canCreateAuditLog(logId);
       allow update, delete: if false;
     }
 
@@ -3256,17 +3563,23 @@ service cloud.firestore {
           (
             isApprovedOrganizerOrAdmin() &&
             existing().organizerId == request.auth.uid &&
+            isHackathonNotClosedIfExists(existing().hackathonId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['organizationName', 'tier', 'status', 'websiteUrl', 'notes', 'updatedAt'])
           ) ||
           (
             existing().sponsorUserId == request.auth.uid &&
             existing().status == 'pending' &&
+            isHackathonNotClosedIfExists(existing().hackathonId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['organizationName', 'websiteUrl', 'notes', 'updatedAt'])
           )
         );
       allow delete: if isValidId(sponsorId) && (
         isAdmin() ||
-        (isApprovedOrganizerOrAdmin() && existing().organizerId == request.auth.uid)
+        (
+          isApprovedOrganizerOrAdmin() &&
+          existing().organizerId == request.auth.uid &&
+          isHackathonNotClosedIfExists(existing().hackathonId)
+        )
       );
     }
   }

@@ -2,6 +2,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -44,6 +45,12 @@ import {
 } from '../../utils/registrationResolution';
 import { isHackathonJudgingLocked } from '../../utils/hackathonStatus';
 import { filterPendingRoleRequests } from '../../utils/dashboardMetrics';
+import {
+  evaluateAdminAddTeamMember,
+  evaluateAdminDeleteTeam,
+  evaluateAdminRemoveTeamMember,
+  validateAdminSubmissionModeration
+} from '../../utils/adminManagement';
 import {
   authorizeResourceAction,
   getActorAuthorizationContext,
@@ -97,6 +104,7 @@ import type {
   RubricCriterion,
   SponsorRecord,
   SponsorStatus,
+  SubmissionStatus,
   Team,
   TeamInvitation,
   TeamMemberRecord,
@@ -115,20 +123,26 @@ import { sha256Hex } from '../../utils/validation';
 
 const MAX_PAGINATED_FETCH_DOCS = 2000;
 
+export interface FetchWithMetaResult<T> {
+  items: T[];
+  truncated: boolean;
+  limitApplied: number;
+}
+
 /**
  * Fetches all matching documents across cursor pages using startAfter(lastDoc)
- * so collections exceeding 200 documents never silently truncate.
- * Single-page results (< pageSize) execute in a single getDocs call.
+ * and reports whether the safety cap was reached so callers can warn users.
  */
-async function fetchAllDocs(
+async function fetchAllDocsWithMeta(
   collectionPath: string,
   baseConstraints: QueryConstraint[],
   pageSize = DEFAULT_QUERY_LIMIT,
   maxTotal = MAX_PAGINATED_FETCH_DOCS
-): Promise<QueryDocumentSnapshot<DocumentData>[]> {
+): Promise<{ docs: QueryDocumentSnapshot<DocumentData>[]; truncated: boolean; limitApplied: number }> {
   const effectivePageSize = Math.min(pageSize, maxTotal);
   const collected: QueryDocumentSnapshot<DocumentData>[] = [];
   let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  let lastBatchFull = false;
 
   while (collected.length < maxTotal) {
     const remaining = maxTotal - collected.length;
@@ -140,16 +154,53 @@ async function fetchAllDocs(
     constraints.push(limit(batchLimit));
     const snap = await getDocs(query(collection(db, collectionPath), ...constraints));
     if (!snap || !Array.isArray(snap.docs) || snap.docs.length === 0) {
+      lastBatchFull = false;
       break;
     }
     collected.push(...snap.docs);
-    if (snap.docs.length < batchLimit) {
+    lastBatchFull = snap.docs.length >= batchLimit;
+    if (!lastBatchFull) {
       break;
     }
     cursor = snap.docs[snap.docs.length - 1];
   }
 
-  return collected;
+  return {
+    docs: collected,
+    truncated: lastBatchFull && collected.length >= maxTotal,
+    limitApplied: maxTotal
+  };
+}
+
+async function fetchAllDocs(
+  collectionPath: string,
+  baseConstraints: QueryConstraint[],
+  pageSize = DEFAULT_QUERY_LIMIT,
+  maxTotal = MAX_PAGINATED_FETCH_DOCS
+): Promise<QueryDocumentSnapshot<DocumentData>[]> {
+  const res = await fetchAllDocsWithMeta(collectionPath, baseConstraints, pageSize, maxTotal);
+  return res.docs;
+}
+
+function buildAtomicAuditLogData(entry: Omit<AuditLogEntry, 'id' | 'createdAt'>): {
+  id: string;
+  data: Record<string, unknown>;
+} {
+  const id = generateFirestoreId('aud');
+  return {
+    id,
+    data: {
+      id,
+      actorId: entry.actorId,
+      actorName: sanitizeString(entry.actorName || '', 100),
+      action: sanitizeString(entry.action, 80),
+      targetCollection: sanitizeString(entry.targetCollection, 60),
+      targetId: sanitizeString(entry.targetId, 256),
+      hackathonId: sanitizeString(entry.hackathonId || '', 128),
+      details: sanitizeString(entry.details || '', 1000),
+      createdAt: serverTimestamp()
+    }
+  };
 }
 
 // --- Centralized RBAC & Resource Authorization Helper ---
@@ -419,7 +470,8 @@ export async function upsertUserProfile(
 
 export async function adminUpdateUserApprovedRole(
   targetUid: string,
-  approvedRole: AccountRole
+  approvedRole: AccountRole,
+  options?: { actorName?: string }
 ): Promise<void> {
   if (
     approvedRole !== 'participant' &&
@@ -429,49 +481,135 @@ export async function adminUpdateUserApprovedRole(
   ) {
     throw new Error('Invalid target account role.');
   }
-  await assertAuthorizedMutation('user:elevate_role', { targetUid });
+  const actor = await assertAuthorizedMutation('user:elevate_role', { targetUid });
   const path = `users/${targetUid}`;
   try {
-    await updateDoc(doc(db, 'users', targetUid), {
-      approvedRole,
-      updatedAt: serverTimestamp()
+    await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', targetUid);
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) {
+        throw new Error(`User "${targetUid}" does not exist.`);
+      }
+      const existing = userSnap.data() as Partial<UserProfile>;
+      const prevRole = existing.approvedRole || 'participant';
+      const auditAction =
+        prevRole !== 'participant' && approvedRole === 'participant'
+          ? 'role_revoked'
+          : existing.requestedRole === approvedRole && approvedRole !== 'participant'
+            ? 'role_approved'
+            : 'role_updated';
+
+      tx.update(userRef, {
+        approvedRole,
+        updatedAt: serverTimestamp()
+      });
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: auditAction,
+          targetCollection: 'users',
+          targetId: targetUid,
+          hackathonId: '',
+          details: `Admin changed approvedRole from ${prevRole} to ${approvedRole} (requested=${existing.requestedRole || 'participant'}) for ${existing.displayName || targetUid}.`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
-export async function listPendingRoleRequestsForAdmin(
+export async function listPendingRoleRequestsForAdminWithMeta(
   maxResults = ADMIN_QUERY_LIMIT
-): Promise<UserProfile[]> {
-  if (!auth?.currentUser) return [];
+): Promise<FetchWithMetaResult<UserProfile>> {
+  const appliedLimit = normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT);
+  if (!auth?.currentUser) return { items: [], truncated: false, limitApplied: appliedLimit };
   const path = 'users';
   try {
     const q = query(
       collection(db, 'users'),
       where('requestedRole', 'in', ['organizer', 'judge', 'sponsor']),
-      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+      limit(appliedLimit)
     );
     const snap = await getDocs(q);
-    return filterPendingRoleRequests(snap.docs.map((d) => d.data() as UserProfile));
+    return {
+      items: filterPendingRoleRequests(snap.docs.map((d) => d.data() as UserProfile)),
+      truncated: snap.docs.length >= appliedLimit,
+      limitApplied: appliedLimit
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function listPendingRoleRequestsForAdmin(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<UserProfile[]> {
+  const res = await listPendingRoleRequestsForAdminWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminListAllUsersWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<UserProfile>> {
+  const appliedLimit = normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT);
+  if (!auth?.currentUser) return { items: [], truncated: false, limitApplied: appliedLimit };
+  const path = 'users';
+  try {
+    const q = query(
+      collection(db, 'users'),
+      limit(appliedLimit)
+    );
+    const snap = await getDocs(q);
+    return {
+      items: snap.docs.map((d) => d.data() as UserProfile),
+      truncated: snap.docs.length >= appliedLimit,
+      limitApplied: appliedLimit
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
 export async function adminListAllUsers(maxResults = ADMIN_QUERY_LIMIT): Promise<UserProfile[]> {
-  if (!auth?.currentUser) return [];
-  const path = 'users';
-  try {
-    const q = query(
-      collection(db, 'users'),
-      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as UserProfile);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, path);
+  const res = await adminListAllUsersWithMeta(maxResults);
+  return res.items;
+}
+
+/**
+ * Privacy-safe, Admin-only bounded lookup for user emails stored in /users/{uid}/private/info.
+ * Strictly enforces Admin authorization before executing any reads and never exposes emails to non-admins.
+ */
+export async function adminLoadPrivateEmailsByUids(
+  uids: string[],
+  maxLookups = 100
+): Promise<Record<string, string>> {
+  const actor = await assertAuthorizedMutation('user:elevate_role');
+  if (!actor.actorUid || !actor.isAdmin) {
+    throw new Error('Forbidden: only platform administrators can look up private user emails.');
   }
+  const uniqueUids = Array.from(
+    new Set(
+      uids
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        .map((u) => u.trim())
+    )
+  ).slice(0, Math.max(1, Math.min(maxLookups, 250)));
+
+  const emailMap: Record<string, string> = {};
+  await runBoundedTasks(uniqueUids, 8, async (uid) => {
+    const snap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+    if (snap.exists()) {
+      const data = snap.data() as { email?: unknown };
+      if (typeof data.email === 'string' && data.email.trim()) {
+        emailMap[uid] = data.email.trim();
+      }
+    }
+  });
+  return emailMap;
 }
 
 export async function adminListUsersPage(params: {
@@ -755,21 +893,33 @@ export async function listOrganizerHackathons(
   }
 }
 
-export async function adminListAllHackathons(
+export async function adminListAllHackathonsWithMeta(
   maxResults = ADMIN_QUERY_LIMIT
-): Promise<Hackathon[]> {
-  if (!auth?.currentUser) return [];
+): Promise<FetchWithMetaResult<Hackathon>> {
+  const appliedLimit = normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT);
+  if (!auth?.currentUser) return { items: [], truncated: false, limitApplied: appliedLimit };
   const path = 'hackathons';
   try {
     const q = query(
       collection(db, 'hackathons'),
-      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+      limit(appliedLimit)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>));
+    return {
+      items: snap.docs.map((d) => normalizeHackathonDoc(d.id, d.data() as Partial<Hackathon>)),
+      truncated: snap.docs.length >= appliedLimit,
+      limitApplied: appliedLimit
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
+}
+
+export async function adminListAllHackathons(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<Hackathon[]> {
+  const res = await adminListAllHackathonsWithMeta(maxResults);
+  return res.items;
 }
 
 export async function adminListHackathonsPage(params: {
@@ -802,25 +952,50 @@ export async function adminListHackathonsPage(params: {
 
 export async function adminUpdateHackathonStatus(
   hackathonId: string,
-  status: Hackathon['status']
+  status: Hackathon['status'],
+  options?: { actorName?: string }
 ): Promise<void> {
   const path = `hackathons/${hackathonId}`;
   try {
     const actor = await assertAuthorizedMutation('hackathon:moderate_status');
-    const hackSnap = await getDoc(doc(db, 'hackathons', hackathonId));
-    const hackData = hackSnap?.exists() ? (hackSnap.data() as Hackathon) : undefined;
-    enforceSyncActorAuthorization(actor, 'hackathon:moderate_status', {
-      hackathonStatus: hackData?.status,
-      resultsPublished: hackData?.resultsPublished
-    });
-    if (hackData && isHackathonJudgingLocked(hackData)) {
-      throw new Error(
-        'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.'
-      );
-    }
-    await updateDoc(doc(db, 'hackathons', hackathonId), {
-      status,
-      updatedAt: serverTimestamp()
+    await runTransaction(db, async (tx) => {
+      const hackRef = doc(db, 'hackathons', hackathonId);
+      const hackSnap = await tx.get(hackRef);
+      if (!hackSnap.exists()) {
+        throw new Error(`Hackathon "${hackathonId}" does not exist.`);
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'hackathon:moderate_status', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+      if (isHackathonJudgingLocked(hackData)) {
+        throw new Error(
+          'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.'
+        );
+      }
+      if ((hackData.status === 'judging' || hackData.status === 'completed') && status === 'draft') {
+        throw new Error(
+          `Cannot revert a "${hackData.status}" hackathon directly back to "draft".`
+        );
+      }
+      tx.update(hackRef, {
+        status,
+        updatedAt: serverTimestamp()
+      });
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: `hackathon_updated_${status}`,
+          targetCollection: 'hackathons',
+          targetId: hackathonId,
+          hackathonId,
+          details: `Admin set status of hackathon "${hackData.title || hackathonId}" from ${hackData.status} to ${status}.`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -849,7 +1024,8 @@ function parseOptionalDeadlineTimestamp(isoDateOrDatetime: string): Timestamp | 
 
 export async function saveHackathon(
   hackathon: Omit<Hackathon, 'createdAt' | 'updatedAt'>,
-  isNew: boolean
+  isNew: boolean,
+  options?: { auditEntry?: Omit<AuditLogEntry, 'id' | 'createdAt'> }
 ): Promise<void> {
   const path = `hackathons/${hackathon.id}`;
   const regAt = parseOptionalDeadlineTimestamp(hackathon.registrationDeadline || '');
@@ -966,14 +1142,26 @@ export async function saveHackathon(
         payload.status === 'completed';
 
       const { id: _id, organizerId: _org, ...updatable } = payload;
-      await updateDoc(hackRef, {
+      const updateBody = {
         ...updatable,
         rubricVersion: nextRubricVersion,
         rubricLocked: nextRubricLocked,
         updatedAt: serverTimestamp()
-      });
+      };
+      if (options?.auditEntry) {
+        if (!actor.actorUid || options.auditEntry.actorId !== actor.actorUid) {
+          throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+        }
+        const audit = buildAtomicAuditLogData(options.auditEntry);
+        const batch = writeBatch(db);
+        batch.update(hackRef, updateBody);
+        batch.set(doc(db, 'auditLogs', audit.id), audit.data);
+        await batch.commit();
+      } else {
+        await updateDoc(hackRef, updateBody);
+      }
     } else if (effectiveIsNew) {
-      await setDoc(hackRef, {
+      const createBody = {
         ...payload,
         rubricVersion:
           typeof hackathon.rubricVersion === 'number' && Number.isFinite(hackathon.rubricVersion)
@@ -986,10 +1174,22 @@ export async function saveHackathon(
         resultsPublished: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (options?.auditEntry) {
+        if (!actor.actorUid || options.auditEntry.actorId !== actor.actorUid) {
+          throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+        }
+        const audit = buildAtomicAuditLogData(options.auditEntry);
+        const batch = writeBatch(db);
+        batch.set(hackRef, createBody);
+        batch.set(doc(db, 'auditLogs', audit.id), audit.data);
+        await batch.commit();
+      } else {
+        await setDoc(hackRef, createBody);
+      }
     } else {
       const { id: _id, organizerId: _org, ...updatable } = payload;
-      await updateDoc(hackRef, {
+      const updateBody = {
         ...updatable,
         rubricVersion:
           typeof hackathon.rubricVersion === 'number' && Number.isFinite(hackathon.rubricVersion)
@@ -1000,7 +1200,19 @@ export async function saveHackathon(
           payload.status === 'judging' ||
           payload.status === 'completed',
         updatedAt: serverTimestamp()
-      });
+      };
+      if (options?.auditEntry) {
+        if (!actor.actorUid || options.auditEntry.actorId !== actor.actorUid) {
+          throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+        }
+        const audit = buildAtomicAuditLogData(options.auditEntry);
+        const batch = writeBatch(db);
+        batch.update(hackRef, updateBody);
+        batch.set(doc(db, 'auditLogs', audit.id), audit.data);
+        await batch.commit();
+      } else {
+        await updateDoc(hackRef, updateBody);
+      }
     }
   } catch (err) {
     const baseMsg = err instanceof Error ? err.message : String(err);
@@ -1563,7 +1775,7 @@ export async function listOrganizerRegistrations(
   organizerId: string,
   maxResults = DEFAULT_QUERY_LIMIT
 ): Promise<HackathonRegistration[]> {
-  if (!auth?.currentUser) return [];
+  if (!auth?.currentUser || !organizerId) return [];
   const path = 'registrations';
   const totalLimit =
     typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
@@ -1586,6 +1798,7 @@ export interface UpdateRegistrationStatusOptions {
   expectedCurrentStatus?: RegistrationStatus;
   actorRole?: 'organizer' | 'participant' | 'admin';
   confirmed?: boolean;
+  auditEntry?: Omit<AuditLogEntry, 'id' | 'createdAt'>;
 }
 
 export async function updateRegistrationStatus(
@@ -1618,8 +1831,20 @@ export async function updateRegistrationStatus(
       }
       const currentData = snap.data() as Partial<HackathonRegistration> | undefined;
       if (options?.actorRole !== 'participant') {
+        let hackStatus: Hackathon['status'] | undefined;
+        let resultsPublished: boolean | undefined;
+        if (currentData?.hackathonId) {
+          const hackSnap = await tx.get(doc(db, 'hackathons', currentData.hackathonId));
+          if (hackSnap?.exists()) {
+            const hackData = hackSnap.data() as Partial<Hackathon>;
+            hackStatus = hackData.status;
+            resultsPublished = hackData.resultsPublished;
+          }
+        }
         enforceSyncActorAuthorization(actor, 'registration:review', {
-          organizerId: currentData?.organizerId
+          organizerId: currentData?.organizerId,
+          hackathonStatus: hackStatus,
+          resultsPublished
         });
       } else if (!actor.isAdmin && currentData?.userId !== actor.actorUid) {
         throw new Error('Forbidden: you can only withdraw your own registration.');
@@ -1635,6 +1860,13 @@ export async function updateRegistrationStatus(
         status,
         updatedAt: serverTimestamp()
       });
+      if (options?.auditEntry) {
+        if (!actor.actorUid || options.auditEntry.actorId !== actor.actorUid) {
+          throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+        }
+        const audit = buildAtomicAuditLogData(options.auditEntry);
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -1670,11 +1902,9 @@ export async function withdrawParticipantRegistration(params: {
   await updateRegistrationStatus(registration.id, 'withdrawn', {
     expectedCurrentStatus: registration.status,
     actorRole: 'participant',
-    confirmed: true
+    confirmed: true,
+    auditEntry
   });
-
-  // Record audit event non-fatally if Firestore rules in the current phase do not yet whitelist 'registration_withdrawn'
-  await recordAuditLog(auditEntry).catch(() => {});
 
   return {
     previousStatus: registration.status,
@@ -2395,9 +2625,7 @@ function sameStringArray(a?: string[], b?: string[]): boolean {
 }
 
 async function syncTeamMembersAcrossResources(teamId: string, team: Team): Promise<void> {
-  const refsSnap = await Promise.resolve(
-    getDocs(collection(db, 'teams', teamId, 'resourceRefs'))
-  ).catch(() => null);
+  const refsSnap = await getDocs(collection(db, 'teams', teamId, 'resourceRefs'));
   if (!refsSnap || !Array.isArray(refsSnap.docs) || refsSnap.docs.length === 0) return;
 
   const refs = refsSnap.docs
@@ -2414,7 +2642,7 @@ async function syncTeamMembersAcrossResources(teamId: string, team: Team): Promi
 
   await runBoundedTasks(refs, 5, async (ref) => {
     const col = ref.resourceType === 'project' ? 'projects' : 'submissions';
-    const snap = await Promise.resolve(getDoc(doc(db, col, ref.resourceId))).catch(() => null);
+    const snap = await getDoc(doc(db, col, ref.resourceId));
     if (!snap?.exists()) return;
     const data = snap.data() as Partial<Project & ProjectSubmission>;
     if (data.teamId !== teamId) return;
@@ -2444,10 +2672,11 @@ async function discoverTeamProjectsAndSubmissions(
   teamId: string,
   memberQueryUid: string
 ): Promise<{ projects: Project[]; submissions: ProjectSubmission[] }> {
+  // Fail-closed: propagate any read error so dependent projects/submissions are never silently missed
   const [refsSnap, projDocs, subDocs] = await Promise.all([
-    Promise.resolve(getDocs(collection(db, 'teams', teamId, 'resourceRefs'))).catch(() => null),
-    fetchAllDocs('projects', [where('memberIds', 'array-contains', memberQueryUid)]).catch(() => []),
-    fetchAllDocs('submissions', [where('memberIds', 'array-contains', memberQueryUid)]).catch(() => [])
+    getDocs(collection(db, 'teams', teamId, 'resourceRefs')),
+    fetchAllDocs('projects', [where('memberIds', 'array-contains', memberQueryUid)]),
+    fetchAllDocs('submissions', [where('memberIds', 'array-contains', memberQueryUid)])
   ]);
 
   const projectMap = new Map<string, Project>();
@@ -2474,13 +2703,13 @@ async function discoverTeamProjectsAndSubmissions(
 
     await runBoundedTasks(missingRefs, 5, async (ref) => {
       if (ref.resourceType === 'project') {
-        const snap = await Promise.resolve(getDoc(doc(db, 'projects', ref.resourceId))).catch(() => null);
+        const snap = await getDoc(doc(db, 'projects', ref.resourceId));
         if (snap?.exists()) {
           const p = snap.data() as Project;
           if (p.teamId === teamId) projectMap.set(snap.id, p);
         }
       } else {
-        const snap = await Promise.resolve(getDoc(doc(db, 'submissions', ref.resourceId))).catch(() => null);
+        const snap = await getDoc(doc(db, 'submissions', ref.resourceId));
         if (snap?.exists()) {
           const s = snap.data() as ProjectSubmission;
           if (s.teamId === teamId) submissionMap.set(snap.id, s);
@@ -2499,9 +2728,10 @@ async function buildReducedRoster(
   teamId: string,
   targetUid: string
 ): Promise<{ team: Team; nextMemberIds: string[]; nextMemberNames: string[] }> {
+  // Fail-closed: do not silently fall back if members subcollection read fails
   const [teamSnap, memberSnaps] = await Promise.all([
     getDoc(doc(db, 'teams', teamId)),
-    Promise.resolve(getDocs(collection(db, 'teams', teamId, 'members'))).catch(() => null)
+    getDocs(collection(db, 'teams', teamId, 'members'))
   ]);
   if (!teamSnap.exists()) {
     throw new Error('Team not found.');
@@ -2510,7 +2740,7 @@ async function buildReducedRoster(
   const nextMemberIds = (team.memberIds || []).filter((id) => id !== targetUid);
   const existingNames = team.memberNames || [];
   const memberMap = new Map<string, string>();
-  if (memberSnaps) {
+  if (memberSnaps && Array.isArray(memberSnaps.docs)) {
     memberSnaps.docs.forEach((d) => {
       const m = d.data() as TeamMemberRecord;
       if (m.uid && m.displayName) memberMap.set(m.uid, m.displayName);
@@ -2647,111 +2877,177 @@ export async function leaveTeam(teamId: string, userId: string): Promise<void> {
   }
 }
 
-export async function deleteFormingTeam(teamId: string): Promise<void> {
+export async function deleteFormingTeam(
+  teamId: string,
+  options?: { actorName?: string }
+): Promise<void> {
   const path = `teams/${teamId}`;
   try {
     const [teamSnap, membersSnap, privateSnap, refsSnap] = await Promise.all([
       getDoc(doc(db, 'teams', teamId)),
-      Promise.resolve(getDocs(collection(db, 'teams', teamId, 'members'))).catch(() => null),
-      Promise.resolve(getDoc(doc(db, 'teams', teamId, 'private', 'joinCode'))).catch(() => null),
-      Promise.resolve(getDocs(collection(db, 'teams', teamId, 'resourceRefs'))).catch(() => null)
+      getDocs(collection(db, 'teams', teamId, 'members')),
+      getDoc(doc(db, 'teams', teamId, 'private', 'joinCode')),
+      getDocs(collection(db, 'teams', teamId, 'resourceRefs'))
     ]);
     if (!teamSnap.exists()) return;
 
     const actor = await resolveActorRoleContext();
-    const team = teamSnap.data() as Team;
-    enforceSyncActorAuthorization(actor, 'team:mutate', {
-      ownerId: team.leaderId,
-      memberIds: [team.leaderId]
-    });
-    if (team.status !== 'forming') {
-      throw new Error('Only forming teams can be deleted.');
-    }
+    const initialTeam = teamSnap.data() as Team;
+    const isAdminExternalDelete = Boolean(actor.isAdmin && actor.actorUid !== initialTeam.leaderId);
 
-    const queryUid = auth?.currentUser?.uid || team.leaderId;
-    const linkedSubmissionIds = Array.isArray(team.linkedSubmissionIds)
-      ? team.linkedSubmissionIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-      : [];
-    if (linkedSubmissionIds.length > 0) {
-      throw new Error(
-        'Cannot delete this team because it already has associated submissions.'
-      );
-    }
+    const discovered = await discoverTeamProjectsAndSubmissions(teamId, initialTeam.leaderId);
+    const projectMap = new Map(discovered.projects.map((p) => [p.id, p]));
+    const submissionMap = new Map(discovered.submissions.map((s) => [s.id, s]));
 
-    const { projects, submissions } = await discoverTeamProjectsAndSubmissions(teamId, queryUid);
-    const projectMap = new Map(projects.map((p) => [p.id, p]));
-    const linkedProjectIds = Array.isArray(team.linkedProjectIds)
-      ? team.linkedProjectIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-      : [];
-    for (const linkedProjId of linkedProjectIds) {
-      if (!projectMap.has(linkedProjId)) {
-        const linkedSnap = await Promise.resolve(getDoc(doc(db, 'projects', linkedProjId))).catch(() => null);
-        if (linkedSnap?.exists()) {
-          const p = linkedSnap.data() as Project;
-          if (p.teamId === teamId) projectMap.set(linkedSnap.id, p);
-        }
+    if (isAdminExternalDelete) {
+      const [teamProjDocs, teamSubDocs] = await Promise.all([
+        fetchAllDocs('projects', [where('teamId', '==', teamId)]),
+        fetchAllDocs('submissions', [where('teamId', '==', teamId)])
+      ]);
+      for (const d of teamProjDocs) {
+        const p = d.data() as Project;
+        if (p.teamId === teamId) projectMap.set(d.id, p);
+      }
+      for (const d of teamSubDocs) {
+        const s = d.data() as ProjectSubmission;
+        if (s.teamId === teamId) submissionMap.set(d.id, s);
       }
     }
-    const allProjects = Array.from(projectMap.values());
 
-    if (submissions.length > 0) {
-      throw new Error(
-        'Cannot delete this team because it already has associated submissions.'
-      );
-    }
-    if (allProjects.some((p) => p.status === 'submitted')) {
-      throw new Error(
-        'Cannot delete this team because one of its projects has already been submitted.'
-      );
-    }
-    if (allProjects.some((p) => p.ownerId !== queryUid)) {
-      throw new Error(
-        'Cannot delete this team while another member owns a project linked to it. Have them delete their project first.'
-      );
-    }
-
-    const memberCount = membersSnap?.docs.length ?? 0;
-    const refCount = refsSnap?.docs.length ?? 0;
-    const hasPrivateJoinCode = Boolean(privateSnap?.exists());
-    const verifierHash = hasPrivateJoinCode
+    const memberIdsToDelete = Array.isArray(membersSnap?.docs) ? membersSnap.docs.map((m) => m.id) : [];
+    const refIdsToDelete = Array.isArray(refsSnap?.docs) ? refsSnap.docs.map((r) => r.id) : [];
+    const initialHasPrivateJoinCode = Boolean(privateSnap?.exists());
+    const initialVerifierHash = initialHasPrivateJoinCode
       ? (privateSnap?.data() as { verifierHash?: string } | undefined)?.verifierHash
       : undefined;
-    const totalOps =
-      1 +
-      allProjects.length +
-      refCount +
-      memberCount +
-      (hasPrivateJoinCode ? 1 : 0) +
-      (verifierHash ? 1 : 0);
 
-    if (totalOps > 450) {
-      throw new Error(
-        'Team has too many associated resources to delete in a single atomic batch. Delete draft projects first.'
-      );
-    }
+    await runTransaction(db, async (tx) => {
+      const liveTeamSnap = await tx.get(doc(db, 'teams', teamId));
+      if (!liveTeamSnap.exists()) return;
+      const team = liveTeamSnap.data() as Team;
 
-    const batch = writeBatch(db);
-    for (const proj of allProjects) {
-      batch.delete(doc(db, 'projects', proj.id));
-    }
-    if (refsSnap && Array.isArray(refsSnap.docs)) {
-      refsSnap.docs.forEach((r) => {
-        batch.delete(doc(db, 'teams', teamId, 'resourceRefs', r.id));
-      });
-    }
-    if (membersSnap && Array.isArray(membersSnap.docs)) {
-      membersSnap.docs.forEach((m) => {
-        batch.delete(doc(db, 'teams', teamId, 'members', m.id));
-      });
-    }
-    if (hasPrivateJoinCode) {
-      if (verifierHash) {
-        batch.delete(doc(db, 'teamJoinCodes', verifierHash));
+      const liveHackSnap = team.hackathonId
+        ? await tx.get(doc(db, 'hackathons', team.hackathonId))
+        : null;
+      if (isAdminExternalDelete && (!team.hackathonId || !liveHackSnap?.exists())) {
+        throw new Error('Cannot delete team: referenced hackathon does not exist.');
       }
-      batch.delete(doc(db, 'teams', teamId, 'private', 'joinCode'));
-    }
-    batch.delete(doc(db, 'teams', teamId));
-    await batch.commit();
+      const hackathonData = liveHackSnap?.exists() ? (liveHackSnap.data() as Hackathon) : null;
+
+      enforceSyncActorAuthorization(actor, isAdminExternalDelete ? 'admin:manage_teams' : 'team:mutate', {
+        ownerId: team.leaderId,
+        memberIds: [team.leaderId],
+        hackathonStatus: hackathonData?.status,
+        resultsPublished: hackathonData?.resultsPublished
+      });
+
+      if (team.status !== 'forming') {
+        throw new Error('Only forming teams can be deleted.');
+      }
+
+      const linkedSubmissionIds = Array.isArray(team.linkedSubmissionIds)
+        ? team.linkedSubmissionIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+      if (linkedSubmissionIds.length > 0) {
+        throw new Error('Cannot delete this team because it already has associated submissions.');
+      }
+
+      const linkedProjectIds = Array.isArray(team.linkedProjectIds)
+        ? team.linkedProjectIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+      for (const linkedProjId of linkedProjectIds) {
+        if (!projectMap.has(linkedProjId)) {
+          const linkedSnap = await tx.get(doc(db, 'projects', linkedProjId));
+          if (linkedSnap.exists()) {
+            const p = linkedSnap.data() as Project;
+            if (p.teamId === teamId) projectMap.set(linkedSnap.id, p);
+          }
+        }
+      }
+
+      const livePrivateSnap = initialHasPrivateJoinCode
+        ? await tx.get(doc(db, 'teams', teamId, 'private', 'joinCode'))
+        : null;
+
+      const allProjects = Array.from(projectMap.values());
+      const allSubmissions = Array.from(submissionMap.values());
+
+      if (isAdminExternalDelete) {
+        const decision = evaluateAdminDeleteTeam({
+          team,
+          actorUid: actor.actorUid || '',
+          actorIsAdmin: true,
+          hackathon: hackathonData,
+          linkedProjectsCount: Math.max(allProjects.length, linkedProjectIds.length),
+          linkedSubmissionsCount: Math.max(allSubmissions.length, linkedSubmissionIds.length)
+        });
+        if (!decision.allowed) {
+          throw new Error(decision.reason || 'Team deletion blocked due to existing dependencies.');
+        }
+      } else {
+        if (allSubmissions.length > 0) {
+          throw new Error('Cannot delete this team because it already has associated submissions.');
+        }
+        if (allProjects.some((p) => p.status === 'submitted')) {
+          throw new Error('Cannot delete this team because one of its projects has already been submitted.');
+        }
+        if (allProjects.some((p) => p.ownerId !== team.leaderId)) {
+          throw new Error(
+            'Cannot delete this team while another member owns a project linked to it. Have them delete their project first.'
+          );
+        }
+      }
+
+      const projectsToCascadeDelete = isAdminExternalDelete ? [] : allProjects;
+      const hasPrivateJoinCode = Boolean(livePrivateSnap?.exists());
+      const verifierHash = hasPrivateJoinCode
+        ? ((livePrivateSnap?.data() as { verifierHash?: string } | undefined)?.verifierHash || initialVerifierHash)
+        : undefined;
+      const totalOps =
+        1 +
+        projectsToCascadeDelete.length +
+        refIdsToDelete.length +
+        memberIdsToDelete.length +
+        (hasPrivateJoinCode ? 1 : 0) +
+        (verifierHash ? 1 : 0) +
+        (isAdminExternalDelete ? 1 : 0);
+
+      if (totalOps > 450) {
+        throw new Error(
+          'Team has too many associated resources to delete in a single atomic transaction. Delete draft projects first.'
+        );
+      }
+
+      for (const proj of projectsToCascadeDelete) {
+        tx.delete(doc(db, 'projects', proj.id));
+      }
+      for (const refId of refIdsToDelete) {
+        tx.delete(doc(db, 'teams', teamId, 'resourceRefs', refId));
+      }
+      for (const memberId of memberIdsToDelete) {
+        tx.delete(doc(db, 'teams', teamId, 'members', memberId));
+      }
+      if (hasPrivateJoinCode) {
+        if (verifierHash) {
+          tx.delete(doc(db, 'teamJoinCodes', verifierHash));
+        }
+        tx.delete(doc(db, 'teams', teamId, 'private', 'joinCode'));
+      }
+      tx.delete(doc(db, 'teams', teamId));
+
+      if (isAdminExternalDelete && actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'team_deleted',
+          targetCollection: 'teams',
+          targetId: teamId,
+          hackathonId: team.hackathonId,
+          details: `Admin deleted empty forming team "${team.name}" (${teamId}).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -2937,7 +3233,7 @@ export async function listUserProjects(
   userId: string,
   maxResults = DEFAULT_QUERY_LIMIT
 ): Promise<Project[]> {
-  if (!auth?.currentUser) return [];
+  if (!auth?.currentUser || !userId?.trim()) return [];
   const path = 'projects';
   try {
     const q = query(
@@ -3730,52 +4026,189 @@ export async function declareJudgeTargetConflict(params: {
   }
 }
 
-export async function deleteJudgeAssignment(assignmentId: string): Promise<void> {
-  const path = `judgeAssignments/${assignmentId}`;
+export async function deleteJudgeAssignment(
+  assignmentId: string,
+  options?: { actorName?: string }
+): Promise<void> {
+  const cleanId = typeof assignmentId === 'string' ? assignmentId.trim() : '';
+  if (!cleanId) {
+    throw new Error('Judge assignment ID is required.');
+  }
+  const path = `judgeAssignments/${cleanId}`;
   try {
     const actor = await assertAuthorizedMutation('judge:assign');
-    const assignSnap = await getDoc(doc(db, 'judgeAssignments', assignmentId));
-    if (assignSnap?.exists()) {
-      const assignData = assignSnap.data() as JudgeAssignment | undefined;
-      let hackData: Hackathon | null = null;
-      if (assignData?.hackathonId) {
-        hackData = await assertHackathonOpenForJudging(assignData.hackathonId);
-      }
-      enforceSyncActorAuthorization(actor, 'judge:assign', {
-        organizerId: assignData?.organizerId || hackData?.organizerId,
-        hackathonStatus: hackData?.status,
-        resultsPublished: hackData?.resultsPublished
-      });
-    }
-    const targetsSnap = await getDocs(
-      collection(db, 'judgeAssignments', assignmentId, 'targets')
-    );
-    const targetDocs = targetsSnap?.docs || [];
-    const conflictTarget = targetDocs.find((tDoc) => {
-      const t = tDoc.data() as Partial<JudgeAssignmentTarget>;
-      return Boolean(t.conflictDeclared || t.status === 'conflict');
-    });
-    if (conflictTarget) {
-      throw new Error(
-        'Cannot remove judge assignment because a conflict of interest has been declared on one or more assigned targets.'
-      );
-    }
-    if (targetDocs.length === 0) {
-      await deleteDoc(doc(db, 'judgeAssignments', assignmentId));
+    const assignRef = doc(db, 'judgeAssignments', cleanId);
+    const assignSnap = await getDoc(assignRef);
+    if (!assignSnap.exists()) {
       return;
     }
-    for (let i = 0; i < targetDocs.length; i += 400) {
-      const slice = targetDocs.slice(i, i + 400);
-      const isFinalChunk = i + 400 >= targetDocs.length;
-      const batch = writeBatch(db);
-      for (const tDoc of slice) {
-        batch.delete(doc(db, 'judgeAssignments', assignmentId, 'targets', tDoc.id));
-      }
-      if (isFinalChunk) {
-        batch.delete(doc(db, 'judgeAssignments', assignmentId));
-      }
-      await batch.commit();
+    const assignData = assignSnap.data() as JudgeAssignment;
+    if (!assignData.hackathonId) {
+      throw new Error('Cannot delete judge assignment: hackathon reference is missing.');
     }
+    const initialHackSnap = await getDoc(doc(db, 'hackathons', assignData.hackathonId));
+    if (!initialHackSnap.exists()) {
+      throw new Error('Cannot delete judge assignment: referenced hackathon does not exist.');
+    }
+    const initialHackData = initialHackSnap.data() as Hackathon;
+    if (isHackathonJudgingLocked(initialHackData)) {
+      throw new Error(
+        'Judging and judge assignments are closed for this completed hackathon because official results are published.'
+      );
+    }
+    enforceSyncActorAuthorization(actor, 'judge:assign', {
+      organizerId: assignData.organizerId || initialHackData.organizerId,
+      hackathonStatus: initialHackData.status,
+      resultsPublished: initialHackData.resultsPublished
+    });
+    if (assignData.conflictDeclared) {
+      throw new Error(
+        'Cannot remove judge assignment because a conflict of interest has been declared.'
+      );
+    }
+
+    const targetsSnap = await getDocs(
+      collection(db, 'judgeAssignments', cleanId, 'targets')
+    );
+    const targetDocs = targetsSnap?.docs || [];
+    if (targetDocs.length > 200) {
+      throw new Error(
+        'Cannot remove judge assignment: too many assigned targets to process atomically (limit 200).'
+      );
+    }
+    const protectedTarget = targetDocs.find((tDoc) => {
+      const t = tDoc.data() as Partial<JudgeAssignmentTarget>;
+      return Boolean(
+        t.conflictDeclared ||
+          t.status === 'conflict' ||
+          t.status === 'completed' ||
+          t.status === 'under_review'
+      );
+    });
+    if (protectedTarget) {
+      const pt = protectedTarget.data() as Partial<JudgeAssignmentTarget>;
+      if (pt.conflictDeclared || pt.status === 'conflict') {
+        throw new Error(
+          'Cannot remove judge assignment because a conflict of interest has been declared on one or more assigned targets.'
+        );
+      }
+      throw new Error(
+        'Cannot remove judge assignment because one or more assigned targets are under review or already completed.'
+      );
+    }
+    if (assignData.judgeId) {
+      const evalSnap = await getDocs(
+        query(
+          collection(db, 'evaluations'),
+          where('hackathonId', '==', assignData.hackathonId),
+          where('judgeId', '==', assignData.judgeId),
+          where('status', '==', 'submitted'),
+          limit(1)
+        )
+      );
+      if (evalSnap && Array.isArray(evalSnap.docs) && evalSnap.docs.length > 0) {
+        throw new Error(
+          'Cannot remove judge assignment because submitted evaluations already exist for this judge.'
+        );
+      }
+    }
+
+    await runTransaction(db, async (tx) => {
+      const liveAssignSnap = await tx.get(assignRef);
+      if (!liveAssignSnap.exists()) return;
+      const liveAssignData = liveAssignSnap.data() as JudgeAssignment;
+      if (!liveAssignData.hackathonId) {
+        throw new Error('Cannot delete judge assignment: hackathon reference is missing.');
+      }
+      const liveHackSnap = await tx.get(doc(db, 'hackathons', liveAssignData.hackathonId));
+      if (!liveHackSnap.exists()) {
+        throw new Error('Cannot delete judge assignment: referenced hackathon does not exist.');
+      }
+      const liveHackData = liveHackSnap.data() as Hackathon;
+      if (isHackathonJudgingLocked(liveHackData)) {
+        throw new Error(
+          'Judging and judge assignments are closed for this completed hackathon because official results are published.'
+        );
+      }
+      enforceSyncActorAuthorization(actor, 'judge:assign', {
+        organizerId: liveAssignData.organizerId || liveHackData.organizerId,
+        hackathonStatus: liveHackData.status,
+        resultsPublished: liveHackData.resultsPublished
+      });
+      if (liveAssignData.conflictDeclared) {
+        throw new Error(
+          'Cannot remove judge assignment because a conflict of interest has been declared.'
+        );
+      }
+
+      const targetRefs = targetDocs.map((td) =>
+        doc(db, 'judgeAssignments', cleanId, 'targets', td.id)
+      );
+      const liveTargetSnaps = await Promise.all(targetRefs.map((ref) => tx.get(ref)));
+      for (const tSnap of liveTargetSnaps) {
+        if (!tSnap.exists()) continue;
+        const pt = tSnap.data() as Partial<JudgeAssignmentTarget>;
+        if (pt.conflictDeclared || pt.status === 'conflict') {
+          throw new Error(
+            'Cannot remove judge assignment because a conflict of interest has been declared on one or more assigned targets.'
+          );
+        }
+        if (pt.status === 'under_review' || pt.status === 'completed') {
+          throw new Error(
+            'Cannot remove judge assignment because one or more assigned targets are under review or already completed.'
+          );
+        }
+      }
+
+      if (liveAssignData.judgeId) {
+        const subIdsToCheck = Array.from(
+          new Set([
+            ...targetDocs.map((td) => td.id),
+            ...(Array.isArray(liveAssignData.assignedSubmissionIds) ? liveAssignData.assignedSubmissionIds : [])
+          ])
+        ).filter(Boolean);
+        if (subIdsToCheck.length > 200) {
+          throw new Error(
+            'Cannot remove judge assignment: too many submission evaluations to verify atomically (limit 200).'
+          );
+        }
+        if (subIdsToCheck.length > 0) {
+          const evalSnaps = await Promise.all(
+            subIdsToCheck.map((subId) =>
+              tx.get(doc(db, 'evaluations', `${subId}_${liveAssignData.judgeId}`))
+            )
+          );
+          for (const evSnap of evalSnaps) {
+            if (evSnap.exists()) {
+              const evData = evSnap.data() as Partial<Evaluation>;
+              if (evData.status === 'submitted') {
+                throw new Error(
+                  'Cannot remove judge assignment because submitted evaluations already exist for this judge.'
+                );
+              }
+            }
+          }
+        }
+      }
+
+      for (const tRef of targetRefs) {
+        tx.delete(tRef);
+      }
+      tx.delete(assignRef);
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || (actor.isAdmin ? 'Platform Admin' : 'Organizer'),
+          action: 'judge_assignment_deleted',
+          targetCollection: 'judgeAssignments',
+          targetId: cleanId,
+          hackathonId: liveAssignData.hackathonId,
+          details: `Removed judge assignment (${cleanId}) with ${targetRefs.length} target(s).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -4781,6 +5214,62 @@ export async function markNotificationRead(notificationId: string): Promise<void
   }
 }
 
+export async function markAllNotificationsRead(
+  userId: string
+): Promise<{ updatedCount: number; skippedCount: number }> {
+  const path = 'notifications';
+  try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: user must be signed in to modify notifications.');
+    }
+    if (!userId || (actor.actorUid !== userId && !actor.isAdmin)) {
+      throw new Error('Forbidden: you can only modify your own notifications.');
+    }
+    if (actor.actorUid !== userId) {
+      throw new Error('Forbidden: bulk mark-read is scoped strictly to the signed-in user.');
+    }
+
+    const snap = await getDocs(
+      query(
+        collection(db, 'notifications'),
+        where('userId', '==', actor.actorUid),
+        limit(DEFAULT_QUERY_LIMIT)
+      )
+    );
+
+    const docsToUpdate: QueryDocumentSnapshot<DocumentData>[] = [];
+    let skippedCount = 0;
+
+    for (const d of snap.docs) {
+      const data = d.data() as Partial<AppNotification>;
+      if (data.userId !== actor.actorUid || data.read === true) {
+        skippedCount += 1;
+        continue;
+      }
+      docsToUpdate.push(d);
+    }
+
+    if (docsToUpdate.length === 0) {
+      return { updatedCount: 0, skippedCount };
+    }
+
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < docsToUpdate.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      const chunk = docsToUpdate.slice(i, i + BATCH_LIMIT);
+      for (const notifDoc of chunk) {
+        batch.update(notifDoc.ref, { read: true });
+      }
+      await batch.commit();
+    }
+
+    return { updatedCount: docsToUpdate.length, skippedCount };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteNotification(notificationId: string): Promise<void> {
   const path = `notifications/${notificationId}`;
   try {
@@ -4808,7 +5297,7 @@ export async function recordAuditLog(
   if (!actor.actorUid) {
     throw new Error('Authentication required: user must be signed in to record audit logs.');
   }
-  if (!actor.isAdmin && entry.actorId !== actor.actorUid) {
+  if (entry.actorId !== actor.actorUid) {
     throw new Error('Forbidden: audit log actorId must match the authenticated user.');
   }
   const id = generateFirestoreId('aud');
@@ -4849,22 +5338,34 @@ export async function listUserAuditLogs(
   }
 }
 
-export async function adminListAllAuditLogs(
+export async function adminListAllAuditLogsWithMeta(
   maxResults = ADMIN_QUERY_LIMIT
-): Promise<AuditLogEntry[]> {
-  if (!auth?.currentUser) return [];
+): Promise<FetchWithMetaResult<AuditLogEntry>> {
+  const appliedLimit = normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT);
+  if (!auth?.currentUser) return { items: [], truncated: false, limitApplied: appliedLimit };
   const path = 'auditLogs';
   try {
     const q = query(
       collection(db, 'auditLogs'),
       orderBy('createdAt', 'desc'),
-      limit(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT))
+      limit(appliedLimit)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AuditLogEntry);
+    return {
+      items: snap.docs.map((d) => d.data() as AuditLogEntry),
+      truncated: snap.docs.length >= appliedLimit,
+      limitApplied: appliedLimit
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
+}
+
+export async function adminListAllAuditLogs(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<AuditLogEntry[]> {
+  const res = await adminListAllAuditLogsWithMeta(maxResults);
+  return res.items;
 }
 
 export async function adminListAuditLogsPage(params: {
@@ -5006,6 +5507,7 @@ export async function reviewSponsorRequest(params: {
   status: 'approved' | 'rejected';
   tier: SponsorRecord['tier'];
   notes?: string;
+  auditEntry?: Omit<AuditLogEntry, 'id' | 'createdAt'>;
 }): Promise<void> {
   const path = `sponsors/${params.sponsorId}`;
   try {
@@ -5014,18 +5516,1235 @@ export async function reviewSponsorRequest(params: {
       const spSnap = await getDoc(doc(db, 'sponsors', params.sponsorId)).catch(() => null);
       if (spSnap?.exists()) {
         const spData = spSnap.data() as Partial<SponsorRecord>;
+        let hackStatus: Hackathon['status'] | undefined;
+        let resultsPublished: boolean | undefined;
+        if (spData.hackathonId) {
+          const hackSnap = await getDoc(doc(db, 'hackathons', spData.hackathonId)).catch(() => null);
+          if (hackSnap?.exists()) {
+            const hackData = hackSnap.data() as Partial<Hackathon>;
+            hackStatus = hackData.status;
+            resultsPublished = hackData.resultsPublished;
+          }
+        }
         enforceSyncActorAuthorization(actor, 'registration:review', {
-          organizerId: spData.organizerId
+          organizerId: spData.organizerId,
+          hackathonStatus: hackStatus,
+          resultsPublished
         });
       }
     }
-    await updateDoc(doc(db, 'sponsors', params.sponsorId), {
+    const updateBody = {
       status: params.status,
       tier: params.tier,
       ...(params.notes !== undefined ? { notes: sanitizeString(params.notes, 1500) } : {}),
       updatedAt: serverTimestamp()
+    };
+    const sponsorRef = doc(db, 'sponsors', params.sponsorId);
+    if (params.auditEntry) {
+      if (!actor.actorUid || params.auditEntry.actorId !== actor.actorUid) {
+        throw new Error('Forbidden: audit log actorId must match the authenticated user.');
+      }
+      const audit = buildAtomicAuditLogData(params.auditEntry);
+      const batch = writeBatch(db);
+      batch.update(sponsorRef, updateBody);
+      batch.set(doc(db, 'auditLogs', audit.id), audit.data);
+      await batch.commit();
+    } else {
+      await updateDoc(sponsorRef, updateBody);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// --- Admin Competition Management & Global Judging Oversight ---
+export async function adminListAllProjectsWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<Project>> {
+  const actor = await assertAuthorizedMutation('admin:manage_projects');
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  if (!actor.actorUid) return { items: [], truncated: false, limitApplied: totalLimit };
+  const path = 'projects';
+  try {
+    const res = await fetchAllDocsWithMeta(
+      'projects',
+      [],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return {
+      items: res.docs.map((d) => d.data() as Project),
+      truncated: res.truncated,
+      limitApplied: res.limitApplied
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllProjects(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<Project[]> {
+  const res = await adminListAllProjectsWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminGetProjectById(projectId: string): Promise<Project | null> {
+  const cleanId = typeof projectId === 'string' ? projectId.trim() : '';
+  if (!cleanId) return null;
+  await assertAuthorizedMutation('admin:manage_projects');
+  const path = `projects/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, 'projects', cleanId));
+    return snap.exists() ? (snap.data() as Project) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function adminUpdateProjectMetadata(
+  projectId: string,
+  updates: {
+    title: string;
+    problemStatement: string;
+    proposedSolution: string;
+    targetUsers: string;
+    technologies: string[];
+    roadmap?: string[];
+    notes: string;
+    aiMentorApprovedSummary?: string;
+    status: Project['status'];
+  },
+  options?: { actorName?: string }
+): Promise<void> {
+  const cleanId = typeof projectId === 'string' ? projectId.trim() : '';
+  if (!cleanId) throw new Error('Project ID is required.');
+  const path = `projects/${cleanId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_projects');
+    const cleanTitle = sanitizeString(updates.title || '', 140);
+    if (cleanTitle.length < 2) {
+      throw new Error('Project title must be at least 2 characters.');
+    }
+    if (
+      updates.status !== 'ideation' &&
+      updates.status !== 'building' &&
+      updates.status !== 'submitted'
+    ) {
+      throw new Error(`Invalid project status: "${String(updates.status)}".`);
+    }
+    const nextStatus: Project['status'] = updates.status;
+
+    await runTransaction(db, async (tx) => {
+      const projSnap = await tx.get(doc(db, 'projects', cleanId));
+      if (!projSnap.exists()) {
+        throw new Error(`Project "${cleanId}" does not exist.`);
+      }
+      const existingProj = projSnap.data() as Project;
+      if (!existingProj.hackathonId) {
+        throw new Error('Cannot update project: hackathon reference is missing.');
+      }
+      const hackSnap = await tx.get(doc(db, 'hackathons', existingProj.hackathonId));
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot update project: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_projects', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+      if (existingProj.status === 'submitted') {
+        throw new Error(
+          nextStatus !== 'submitted'
+            ? 'Cannot revert a submitted project back to ideation or building.'
+            : 'Cannot modify a submitted project.'
+        );
+      }
+      if (nextStatus === 'submitted') {
+        throw new Error('Administrators cannot mark an unsubmitted project as submitted.');
+      }
+
+      tx.update(doc(db, 'projects', cleanId), {
+        title: cleanTitle,
+        problemStatement: sanitizeString(updates.problemStatement || '', 3000),
+        proposedSolution: sanitizeString(updates.proposedSolution || '', 4000),
+        targetUsers: sanitizeString(updates.targetUsers || '', 1000),
+        technologies: sanitizeStringArray(updates.technologies || [], 15, 50),
+        ...(updates.roadmap !== undefined
+          ? { roadmap: sanitizeStringArray(updates.roadmap, 20, 200) }
+          : {}),
+        notes: sanitizeString(updates.notes || '', 5000),
+        ...(updates.aiMentorApprovedSummary !== undefined
+          ? {
+              aiMentorApprovedSummary: sanitizeString(updates.aiMentorApprovedSummary || '', 5000)
+            }
+          : {}),
+        status: nextStatus,
+        updatedAt: serverTimestamp()
+      });
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'project_updated',
+          targetCollection: 'projects',
+          targetId: cleanId,
+          hackathonId: existingProj.hackathonId,
+          details: `Admin updated project metadata "${cleanTitle}" (${cleanId}).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
+
+export async function adminDeleteProject(
+  projectId: string,
+  options: { confirmed: boolean; actorName?: string }
+): Promise<void> {
+  if (!options?.confirmed) {
+    throw new Error('Explicit confirmation is required before deleting a project.');
+  }
+  const cleanId = typeof projectId === 'string' ? projectId.trim() : '';
+  if (!cleanId) throw new Error('Project ID is required.');
+  const path = `projects/${cleanId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_projects');
+    const linkedSubsSnap = await getDocs(
+      query(collection(db, 'submissions'), where('projectId', '==', cleanId), limit(1))
+    );
+    if (linkedSubsSnap && Array.isArray(linkedSubsSnap.docs) && linkedSubsSnap.docs.length > 0) {
+      throw new Error(
+        'Cannot delete project while a linked submission exists. Delete or inspect the linked draft submission first.'
+      );
+    }
+
+    await runTransaction(db, async (tx) => {
+      const projSnap = await tx.get(doc(db, 'projects', cleanId));
+      if (!projSnap.exists()) return;
+      const proj = projSnap.data() as Project;
+
+      if (!proj.hackathonId) {
+        throw new Error('Cannot delete project: hackathon reference is missing.');
+      }
+      const hackSnap = await tx.get(doc(db, 'hackathons', proj.hackathonId));
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot delete project: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_projects', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+
+      if (proj.status === 'submitted') {
+        throw new Error(
+          'Cannot delete a project whose status is "submitted". Moderate or archive non-submitted records only.'
+        );
+      }
+
+      const teamSnap = proj.teamId ? await tx.get(doc(db, 'teams', proj.teamId)) : null;
+
+      if (teamSnap?.exists()) {
+        const linkedSubIds = (teamSnap.data() as Partial<Team>).linkedSubmissionIds ?? [];
+        if (Array.isArray(linkedSubIds) && linkedSubIds.length > 0) {
+          const validSubIds = linkedSubIds.filter(
+            (sid): sid is string => typeof sid === 'string' && sid.length > 0
+          );
+          const txSubSnaps = await Promise.all(
+            validSubIds.map((sid) => tx.get(doc(db, 'submissions', sid)))
+          );
+          if (
+            txSubSnaps.some(
+              (s) => s.exists() && (s.data() as Partial<ProjectSubmission>).projectId === cleanId
+            )
+          ) {
+            throw new Error(
+              'Cannot delete project while a linked submission exists. Delete or inspect the linked draft submission first.'
+            );
+          }
+        }
+      }
+
+      tx.delete(doc(db, 'projects', cleanId));
+      if (proj.teamId) {
+        tx.delete(doc(db, 'teams', proj.teamId, 'resourceRefs', `proj_${cleanId}`));
+        if (teamSnap?.exists()) {
+          const linkedProjectIds = (teamSnap.data() as Partial<Team>).linkedProjectIds ?? [];
+          if (Array.isArray(linkedProjectIds) && linkedProjectIds.includes(cleanId)) {
+            tx.update(doc(db, 'teams', proj.teamId), {
+              linkedProjectIds: arrayRemove(cleanId),
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+      }
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options.actorName || 'Platform Admin',
+          action: 'project_deleted',
+          targetCollection: 'projects',
+          targetId: cleanId,
+          hackathonId: proj.hackathonId,
+          details: `Admin deleted unsubmitted project "${proj.title}" (${cleanId}).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function adminListAllTeamsWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<Team>> {
+  const actor = await assertAuthorizedMutation('admin:manage_teams');
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  if (!actor.actorUid) return { items: [], truncated: false, limitApplied: totalLimit };
+  const path = 'teams';
+  try {
+    const res = await fetchAllDocsWithMeta(
+      'teams',
+      [],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return {
+      items: res.docs.map((d) => d.data() as Team),
+      truncated: res.truncated,
+      limitApplied: res.limitApplied
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllTeams(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<Team[]> {
+  const res = await adminListAllTeamsWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminListHackathonRegistrations(
+  hackathonId: string,
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<HackathonRegistration[]> {
+  const cleanHackId = typeof hackathonId === 'string' ? hackathonId.trim() : '';
+  if (!cleanHackId) return [];
+  await assertAuthorizedMutation('admin:manage_teams');
+  const path = 'registrations';
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  try {
+    const docs = await fetchAllDocs(
+      'registrations',
+      [where('hackathonId', '==', cleanHackId)],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return docs.map((d) => mapRegistrationDocData(d.id, d.data() as Record<string, unknown>));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminUpdateTeamMetadata(
+  teamId: string,
+  updates: {
+    name: string;
+    description: string;
+    track: string;
+    lookingForRoles: string[];
+  },
+  options?: { actorName?: string }
+): Promise<void> {
+  const cleanId = typeof teamId === 'string' ? teamId.trim() : '';
+  if (!cleanId) throw new Error('Team ID is required.');
+  const path = `teams/${cleanId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_teams');
+    const cleanName = sanitizeString(updates.name || '', 80);
+    if (cleanName.length < 2) {
+      throw new Error('Team name must be at least 2 characters.');
+    }
+
+    await runTransaction(db, async (tx) => {
+      const teamSnap = await tx.get(doc(db, 'teams', cleanId));
+      if (!teamSnap.exists()) {
+        throw new Error(`Team "${cleanId}" does not exist.`);
+      }
+      const existingTeam = teamSnap.data() as Team;
+      if (!existingTeam.hackathonId) {
+        throw new Error('Cannot update team: hackathon reference is missing.');
+      }
+      const hackSnap = await tx.get(doc(db, 'hackathons', existingTeam.hackathonId));
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot update team: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_teams', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+
+      tx.update(doc(db, 'teams', cleanId), {
+        name: cleanName,
+        description: sanitizeString(updates.description || '', 600),
+        track: sanitizeString(updates.track || '', 100),
+        lookingForRoles: sanitizeStringArray(updates.lookingForRoles || [], 6, 50),
+        updatedAt: serverTimestamp()
+      });
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'team_updated',
+          targetCollection: 'teams',
+          targetId: cleanId,
+          hackathonId: existingTeam.hackathonId,
+          details: `Admin updated team metadata "${cleanName}" (${cleanId}).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminAddTeamMember(
+  teamId: string,
+  targetUserId: string,
+  options?: { roleInTeam?: string; actorName?: string }
+): Promise<void> {
+  const cleanTeamId = typeof teamId === 'string' ? teamId.trim() : '';
+  const cleanUserId = typeof targetUserId === 'string' ? targetUserId.trim() : '';
+  if (!cleanTeamId || !cleanUserId) {
+    throw new Error('Team ID and target participant UID are required.');
+  }
+  const path = `teams/${cleanTeamId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_teams');
+
+    const initialTeamSnap = await getDoc(doc(db, 'teams', cleanTeamId));
+    if (!initialTeamSnap.exists()) {
+      throw new Error(`Team "${cleanTeamId}" does not exist.`);
+    }
+    const initialTeam = initialTeamSnap.data() as Team;
+    if (!initialTeam.hackathonId) {
+      throw new Error('Cannot add member: team hackathon reference is missing.');
+    }
+
+    const regVerification = await resolveApprovedRegistrationForHackathon(
+      cleanUserId,
+      initialTeam.hackathonId
+    );
+    const discovered = await discoverTeamProjectsAndSubmissions(cleanTeamId, initialTeam.leaderId);
+    const [teamProjDocs, teamSubDocs] = await Promise.all([
+      fetchAllDocs('projects', [where('teamId', '==', cleanTeamId)]),
+      fetchAllDocs('submissions', [where('teamId', '==', cleanTeamId)])
+    ]);
+    const projIdSet = new Set<string>([
+      ...discovered.projects.map((p) => p.id),
+      ...teamProjDocs.map((d) => d.id),
+      ...(Array.isArray(initialTeam.linkedProjectIds) ? initialTeam.linkedProjectIds : [])
+    ]);
+    const subIdSet = new Set<string>([
+      ...discovered.submissions.map((s) => s.id),
+      ...teamSubDocs.map((d) => d.id),
+      ...(Array.isArray(initialTeam.linkedSubmissionIds) ? initialTeam.linkedSubmissionIds : [])
+    ]);
+    const projIds = Array.from(projIdSet).filter(Boolean);
+    const subIds = Array.from(subIdSet).filter(Boolean);
+
+    const canonicalRegIdForTx = `${initialTeam.hackathonId}_${cleanUserId}`;
+    const regDocIdForTx = regVerification.registrationId || canonicalRegIdForTx;
+
+    await runTransaction(db, async (tx) => {
+      const [teamSnap, targetUserSnap, targetAdminSnap, hackSnap, liveRegSnap, existingMemberSnap] =
+        await Promise.all([
+          tx.get(doc(db, 'teams', cleanTeamId)),
+          tx.get(doc(db, 'users', cleanUserId)),
+          tx.get(doc(db, 'admins', cleanUserId)),
+          tx.get(doc(db, 'hackathons', initialTeam.hackathonId)),
+          tx.get(doc(db, 'registrations', regDocIdForTx)),
+          tx.get(doc(db, 'teams', cleanTeamId, 'members', cleanUserId))
+        ]);
+      if (!teamSnap.exists()) {
+        throw new Error(`Team "${cleanTeamId}" does not exist.`);
+      }
+      const team = teamSnap.data() as Team;
+      if (team.hackathonId !== initialTeam.hackathonId) {
+        throw new Error('Team hackathon reference changed concurrently. Please retry.');
+      }
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot add member: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_teams', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+      if (existingMemberSnap.exists()) {
+        throw new Error('Participant already has an existing membership record in this team.');
+      }
+
+      const liveRegData = liveRegSnap.exists()
+        ? (liveRegSnap.data() as HackathonRegistration)
+        : null;
+      const validLiveReg =
+        liveRegData &&
+        liveRegData.userId === cleanUserId &&
+        liveRegData.hackathonId === team.hackathonId &&
+        liveRegData.status === 'approved'
+          ? liveRegData
+          : null;
+
+      const liveProjSnaps = await Promise.all(projIds.map((pid) => tx.get(doc(db, 'projects', pid))));
+      const liveSubSnaps = await Promise.all(subIds.map((sid) => tx.get(doc(db, 'submissions', sid))));
+      const linkedProjects = liveProjSnaps.filter((s) => s.exists()).map((s) => s.data() as Project);
+      const linkedSubmissions = liveSubSnaps
+        .filter((s) => s.exists())
+        .map((s) => s.data() as ProjectSubmission);
+
+      const targetUser = targetUserSnap.exists() ? (targetUserSnap.data() as UserProfile) : null;
+      const targetIsAdmin = targetAdminSnap.exists();
+
+      const decision = evaluateAdminAddTeamMember({
+        team,
+        hackathon: hackData,
+        targetUser,
+        targetIsAdmin,
+        targetRegistration: validLiveReg,
+        hasSubmittedSubmissions: linkedSubmissions.some((s) => s.status !== 'draft')
+      });
+      if (!decision.allowed) {
+        throw new Error(decision.reason || 'Participant is not eligible to join this team.');
+      }
+
+      const cleanMemberName = sanitizeString(targetUser?.displayName || '', 100) || 'Participant';
+      const nextMemberIds = [...(team.memberIds || []), cleanUserId];
+      const nextMemberNames = [...(team.memberNames || []), cleanMemberName];
+      const canonicalRegId = `${team.hackathonId}_${cleanUserId}`;
+      const regField =
+        regDocIdForTx && regDocIdForTx !== canonicalRegId
+          ? { registrationId: regDocIdForTx }
+          : {};
+
+      const totalOps = 3 + linkedProjects.length + linkedSubmissions.length;
+      if (totalOps > 440) {
+        throw new Error('Team has too many linked resources to update atomically.');
+      }
+
+      tx.update(doc(db, 'teams', cleanTeamId), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        updatedAt: serverTimestamp()
+      });
+      tx.set(doc(db, 'teams', cleanTeamId, 'members', cleanUserId), {
+        uid: cleanUserId,
+        displayName: cleanMemberName,
+        roleInTeam: sanitizeString(options?.roleInTeam || 'Member', 80) || 'Member',
+        ...regField,
+        joinedAt: serverTimestamp()
+      });
+      for (const p of linkedProjects) {
+        tx.update(doc(db, 'projects', p.id), {
+          memberIds: nextMemberIds,
+          memberNames: nextMemberNames,
+          updatedAt: serverTimestamp()
+        });
+      }
+      for (const s of linkedSubmissions) {
+        tx.update(doc(db, 'submissions', s.id), {
+          memberIds: nextMemberIds,
+          memberNames: nextMemberNames,
+          updatedAt: serverTimestamp()
+        });
+      }
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'team_member_added',
+          targetCollection: 'teams',
+          targetId: cleanTeamId,
+          hackathonId: team.hackathonId,
+          details: `Admin added participant ${cleanMemberName} (${cleanUserId}) to team "${team.name}".`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminRemoveTeamMember(
+  teamId: string,
+  targetUid: string,
+  options?: { actorName?: string }
+): Promise<void> {
+  const cleanTeamId = typeof teamId === 'string' ? teamId.trim() : '';
+  const cleanTargetUid = typeof targetUid === 'string' ? targetUid.trim() : '';
+  if (!cleanTeamId || !cleanTargetUid) {
+    throw new Error('Team ID and member UID are required.');
+  }
+  const path = `teams/${cleanTeamId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_teams');
+    const initialTeamSnap = await getDoc(doc(db, 'teams', cleanTeamId));
+    if (!initialTeamSnap.exists()) {
+      throw new Error(`Team "${cleanTeamId}" does not exist.`);
+    }
+    const initialTeam = initialTeamSnap.data() as Team;
+    if (!initialTeam.hackathonId) {
+      throw new Error('Cannot remove member: team hackathon reference is missing.');
+    }
+
+    const discovered = await discoverTeamProjectsAndSubmissions(cleanTeamId, initialTeam.leaderId);
+    const [teamProjDocs, teamSubDocs] = await Promise.all([
+      fetchAllDocs('projects', [where('teamId', '==', cleanTeamId)]),
+      fetchAllDocs('submissions', [where('teamId', '==', cleanTeamId)])
+    ]);
+    const projIds = Array.from(
+      new Set<string>([
+        ...discovered.projects.map((p) => p.id),
+        ...teamProjDocs.map((d) => d.id),
+        ...(Array.isArray(initialTeam.linkedProjectIds) ? initialTeam.linkedProjectIds : [])
+      ])
+    ).filter(Boolean);
+    const subIds = Array.from(
+      new Set<string>([
+        ...discovered.submissions.map((s) => s.id),
+        ...teamSubDocs.map((d) => d.id),
+        ...(Array.isArray(initialTeam.linkedSubmissionIds) ? initialTeam.linkedSubmissionIds : [])
+      ])
+    ).filter(Boolean);
+
+    await runTransaction(db, async (tx) => {
+      const [teamSnap, hackSnap] = await Promise.all([
+        tx.get(doc(db, 'teams', cleanTeamId)),
+        tx.get(doc(db, 'hackathons', initialTeam.hackathonId))
+      ]);
+      if (!teamSnap.exists()) {
+        throw new Error(`Team "${cleanTeamId}" does not exist.`);
+      }
+      const team = teamSnap.data() as Team;
+      if (team.hackathonId !== initialTeam.hackathonId) {
+        throw new Error('Team hackathon reference changed concurrently. Please retry.');
+      }
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot remove member: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_teams', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+
+      const liveProjSnaps = await Promise.all(projIds.map((pid) => tx.get(doc(db, 'projects', pid))));
+      const liveSubSnaps = await Promise.all(subIds.map((sid) => tx.get(doc(db, 'submissions', sid))));
+      const linkedProjects = liveProjSnaps.filter((s) => s.exists()).map((s) => s.data() as Project);
+      const linkedSubmissions = liveSubSnaps
+        .filter((s) => s.exists())
+        .map((s) => s.data() as ProjectSubmission);
+
+      const decision = evaluateAdminRemoveTeamMember({
+        team,
+        targetUid: cleanTargetUid,
+        hackathon: hackData,
+        linkedProjects,
+        linkedSubmissions
+      });
+      if (!decision.allowed) {
+        throw new Error(decision.reason || 'Member removal blocked by team integrity rules.');
+      }
+
+      const memberIdx = (team.memberIds || []).indexOf(cleanTargetUid);
+      const nextMemberIds = (team.memberIds || []).filter((id) => id !== cleanTargetUid);
+      const nextMemberNames =
+        Array.isArray(team.memberNames) && memberIdx >= 0 && memberIdx < team.memberNames.length
+          ? team.memberNames.filter((_, i) => i !== memberIdx)
+          : Array.isArray(team.memberNames)
+            ? team.memberNames.slice(0, nextMemberIds.length)
+            : [];
+
+      const totalOps = 3 + linkedProjects.length + linkedSubmissions.length;
+      if (totalOps > 440) {
+        throw new Error('Team has too many linked resources to update atomically.');
+      }
+
+      tx.update(doc(db, 'teams', cleanTeamId), {
+        memberIds: nextMemberIds,
+        memberNames: nextMemberNames,
+        updatedAt: serverTimestamp()
+      });
+      tx.delete(doc(db, 'teams', cleanTeamId, 'members', cleanTargetUid));
+      for (const p of linkedProjects) {
+        const ownerPayload =
+          p.ownerId === cleanTargetUid ? { ownerId: team.leaderId } : {};
+        tx.update(doc(db, 'projects', p.id), {
+          memberIds: nextMemberIds,
+          memberNames: nextMemberNames,
+          ...ownerPayload,
+          updatedAt: serverTimestamp()
+        });
+      }
+      for (const s of linkedSubmissions) {
+        const ownerPayload =
+          s.ownerId === cleanTargetUid ? { ownerId: team.leaderId } : {};
+        tx.update(doc(db, 'submissions', s.id), {
+          memberIds: nextMemberIds,
+          memberNames: nextMemberNames,
+          ...ownerPayload,
+          updatedAt: serverTimestamp()
+        });
+      }
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'team_member_removed',
+          targetCollection: 'teams',
+          targetId: cleanTeamId,
+          hackathonId: team.hackathonId,
+          details: `Admin removed non-leader member (${cleanTargetUid}) from team "${team.name}".`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminListAllSubmissionsWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<ProjectSubmission>> {
+  const actor = await assertAuthorizedMutation('admin:manage_submissions');
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  if (!actor.actorUid) return { items: [], truncated: false, limitApplied: totalLimit };
+  const path = 'submissions';
+  try {
+    const res = await fetchAllDocsWithMeta(
+      'submissions',
+      [],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return {
+      items: res.docs.map((d) => d.data() as ProjectSubmission),
+      truncated: res.truncated,
+      limitApplied: res.limitApplied
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllSubmissions(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<ProjectSubmission[]> {
+  const res = await adminListAllSubmissionsWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminModerateSubmission(
+  submissionId: string,
+  updates: {
+    title?: string;
+    shortDescription?: string;
+    fullDescription?: string;
+    problemStatement?: string;
+    proposedSolution?: string;
+    technologies?: string[];
+    githubUrl?: string;
+    demoUrl?: string;
+    videoUrl?: string;
+    screenshotUrls?: string[];
+    track?: string;
+    status?: SubmissionStatus;
+  },
+  options?: { actorName?: string }
+): Promise<void> {
+  const cleanId = typeof submissionId === 'string' ? submissionId.trim() : '';
+  if (!cleanId) throw new Error('Submission ID is required.');
+  const path = `submissions/${cleanId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_submissions');
+    const evalSnap = await getDocs(
+      query(collection(db, 'evaluations'), where('submissionId', '==', cleanId), limit(1))
+    );
+    const hasEvaluations = Boolean(evalSnap && Array.isArray(evalSnap.docs) && evalSnap.docs.length > 0);
+
+    await runTransaction(db, async (tx) => {
+      const subSnap = await tx.get(doc(db, 'submissions', cleanId));
+      if (!subSnap.exists()) {
+        throw new Error(`Submission "${cleanId}" does not exist.`);
+      }
+      const existingSub = subSnap.data() as ProjectSubmission;
+      if (!existingSub.hackathonId) {
+        throw new Error('Cannot moderate submission: hackathon reference is missing.');
+      }
+      const [hackSnap, resultEntrySnap] = await Promise.all([
+        tx.get(doc(db, 'hackathons', existingSub.hackathonId)),
+        tx.get(doc(db, 'hackathonResults', existingSub.hackathonId, 'entries', cleanId))
+      ]);
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot moderate submission: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+
+      enforceSyncActorAuthorization(actor, 'admin:manage_submissions', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+
+      const hasContentChanges =
+        updates.title !== undefined ||
+        updates.shortDescription !== undefined ||
+        updates.fullDescription !== undefined ||
+        updates.problemStatement !== undefined ||
+        updates.proposedSolution !== undefined ||
+        updates.technologies !== undefined ||
+        updates.githubUrl !== undefined ||
+        updates.demoUrl !== undefined ||
+        updates.videoUrl !== undefined ||
+        updates.screenshotUrls !== undefined;
+      if (
+        (hackData.status === 'judging' || hackData.status === 'completed') &&
+        (hasContentChanges || updates.status === 'draft')
+      ) {
+        throw new Error(
+          'Cannot edit submission content or revert to draft while the hackathon is in judging or completed.'
+        );
+      }
+      if (
+        (existingSub.status === 'under_review' || existingSub.status === 'evaluated') &&
+        (hasContentChanges || updates.status === 'draft')
+      ) {
+        throw new Error(
+          'Cannot edit submission content or revert to draft once a submission is under review or evaluated.'
+        );
+      }
+      if (resultEntrySnap.exists() && (hasContentChanges || updates.status === 'draft')) {
+        throw new Error(
+          'Cannot edit submission content or revert to draft once ranking result entries exist.'
+        );
+      }
+
+      const decision = validateAdminSubmissionModeration({
+        submission: existingSub,
+        nextStatus: updates.status,
+        hasEvaluations,
+        hackathon: hackData
+      });
+      if (!decision.allowed) {
+        throw new Error(decision.reason || 'Submission moderation rejected.');
+      }
+
+      const payload: Record<string, unknown> = {
+        updatedAt: serverTimestamp()
+      };
+
+      if (updates.title !== undefined) {
+        const t = sanitizeString(updates.title, 140);
+        if (t.length < 2) throw new Error('Submission title must be at least 2 characters.');
+        payload.title = t;
+      }
+      if (updates.shortDescription !== undefined) {
+        const sd = sanitizeString(updates.shortDescription, 300);
+        if (sd.length < 5) throw new Error('Short description must be at least 5 characters.');
+        payload.shortDescription = sd;
+      }
+      if (updates.fullDescription !== undefined) {
+        payload.fullDescription = sanitizeString(updates.fullDescription, 8000);
+      }
+      if (updates.problemStatement !== undefined) {
+        payload.problemStatement = sanitizeString(updates.problemStatement, 3000);
+      }
+      if (updates.proposedSolution !== undefined) {
+        payload.proposedSolution = sanitizeString(updates.proposedSolution, 4000);
+      }
+      if (updates.technologies !== undefined) {
+        payload.technologies = sanitizeStringArray(updates.technologies, 15, 50);
+      }
+      if (updates.track !== undefined) {
+        payload.track = sanitizeString(updates.track, 100);
+      }
+      if (updates.githubUrl !== undefined) {
+        const cleaned = sanitizeOptionalHttpUrl(updates.githubUrl, 300);
+        if (updates.githubUrl.trim() && !cleaned) {
+          throw new Error('GitHub URL must be a valid http(s) URL.');
+        }
+        payload.githubUrl = cleaned;
+      }
+      if (updates.demoUrl !== undefined) {
+        const cleaned = sanitizeOptionalHttpUrl(updates.demoUrl, 300);
+        if (updates.demoUrl.trim() && !cleaned) {
+          throw new Error('Demo URL must be a valid http(s) URL.');
+        }
+        payload.demoUrl = cleaned;
+      }
+      if (updates.videoUrl !== undefined) {
+        const cleaned = sanitizeOptionalHttpUrl(updates.videoUrl, 300);
+        if (updates.videoUrl.trim() && !cleaned) {
+          throw new Error('Video URL must be a valid http(s) URL.');
+        }
+        payload.videoUrl = cleaned;
+      }
+      if (updates.screenshotUrls !== undefined) {
+        const cleanScreenshots = updates.screenshotUrls
+          .map((u) => sanitizeOptionalHttpUrl(u, 400))
+          .filter((u): u is string => Boolean(u))
+          .slice(0, 6);
+        payload.screenshotUrls = cleanScreenshots;
+      }
+      if (updates.status !== undefined) {
+        payload.status = updates.status;
+      }
+
+      tx.update(doc(db, 'submissions', cleanId), payload);
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options?.actorName || 'Platform Admin',
+          action: 'submission_moderated',
+          targetCollection: 'submissions',
+          targetId: cleanId,
+          hackathonId: existingSub.hackathonId,
+          details: `Admin moderated submission "${String(payload.title || existingSub.title)}" (${cleanId})${updates.status ? ` [status=${updates.status}]` : ''}.`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeleteSubmission(
+  submissionId: string,
+  options: { confirmed: boolean; actorName?: string }
+): Promise<void> {
+  if (!options?.confirmed) {
+    throw new Error('Explicit confirmation is required before deleting a submission.');
+  }
+  const cleanId = typeof submissionId === 'string' ? submissionId.trim() : '';
+  if (!cleanId) throw new Error('Submission ID is required.');
+  const path = `submissions/${cleanId}`;
+  try {
+    const actor = await assertAuthorizedMutation('admin:manage_submissions');
+    const preSubSnap = await getDoc(doc(db, 'submissions', cleanId));
+    if (!preSubSnap.exists()) return;
+    const preSub = preSubSnap.data() as ProjectSubmission;
+    if (!preSub.hackathonId) {
+      throw new Error('Cannot delete submission: hackathon reference is missing.');
+    }
+
+    // Fail-closed dependency checks across evaluations, legacy assignments, AND v2 /targets docs
+    const [evalSnap, assignDocs] = await Promise.all([
+      getDocs(query(collection(db, 'evaluations'), where('submissionId', '==', cleanId), limit(1))),
+      fetchAllDocs('judgeAssignments', [where('hackathonId', '==', preSub.hackathonId)])
+    ]);
+
+    if (evalSnap && Array.isArray(evalSnap.docs) && evalSnap.docs.length > 0) {
+      throw new Error('Cannot delete submission because evaluations already exist for it.');
+    }
+
+    const legacyAssigned = assignDocs.some((d) => {
+      const a = d.data() as Partial<JudgeAssignment>;
+      return Array.isArray(a.assignedSubmissionIds) && a.assignedSubmissionIds.includes(cleanId);
+    });
+    if (legacyAssigned) {
+      throw new Error(
+        'Cannot delete submission while judge assignments still reference it. Unassign judges first.'
+      );
+    }
+
+    const v2AssignIds = assignDocs
+      .filter((d) => (d.data() as Partial<JudgeAssignment>).assignmentVersion === 'v2_targets')
+      .map((d) => d.id);
+    if (v2AssignIds.length > 0) {
+      let hasV2Target = false;
+      await runBoundedTasks(v2AssignIds, 10, async (assignId) => {
+        if (hasV2Target) return;
+        const targetSnap = await getDoc(doc(db, 'judgeAssignments', assignId, 'targets', cleanId));
+        if (targetSnap.exists()) {
+          hasV2Target = true;
+        }
+      });
+      if (hasV2Target) {
+        throw new Error(
+          'Cannot delete submission while judging assignment targets still reference it. Unassign judges first.'
+        );
+      }
+    }
+
+    await runTransaction(db, async (tx) => {
+      const subSnap = await tx.get(doc(db, 'submissions', cleanId));
+      if (!subSnap.exists()) return;
+      const sub = subSnap.data() as ProjectSubmission;
+      if (!sub.hackathonId) {
+        throw new Error('Cannot delete submission: hackathon reference is missing.');
+      }
+
+      const [hackSnap, resultEntrySnap, teamSnap] = await Promise.all([
+        tx.get(doc(db, 'hackathons', sub.hackathonId)),
+        tx.get(doc(db, 'hackathonResults', sub.hackathonId, 'entries', cleanId)),
+        sub.teamId ? tx.get(doc(db, 'teams', sub.teamId)) : Promise.resolve(null)
+      ]);
+
+      if (!hackSnap.exists()) {
+        throw new Error('Cannot delete submission: referenced hackathon does not exist.');
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'admin:manage_submissions', {
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished
+      });
+
+      if (
+        hackData.status === 'judging' ||
+        hackData.status === 'completed' ||
+        hackData.resultsPublished
+      ) {
+        throw new Error(
+          'Cannot delete a submission once judging has started, completed, or results are published.'
+        );
+      }
+
+      if (sub.status === 'under_review' || sub.status === 'evaluated') {
+        throw new Error(
+          'Cannot delete a submission while its status is under review or evaluated.'
+        );
+      }
+
+      if (resultEntrySnap.exists()) {
+        throw new Error('Cannot delete submission because ranking result entries reference it.');
+      }
+
+      // Fail closed if judge assignment fan-out exceeds atomic transaction verification bounds
+      if (v2AssignIds.length > 100) {
+        throw new Error(
+          'Cannot delete submission: too many v2 judge assignments to verify atomically (limit 100).'
+        );
+      }
+      const judgeIdsToCheck = Array.from(
+        new Set(
+          assignDocs
+            .map((d) => (d.data() as Partial<JudgeAssignment>).judgeId)
+            .filter((jid): jid is string => typeof jid === 'string' && jid.length > 0)
+        )
+      );
+      if (judgeIdsToCheck.length > 100) {
+        throw new Error(
+          'Cannot delete submission: too many judge evaluations to verify atomically (limit 100).'
+        );
+      }
+
+      // Re-verify ALL known v2 judging targets and evaluation docs inside the transaction to prevent TOCTOU races
+      const txTargetSnaps = await Promise.all(
+        v2AssignIds.map((assignId) =>
+          tx.get(doc(db, 'judgeAssignments', assignId, 'targets', cleanId))
+        )
+      );
+      if (txTargetSnaps.some((s) => s.exists())) {
+        throw new Error(
+          'Cannot delete submission while judging assignment targets still reference it. Unassign judges first.'
+        );
+      }
+      const txEvalSnaps = await Promise.all(
+        judgeIdsToCheck.map((jid) => tx.get(doc(db, 'evaluations', `${cleanId}_${jid}`)))
+      );
+      if (txEvalSnaps.some((s) => s.exists())) {
+        throw new Error('Cannot delete submission because evaluations already exist for it.');
+      }
+
+      tx.delete(doc(db, 'submissions', cleanId));
+      if (sub.teamId) {
+        tx.delete(doc(db, 'teams', sub.teamId, 'resourceRefs', `sub_${cleanId}`));
+        if (teamSnap?.exists()) {
+          const linkedSubIds = (teamSnap.data() as Partial<Team>).linkedSubmissionIds ?? [];
+          if (Array.isArray(linkedSubIds) && linkedSubIds.includes(cleanId)) {
+            tx.update(doc(db, 'teams', sub.teamId), {
+              linkedSubmissionIds: arrayRemove(cleanId),
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+      }
+
+      if (actor.actorUid) {
+        const audit = buildAtomicAuditLogData({
+          actorId: actor.actorUid,
+          actorName: options.actorName || 'Platform Admin',
+          action: 'submission_deleted',
+          targetCollection: 'submissions',
+          targetId: cleanId,
+          hackathonId: sub.hackathonId,
+          details: `Admin deleted unjudged submission "${sub.title}" (${cleanId}).`
+        });
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function adminListAllEvaluationsWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<Evaluation>> {
+  const actor = await assertAuthorizedMutation('admin:oversight_judging');
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  if (!actor.actorUid) return { items: [], truncated: false, limitApplied: totalLimit };
+  const path = 'evaluations';
+  try {
+    const res = await fetchAllDocsWithMeta(
+      'evaluations',
+      [],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return {
+      items: await hydrateEvaluationsBounded(res.docs),
+      truncated: res.truncated,
+      limitApplied: res.limitApplied
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllEvaluations(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<Evaluation[]> {
+  const res = await adminListAllEvaluationsWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminListAllJudgeAssignmentsWithMeta(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<FetchWithMetaResult<JudgeAssignment>> {
+  const actor = await assertAuthorizedMutation('admin:oversight_judging');
+  const totalLimit =
+    typeof maxResults === 'number' && Number.isFinite(maxResults) && maxResults < DEFAULT_QUERY_LIMIT
+      ? Math.max(1, Math.floor(maxResults))
+      : MAX_PAGINATED_FETCH_DOCS;
+  if (!actor.actorUid) return { items: [], truncated: false, limitApplied: totalLimit };
+  const path = 'judgeAssignments';
+  try {
+    const res = await fetchAllDocsWithMeta(
+      'judgeAssignments',
+      [],
+      Math.min(normalizeQueryLimit(maxResults, ADMIN_QUERY_LIMIT), totalLimit),
+      totalLimit
+    );
+    return {
+      items: res.docs.map((d) => d.data() as JudgeAssignment),
+      truncated: res.truncated,
+      limitApplied: res.limitApplied
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllJudgeAssignments(
+  maxResults = ADMIN_QUERY_LIMIT
+): Promise<JudgeAssignment[]> {
+  const res = await adminListAllJudgeAssignmentsWithMeta(maxResults);
+  return res.items;
+}
+
+export async function adminListAllJudgingTargetsWithMeta(
+  assignmentsList?: JudgeAssignment[]
+): Promise<FetchWithMetaResult<JudgeAssignmentTarget>> {
+  const actor = await assertAuthorizedMutation('admin:oversight_judging');
+  if (!actor.actorUid) {
+    return { items: [], truncated: false, limitApplied: MAX_PAGINATED_FETCH_DOCS };
+  }
+  const path = 'judgeAssignments';
+  try {
+    // Prefer single Admin-only collectionGroup query when available to eliminate N+1 reads
+    if (
+      typeof collectionGroup === 'function' &&
+      (!assignmentsList || assignmentsList.length > 5)
+    ) {
+      const snap = await getDocs(
+        query(collectionGroup(db, 'targets'), limit(MAX_PAGINATED_FETCH_DOCS))
+      );
+      const allTargets = snap.docs.map((d) => d.data() as JudgeAssignmentTarget);
+      const truncated = snap.docs.length >= MAX_PAGINATED_FETCH_DOCS;
+      if (!assignmentsList) {
+        return { items: allTargets, truncated, limitApplied: MAX_PAGINATED_FETCH_DOCS };
+      }
+      const allowedAssignIds = new Set(
+        assignmentsList
+          .filter((a) => a.assignmentVersion === 'v2_targets')
+          .map((a) => a.id)
+      );
+      return {
+        items: allTargets.filter((t) => allowedAssignIds.has(`${t.hackathonId}_${t.judgeId}`)),
+        truncated,
+        limitApplied: MAX_PAGINATED_FETCH_DOCS
+      };
+    }
+
+    const assigns = assignmentsList ?? (await adminListAllJudgeAssignments());
+    const v2Assigns = assigns.filter((a) => a.assignmentVersion === 'v2_targets');
+    if (v2Assigns.length === 0) {
+      return { items: [], truncated: false, limitApplied: MAX_PAGINATED_FETCH_DOCS };
+    }
+    const perAssign = new Array<JudgeAssignmentTarget[]>(v2Assigns.length);
+    await runBoundedTasks(
+      v2Assigns.map((a, idx) => ({ a, idx })),
+      10,
+      async ({ a, idx }) => {
+        const snap = await getDocs(collection(db, 'judgeAssignments', a.id, 'targets'));
+        perAssign[idx] = snap.docs.map((d) => d.data() as JudgeAssignmentTarget);
+      }
+    );
+    const items = perAssign.flat();
+    return {
+      items,
+      truncated: items.length >= MAX_PAGINATED_FETCH_DOCS,
+      limitApplied: MAX_PAGINATED_FETCH_DOCS
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminListAllJudgingTargets(
+  assignmentsList?: JudgeAssignment[]
+): Promise<JudgeAssignmentTarget[]> {
+  const res = await adminListAllJudgingTargetsWithMeta(assignmentsList);
+  return res.items;
+}
+

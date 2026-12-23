@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useBackOverlay } from '../services/navigation/backNavigation';
 import {
   approveOwnPendingRegistration,
   getHackathonById,
@@ -71,6 +72,7 @@ export function HackathonDetailPage() {
   const [preferredTrack, setPreferredTrack] = useState('');
   const [motivation, setMotivation] = useState('');
   const [showRegForm, setShowRegForm] = useState(false);
+  useBackOverlay(showRegForm, () => setShowRegForm(false));
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
 
   const fetchHackathonDetails = useCallback(async () => {
@@ -410,12 +412,14 @@ export function HackathonDetailPage() {
         <StatusAlert
           tone="warning"
           action={
-            <Link
-              to="/app/organizer"
-              className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-3.5 py-2 min-h-[40px] sm:min-h-[34px] text-xs font-semibold text-[#FFFFFF] hover:brightness-110 shadow-sm"
-            >
-              {isRtl ? 'فتح استوديو المنظمين' : 'Open Organizer Studio'}
-            </Link>
+            isOwnOrganizer || effectiveRole === 'admin' ? (
+              <Link
+                to="/app/organizer"
+                className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-3.5 py-2 min-h-[40px] sm:min-h-[34px] text-xs font-semibold text-[#FFFFFF] hover:brightness-110 shadow-sm"
+              >
+                {isRtl ? 'فتح استوديو المنظمين' : 'Open Organizer Studio'}
+              </Link>
+            ) : undefined
           }
         >
           {isRtl
@@ -595,6 +599,9 @@ export function HackathonDetailPage() {
                       ? 'قام منظم الهاكاثون برفض هذا التسجيل ولا يمكن إعادة إرساله.'
                       : 'This registration was declined by the organizer and cannot be re-submitted.'}
                   </p>
+                  <Link to="/app/discover" className={`${BTN_SECONDARY_CLS} w-full mt-1`}>
+                    <span>{isRtl ? 'استكشاف هاكاثونات أخرى' : 'Explore Other Hackathons'}</span>
+                  </Link>
                 </div>
               ) : isWithdrawn ? (
                 <div className="space-y-3">

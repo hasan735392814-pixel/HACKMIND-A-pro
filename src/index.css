@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -282,3 +283,210 @@
     outline: none;
   }
 }
+
+/* Official HACKMIND AI PRO — Neural Crystal Dark Mode (activated via html.dark) */
+html.dark {
+  --nc-bg-start: #070D1F;
+  --nc-bg-end: #0B1530;
+  --nc-glass: rgba(15, 23, 42, 0.78);
+  --nc-glass-strong: rgba(15, 23, 42, 0.92);
+  --nc-surface: #0F172A;
+  --nc-crystal: rgba(37, 99, 235, 0.18);
+  --nc-crystal-violet: rgba(124, 58, 237, 0.18);
+  --nc-white: #111C35;
+  --nc-ink: #F1F5F9;
+  --nc-ink-secondary: #94A3B8;
+  --nc-border: rgba(96, 165, 250, 0.22);
+  --nc-border-strong: rgba(96, 165, 250, 0.42);
+  --nc-focus: #60A5FA;
+
+  background-color: #070D1F;
+  color: #F1F5F9;
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark #root {
+  background: linear-gradient(135deg, #070D1F 0%, #0B1530 100%);
+  color: #F1F5F9;
+}
+
+html.dark ::selection {
+  background: rgba(59, 130, 246, 0.35);
+  color: #EFF6FF;
+}
+
+html.dark .ml-ambient-canvas {
+  background-color: #070D1F;
+  background-image:
+    radial-gradient(ellipse 68% 48% at 6% 4%, rgba(56, 189, 248, 0.16), transparent 62%),
+    radial-gradient(ellipse 56% 42% at 94% 8%, rgba(59, 130, 246, 0.18), transparent 58%),
+    radial-gradient(ellipse 46% 36% at 82% 24%, rgba(124, 58, 237, 0.18), transparent 56%),
+    radial-gradient(ellipse 72% 44% at 48% 100%, rgba(30, 58, 138, 0.32), transparent 64%),
+    radial-gradient(ellipse 55% 36% at 14% 94%, rgba(147, 51, 234, 0.14), transparent 58%),
+    linear-gradient(145deg, #070D1F 0%, #0B1530 52%, #091128 100%);
+}
+
+html.dark .ml-card,
+html.dark .nc-glass-card,
+html.dark .ml-theme-card {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(96, 165, 250, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.14),
+    0 18px 40px -18px rgba(2, 6, 23, 0.72),
+    0 6px 18px -8px rgba(124, 58, 237, 0.18);
+}
+
+html.dark .nc-card-lift:hover {
+  border-color: rgba(96, 165, 250, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.20),
+    0 22px 46px -18px rgba(37, 99, 235, 0.32),
+    0 10px 24px -10px rgba(124, 58, 237, 0.26);
+}
+
+html.dark .nc-hero-stage {
+  background:
+    radial-gradient(circle at 76% 48%, rgba(56, 189, 248, 0.20) 0%, rgba(79, 70, 229, 0.18) 38%, rgba(147, 51, 234, 0.14) 64%, transparent 78%),
+    radial-gradient(circle at 18% 20%, rgba(30, 41, 59, 0.90) 0%, rgba(15, 23, 42, 0.85) 55%, rgba(7, 13, 31, 0.92) 100%),
+    linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(11, 21, 48, 0.88) 54%, rgba(30, 27, 75, 0.72) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.14),
+    0 24px 54px -22px rgba(2, 6, 23, 0.78),
+    0 10px 28px -12px rgba(124, 58, 237, 0.24);
+}
+
+html.dark .nc-glass-pill {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(96, 165, 250, 0.26);
+  color: #E2E8F0;
+}
+
+/* Global Neural Crystal Dark surface, border, and typography mappings */
+html.dark .bg-\[\#EFF6FF\],
+html.dark .bg-\[\#EFF6FF\]\/90,
+html.dark .bg-\[\#EFF6FF\]\/80,
+html.dark .bg-\[\#F8FAFC\] {
+  background-color: rgba(15, 23, 42, 0.82);
+}
+
+html.dark .bg-\[\#FFFFFF\],
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/92,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/75,
+html.dark .bg-white\/70,
+html.dark .bg-white\/55 {
+  background-color: rgba(15, 23, 42, 0.82);
+}
+
+html.dark .bg-\[\#DBEAFE\]\/55,
+html.dark .bg-\[\#DBEAFE\]\/70,
+html.dark .bg-\[\#DBEAFE\]\/75 {
+  background-color: rgba(37, 99, 235, 0.22);
+}
+
+html.dark .bg-\[\#EDE9FE\]\/70,
+html.dark .bg-\[\#EDE9FE\]\/75,
+html.dark .bg-\[\#EDE9FE\]\/80,
+html.dark .bg-\[\#EDE9FE\] {
+  background-color: rgba(124, 58, 237, 0.22);
+}
+
+html.dark .bg-\[\#EEF2FF\] {
+  background-color: rgba(79, 70, 229, 0.22);
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/90 {
+  background-color: rgba(159, 18, 57, 0.22);
+}
+
+html.dark .border-\[\#DBEAFE\] {
+  border-color: rgba(96, 165, 250, 0.22);
+}
+
+html.dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+html.dark .text-\[\#0F172A\] {
+  color: #F1F5F9;
+}
+
+html.dark .text-\[\#64748B\] {
+  color: #94A3B8;
+}
+
+html.dark .text-\[\#2563EB\] {
+  color: #60A5FA;
+}
+
+html.dark .text-\[\#4F46E5\] {
+  color: #A5B4FC;
+}
+
+html.dark .text-\[\#7C3AED\] {
+  color: #C4B5FD;
+}
+
+html.dark .text-rose-800,
+html.dark .text-rose-700 {
+  color: #FDA4AF;
+}
+
+html.dark .from-\[\#FFFFFF\].via-\[\#EFF6FF\].to-\[\#EDE9FE\]\/80,
+html.dark .from-\[\#EFF6FF\].to-\[\#DBEAFE\] {
+  background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.90) 0%, rgba(30, 58, 138, 0.42) 55%, rgba(76, 29, 149, 0.35) 100%);
+}
+
+html.dark .hover\:bg-\[\#EFF6FF\]:hover,
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-white\/85:hover,
+html.dark .hover\:bg-white\/80:hover,
+html.dark .hover\:bg-\[\#FFFFFF\]:hover {
+  background-color: rgba(30, 41, 59, 0.92);
+}
+
+html.dark .hover\:text-\[\#0F172A\]:hover {
+  color: #F8FAFC;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #F1F5F9;
+  color-scheme: dark;
+}
+
+html.dark option {
+  background-color: #0F172A;
+  color: #F1F5F9;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: rgba(148, 163, 184, 0.72);
+}
+
+/* Preserve crisp white typography on Neural Crystal primary gradient controls */
+html.dark .bg-gradient-to-r,
+html.dark .bg-gradient-to-br {
+  color: #FFFFFF;
+}
+
+html.dark .bg-gradient-to-r.from-\[\#EFF6FF\],
+html.dark .bg-gradient-to-br.from-\[\#EFF6FF\],
+html.dark .bg-gradient-to-br.from-\[\#FFFFFF\] {
+  color: #F1F5F9;
+}
+
+html.dark .bg-gradient-to-r.from-\[\#EFF6FF\] .text-\[\#2563EB\],
+html.dark .bg-gradient-to-br.from-\[\#EFF6FF\] .text-\[\#2563EB\] {
+  color: #60A5FA;
+}
+

@@ -34,6 +34,7 @@ const mockFirestore = vi.hoisted(() => ({
   listDerivedUserActivityDetailed: vi.fn(),
   subscribeUserNotifications: vi.fn(),
   markNotificationRead: vi.fn(),
+  markAllNotificationsRead: vi.fn(),
   deleteNotification: vi.fn()
 }));
 

@@ -1,6 +1,15 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-type Theme = 'dark' | 'light';
+import {
+  THEME_STORAGE_KEY,
+  applyThemeToDocument,
+  persistTheme,
+  readStoredTheme,
+  type Theme
+} from '../utils/theme';
+
+export type { Theme };
+export { THEME_STORAGE_KEY };
 
 interface ThemeContextValue {
   theme: Theme;
@@ -9,31 +18,30 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const THEME_KEY = 'hackmind_theme';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const theme: Theme = 'light';
+  const [theme, setThemeState] = useState<Theme>(() => readStoredTheme());
 
   useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.remove('dark');
-    }
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(THEME_KEY, 'light');
-    }
+    applyThemeToDocument(theme);
+    persistTheme(theme);
+  }, [theme]);
+
+  const setTheme = useCallback((next: Theme) => {
+    const safeTheme: Theme = next === 'dark' ? 'dark' : 'light';
+    setThemeState(safeTheme);
+    applyThemeToDocument(safeTheme);
+    persistTheme(safeTheme);
   }, []);
 
-  const toggleTheme = () => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.remove('dark');
-    }
-  };
-
-  const setTheme = () => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.remove('dark');
-    }
-  };
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next: Theme = prev === 'dark' ? 'light' : 'dark';
+      applyThemeToDocument(next);
+      persistTheme(next);
+      return next;
+    });
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

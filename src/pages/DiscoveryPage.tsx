@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Bookmark, Compass, ExternalLink, RotateCcw, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useBackOverlay } from '../services/navigation/backNavigation';
 import {
   approveOwnPendingRegistration,
   createNotification,
@@ -61,6 +62,7 @@ export function DiscoveryPage() {
     setSearchQuery(urlQueryParam);
   }
   const [selected, setSelected] = useState<Hackathon | null>(null);
+  useBackOverlay(Boolean(selected), () => setSelected(null));
   const [preferredTrack, setPreferredTrack] = useState('');
   const [motivation, setMotivation] = useState('');
   const [submitting, setSubmitting] = useState(false);

@@ -26,7 +26,7 @@ import {
 import { formatAccountRole } from '../i18n/statusLabels';
 
 export function ProfilePage() {
-  const { user, profile, privateInfo, emailVerified, reloadUserAndProfile } = useAuth();
+  const { user, profile, privateInfo, emailVerified, isAdmin, reloadUserAndProfile } = useAuth();
   const { locale, setLocale, t } = useLanguage();
 
   const [displayName, setDisplayName] = useState('');
@@ -237,29 +237,46 @@ export function ProfilePage() {
               <label className="block text-xs font-medium text-[#64748B] mb-1">
                 {t.auth.roleLabel}
               </label>
-              <select
-                value={requestedRole}
-                onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
-                className={`${SELECT_CLS} w-full`}
-              >
-                <option value="participant">{t.auth.roleParticipant}</option>
-                <option value="organizer">{t.auth.roleOrganizer}</option>
-                <option value="judge">{t.auth.roleJudge}</option>
-                <option value="sponsor">{t.auth.roleSponsor}</option>
-              </select>
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
-                <span>
-                  {t.auth.approvedRoleLabel}:{' '}
-                  <strong className="text-[#0F172A]">
-                    {formatAccountRole(approvedRole, locale)}
-                  </strong>
-                </span>
-                {requestedRole !== approvedRole && (
-                  <span className="text-[#7C3AED] font-medium">
-                    {locale === 'ar' ? 'بانتظار موافقة الإدارة' : 'Pending admin approval'}
-                  </span>
-                )}
-              </div>
+              {isAdmin ? (
+                <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]/70 px-3 py-2.5 text-xs text-[#0F172A]">
+                  <div className="font-semibold text-[#2563EB]">
+                    {locale === 'ar'
+                      ? 'مسؤول النظام (حوكمة المنصة)'
+                      : 'System Administrator (Platform Governance)'}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#64748B]">
+                    {locale === 'ar'
+                      ? 'حسابات الإدارة مخصصة لحوكمة المنصة فقط ولا تُستخدم للمشاركة كمنافس أو طلب تغيير دور.'
+                      : 'Administrator accounts are reserved for platform governance and do not submit role upgrade requests or compete as participants.'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <select
+                    value={requestedRole}
+                    onChange={(e) => setRequestedRole(e.target.value as AccountRole)}
+                    className={`${SELECT_CLS} w-full`}
+                  >
+                    <option value="participant">{t.auth.roleParticipant}</option>
+                    <option value="organizer">{t.auth.roleOrganizer}</option>
+                    <option value="judge">{t.auth.roleJudge}</option>
+                    <option value="sponsor">{t.auth.roleSponsor}</option>
+                  </select>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                    <span>
+                      {t.auth.approvedRoleLabel}:{' '}
+                      <strong className="text-[#0F172A]">
+                        {formatAccountRole(approvedRole, locale)}
+                      </strong>
+                    </span>
+                    {requestedRole !== approvedRole && (
+                      <span className="text-[#7C3AED] font-medium">
+                        {locale === 'ar' ? 'بانتظار موافقة الإدارة' : 'Pending admin approval'}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
 
             <div>

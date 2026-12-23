@@ -109,6 +109,15 @@ describe('Centralized firestoreService Mutation Authorization', () => {
     mockDeleteDoc.mockResolvedValue(undefined);
     mockBatchCommit.mockResolvedValue(undefined);
     mockGetDocs.mockResolvedValue({ docs: [] });
+    mockRunTransaction.mockImplementation(
+      async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          get: (...args: unknown[]) => mockGetDoc(...args),
+          set: (...args: unknown[]) => mockSetDoc(...args),
+          update: (...args: unknown[]) => mockUpdateDoc(...args),
+          delete: (...args: unknown[]) => mockDeleteDoc(...args)
+        })
+    );
   });
 
   afterEach(() => {
@@ -143,13 +152,27 @@ describe('Centralized firestoreService Mutation Authorization', () => {
       emailVerified: true
     });
     mockAuthState.currentUser.uid = 'admin_1';
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
-    });
-    await expect(adminUpdateUserApprovedRole('u_target', 'judge')).resolves.toBeUndefined();
-    await expect(adminUpdateHackathonStatus('hack_1', 'completed')).resolves.toBeUndefined();
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ uid: 'u_target', approvedRole: 'participant', requestedRole: 'judge', displayName: 'Judge Candidate' })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'hack_1', title: 'Hack 1', status: 'judging', resultsPublished: false })
+      });
+    await expect(adminUpdateUserApprovedRole('u_target', 'judge', { actorName: 'Admin' })).resolves.toBeUndefined();
+    await expect(adminUpdateHackathonStatus('hack_1', 'completed', { actorName: 'Admin' })).resolves.toBeUndefined();
+    expect(mockRunTransaction).toHaveBeenCalledTimes(2);
     expect(mockUpdateDoc).toHaveBeenCalledTimes(2);
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ path: expect.stringMatching(/^auditLogs\/aud_/) }),
+      expect.objectContaining({ action: 'role_approved', targetCollection: 'users', targetId: 'u_target' })
+    );
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ path: expect.stringMatching(/^auditLogs\/aud_/) }),
+      expect.objectContaining({ action: 'hackathon_updated_completed', targetCollection: 'hackathons', targetId: 'hack_1' })
+    );
   });
 
   it('blocks judges, sponsors, organizers, and admins from competition registration, team creation/joining/invites, and project/submission creation', async () => {
@@ -372,10 +395,15 @@ describe('Centralized firestoreService Mutation Authorization', () => {
       })
     ).rejects.toThrow(/Cross-organizer access denied/i);
 
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_victim_judge_1', hackathonId: 'hack_victim', organizerId: 'org_victim' })
-    });
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'hack_victim_judge_1', hackathonId: 'hack_victim', organizerId: 'org_victim' })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'hack_victim', organizerId: 'org_victim', status: 'published', resultsPublished: false })
+      });
     await expect(deleteJudgeAssignment('hack_victim_judge_1')).rejects.toThrow(
       /Cross-organizer access denied/i
     );

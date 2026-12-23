@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
+import { useBackOverlay } from '../../services/navigation/backNavigation';
 
 export function PageHeader({
   title,
@@ -330,6 +331,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  useBackOverlay(open && !busy, onCancel);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {

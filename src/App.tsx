@@ -6,6 +6,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { LandingPage } from './pages/LandingPage';
 import { RoleGuard } from './components/auth/RoleGuard';
+import { AppBackNavigationManager } from './components/navigation/AppBackNavigationManager';
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const OverviewDashboard = lazy(() =>
@@ -80,6 +81,7 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
+            <AppBackNavigationManager />
             <Suspense fallback={<RouteLoadingFallback />}>
               <Routes>
                 <Route path="/" element={<LandingPage />} />

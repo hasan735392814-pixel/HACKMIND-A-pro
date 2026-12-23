@@ -876,7 +876,20 @@ export function DiagnosticsPage() {
         </div>
 
         {/* Telemetry Counters */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-semibold text-[#0F172A]">
+              {isAr
+                ? 'قياسات هذه الجلسة في المتصفح (محلية وليست على مستوى المنصة)'
+                : 'This Browser Session (Local Telemetry — Not Platform-Wide)'}
+            </h3>
+            <span className="text-[11px] text-[#64748B]">
+              {isAr
+                ? 'محفوظة محلياً في localStorage للحساب الحالي فقط'
+                : 'Stored locally in this browser for the active user only'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div className={`${CARD_CLS} p-4`}>
             <div className="text-xs text-[#64748B]">{t.ai.localCount}</div>
             <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#2563EB]">
@@ -919,6 +932,7 @@ export function DiagnosticsPage() {
               </div>
             )}
           </div>
+        </div>
         </div>
 
         {/* Execution Audit Log */}

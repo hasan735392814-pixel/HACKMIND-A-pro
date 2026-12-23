@@ -10,9 +10,16 @@ const mockWriteBatchDelete = vi.fn();
 const mockWriteBatchCommit = vi.fn();
 const mockTxGet = vi.fn();
 const mockTxUpdate = vi.fn();
+const mockTxSet = vi.fn((...args: unknown[]) => mockSetDoc(...args));
 const mockRunTransaction = vi.fn(
-  async (_db: unknown, updateFn: (tx: { get: typeof mockTxGet; update: typeof mockTxUpdate }) => Promise<unknown>) =>
-    updateFn({ get: mockTxGet, update: mockTxUpdate })
+  async (
+    _db: unknown,
+    updateFn: (tx: {
+      get: typeof mockTxGet;
+      update: typeof mockTxUpdate;
+      set?: typeof mockTxSet;
+    }) => Promise<unknown>
+  ) => updateFn({ get: mockTxGet, update: mockTxUpdate, set: mockTxSet })
 );
 
 import { setActorAuthorizationContext } from '../../src/services/auth/rbac';
@@ -63,8 +70,14 @@ vi.mock('firebase/firestore', () => ({
       seconds: Math.floor(d.getTime() / 1000)
     }))
   },
-  runTransaction: (db: unknown, fn: (tx: { get: typeof mockTxGet; update: typeof mockTxUpdate }) => Promise<unknown>) =>
-    mockRunTransaction(db, fn),
+  runTransaction: (
+    db: unknown,
+    fn: (tx: {
+      get: typeof mockTxGet;
+      update: typeof mockTxUpdate;
+      set?: typeof mockTxSet;
+    }) => Promise<unknown>
+  ) => mockRunTransaction(db, fn),
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP'),
   writeBatch: vi.fn(() => ({
     set: mockWriteBatchSet,
@@ -806,7 +819,7 @@ describe('Registration Approval Integrity & Transactional Transition Guards', ()
       `registrations/${regId}`,
       expect.objectContaining({ status: 'withdrawn' })
     );
-    expect(mockSetDoc).toHaveBeenCalledWith(
+    expect(mockTxSet).toHaveBeenCalledWith(
       expect.stringMatching(/^auditLogs\/aud_/),
       expect.objectContaining({
         actorId: uid,

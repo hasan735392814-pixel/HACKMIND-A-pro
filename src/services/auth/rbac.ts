@@ -27,6 +27,10 @@ export type Permission =
 
 export type ResourceAction =
   | 'user:elevate_role'
+  | 'admin:manage_projects'
+  | 'admin:manage_teams'
+  | 'admin:manage_submissions'
+  | 'admin:oversight_judging'
   | 'hackathon:mutate'
   | 'hackathon:moderate_status'
   | 'registration:review'
@@ -238,6 +242,29 @@ export function authorizeResourceAction(
     status: scope.hackathonStatus,
     resultsPublished: scope.resultsPublished
   });
+
+  if (
+    action === 'admin:manage_projects' ||
+    action === 'admin:manage_teams' ||
+    action === 'admin:manage_submissions' ||
+    action === 'admin:oversight_judging'
+  ) {
+    if (!scope.isAdmin) {
+      return {
+        allowed: false,
+        reason: 'Platform administrator privileges are required for this operation.',
+        reasonAr: 'يتطلب هذا الإجراء صلاحيات مسؤول المنصة المعتمد.'
+      };
+    }
+    if (action !== 'admin:oversight_judging' && isClosedLocked) {
+      return {
+        allowed: false,
+        reason: 'Final judging closure lock: competition records cannot be modified after completion and results publication.',
+        reasonAr: 'قفل الإغلاق النهائي: لا يمكن تعديل سجلات المنافسة بعد الاكتمال ونشر النتائج الرسمية.'
+      };
+    }
+    return { allowed: true };
+  }
 
   if (action === 'hackathon:moderate_status') {
     if (!scope.isAdmin) {

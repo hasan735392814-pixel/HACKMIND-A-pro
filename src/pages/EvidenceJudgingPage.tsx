@@ -15,6 +15,16 @@ import { formatAssignmentStatus } from '../i18n/statusLabels';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  adminListAllEvaluations,
+  adminListAllEvaluationsWithMeta,
+  adminListAllHackathons,
+  adminListAllHackathonsWithMeta,
+  adminListAllJudgeAssignments,
+  adminListAllJudgeAssignmentsWithMeta,
+  adminListAllJudgingTargets,
+  adminListAllJudgingTargetsWithMeta,
+  adminListAllSubmissions,
+  adminListAllSubmissionsWithMeta,
   getHackathonById,
   listJudgeAssignedSubmissions,
   listJudgeAssignmentsByJudge,
@@ -78,6 +88,7 @@ import type {
 import { AIRecommendationsPanel } from '../components/judgingV2/AIRecommendationsPanel';
 import { EligibilitySection } from '../components/judgingV2/EligibilitySection';
 import { EvidenceCoveragePanel } from '../components/judgingV2/EvidenceCoveragePanel';
+import { GlobalJudgingOversightPanel } from '../components/judgingV2/GlobalJudgingOversightPanel';
 import { HumanScoringPanel } from '../components/judgingV2/HumanScoringPanel';
 import { OnDeviceQuickHelpersPanel } from '../components/judgingV2/OnDeviceQuickHelpersPanel';
 import { QuotaAndJobControlBar } from '../components/judgingV2/QuotaAndJobControlBar';
@@ -99,6 +110,10 @@ function EvidenceJudgingPageInner() {
   const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
   const [submissions, setSubmissions] = useState<ProjectSubmission[]>([]);
   const [assignedSubmissionIds, setAssignedSubmissionIds] = useState<string[]>([]);
+  const [oversightEvaluations, setOversightEvaluations] = useState<Evaluation[]>([]);
+  const [oversightAssignments, setOversightAssignments] = useState<JudgeAssignment[]>([]);
+  const [oversightTargets, setOversightTargets] = useState<JudgeAssignmentTarget[]>([]);
+  const [oversightTruncatedNotices, setOversightTruncatedNotices] = useState<string[]>([]);
   const [hackathonsMap, setHackathonsMap] = useState<Record<string, Hackathon>>({});
   const [activeHackathon, setActiveHackathon] = useState<Hackathon | null>(null);
   const [firestoreEvaluationsBySub, setFirestoreEvaluationsBySub] = useState<
@@ -159,6 +174,7 @@ function EvidenceJudgingPageInner() {
     >
   >({});
 
+  const isOrganizerOnly = Boolean(!isAdmin && profile?.approvedRole === 'organizer');
   const isOrganizerOrAdmin = Boolean(isAdmin || profile?.approvedRole === 'organizer');
 
   const resolveHackathonForSubmission = useCallback(
@@ -203,16 +219,70 @@ function EvidenceJudgingPageInner() {
       const loadWarnings: string[] = [];
 
       try {
-        const [judgeSubsRes, judgeAssignsRes, judgeEvalsRes, orgSubsRes, orgEvalsRes] =
-          await Promise.allSettled([
-            listJudgeAssignedSubmissions(user.uid),
-            listJudgeAssignmentsByJudge(user.uid),
-            listJudgeEvaluations(user.uid),
-            isOrganizerOrAdmin ? listOrganizerSubmissions(user.uid) : Promise.resolve([]),
-            isOrganizerOrAdmin ? listOrganizerEvaluations(user.uid) : Promise.resolve([])
-          ]);
+        const wrapAdminList = async <T,>(
+          withMetaFn: unknown,
+          fallbackFn: unknown
+        ): Promise<{ items: T[]; truncated: boolean; limitApplied: number }> => {
+          if (typeof withMetaFn === 'function') {
+            return await (withMetaFn as () => Promise<{
+              items: T[];
+              truncated: boolean;
+              limitApplied: number;
+            }>)();
+          }
+          if (typeof fallbackFn === 'function') {
+            const items = await (fallbackFn as () => Promise<T[]>)();
+            return { items, truncated: false, limitApplied: items.length };
+          }
+          return { items: [], truncated: false, limitApplied: 0 };
+        };
+
+        const [
+          judgeSubsRes,
+          judgeAssignsRes,
+          judgeEvalsRes,
+          orgSubsRes,
+          orgEvalsRes,
+          adminAssignsRes,
+          adminHacksRes
+        ] = await Promise.allSettled([
+          listJudgeAssignedSubmissions(user.uid),
+          listJudgeAssignmentsByJudge(user.uid),
+          listJudgeEvaluations(user.uid),
+          isAdmin
+            ? wrapAdminList<ProjectSubmission>(
+                adminListAllSubmissionsWithMeta,
+                adminListAllSubmissions
+              )
+            : isOrganizerOnly
+              ? listOrganizerSubmissions(user.uid).then((items) => ({
+                  items,
+                  truncated: false,
+                  limitApplied: items.length
+                }))
+              : Promise.resolve({ items: [] as ProjectSubmission[], truncated: false, limitApplied: 0 }),
+          isAdmin
+            ? wrapAdminList<Evaluation>(adminListAllEvaluationsWithMeta, adminListAllEvaluations)
+            : isOrganizerOnly
+              ? listOrganizerEvaluations(user.uid).then((items) => ({
+                  items,
+                  truncated: false,
+                  limitApplied: items.length
+                }))
+              : Promise.resolve({ items: [] as Evaluation[], truncated: false, limitApplied: 0 }),
+          isAdmin
+            ? wrapAdminList<JudgeAssignment>(
+                adminListAllJudgeAssignmentsWithMeta,
+                adminListAllJudgeAssignments
+              )
+            : Promise.resolve({ items: [] as JudgeAssignment[], truncated: false, limitApplied: 0 }),
+          isAdmin
+            ? wrapAdminList<Hackathon>(adminListAllHackathonsWithMeta, adminListAllHackathons)
+            : Promise.resolve({ items: [] as Hackathon[], truncated: false, limitApplied: 0 })
+        ]);
 
         if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
+        const nextTruncatedNotices: string[] = [];
 
         const judgeSubs =
           judgeSubsRes.status === 'fulfilled'
@@ -246,24 +316,83 @@ function EvidenceJudgingPageInner() {
               [] as Evaluation[]);
         const orgSubs =
           orgSubsRes.status === 'fulfilled'
-            ? orgSubsRes.value
+            ? (isAdmin && orgSubsRes.value.truncated
+                ? nextTruncatedNotices.push(`submissions (${orgSubsRes.value.limitApplied})`)
+                : undefined,
+              orgSubsRes.value.items)
             : (loadWarnings.push(
                 formatActionableError(
                   orgSubsRes.reason,
-                  'Unable to load organizer submissions from Firestore.'
+                  isAdmin
+                    ? 'Unable to load platform submissions for oversight.'
+                    : 'Unable to load organizer submissions from Firestore.'
                 )
               ),
               []);
         const orgEvals =
           orgEvalsRes.status === 'fulfilled'
-            ? orgEvalsRes.value
+            ? (isAdmin && orgEvalsRes.value.truncated
+                ? nextTruncatedNotices.push(`evaluations (${orgEvalsRes.value.limitApplied})`)
+                : undefined,
+              orgEvalsRes.value.items)
             : (loadWarnings.push(
                 formatActionableError(
                   orgEvalsRes.reason,
-                  'Unable to load organizer evaluations from Firestore.'
+                  isAdmin
+                    ? 'Unable to load platform evaluations for oversight.'
+                    : 'Unable to load organizer evaluations from Firestore.'
                 )
               ),
               [] as Evaluation[]);
+        const allAdminAssignments =
+          adminAssignsRes.status === 'fulfilled'
+            ? (isAdmin && adminAssignsRes.value.truncated
+                ? nextTruncatedNotices.push(`assignments (${adminAssignsRes.value.limitApplied})`)
+                : undefined,
+              adminAssignsRes.value.items)
+            : (loadWarnings.push(
+                formatActionableError(
+                  adminAssignsRes.reason,
+                  'Unable to load platform judge assignments for oversight.'
+                )
+              ),
+              [] as JudgeAssignment[]);
+        const allAdminHackathons =
+          adminHacksRes.status === 'fulfilled'
+            ? (isAdmin && adminHacksRes.value.truncated
+                ? nextTruncatedNotices.push(`hackathons (${adminHacksRes.value.limitApplied})`)
+                : undefined,
+              adminHacksRes.value.items)
+            : ([] as Hackathon[]);
+
+        let allAdminTargets: JudgeAssignmentTarget[] = [];
+        if (
+          isAdmin &&
+          (typeof adminListAllJudgingTargetsWithMeta === 'function' ||
+            typeof adminListAllJudgingTargets === 'function')
+        ) {
+          try {
+            if (typeof adminListAllJudgingTargetsWithMeta === 'function') {
+              const targetRes = await adminListAllJudgingTargetsWithMeta(allAdminAssignments);
+              allAdminTargets = targetRes.items;
+              if (targetRes.truncated) {
+                nextTruncatedNotices.push(`targets (${targetRes.limitApplied})`);
+              }
+            } else {
+              allAdminTargets = await adminListAllJudgingTargets(allAdminAssignments);
+            }
+          } catch (err) {
+            loadWarnings.push(
+              formatActionableError(err, 'Unable to load assignment targets for oversight.')
+            );
+          }
+          if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
+        }
+
+        setOversightEvaluations(isAdmin ? orgEvals : []);
+        setOversightAssignments(isAdmin ? allAdminAssignments : []);
+        setOversightTargets(isAdmin ? allAdminTargets : []);
+        setOversightTruncatedNotices(isAdmin ? nextTruncatedNotices : []);
 
         setAssignments(judgeAssignments);
         const v2AcceptedAssignments = judgeAssignments.filter(
@@ -349,12 +478,16 @@ function EvidenceJudgingPageInner() {
             )
           )
         );
+        const hMap: Record<string, Hackathon> = {};
+        for (const ah of allAdminHackathons) {
+          hMap[ah.id] = ah;
+        }
+        const missingHackathonIds = uniqueHackathonIds.filter((hid) => !hMap[hid]);
         const hackathonResults = await Promise.allSettled(
-          uniqueHackathonIds.map((hid) => getHackathonById(hid))
+          missingHackathonIds.map((hid) => getHackathonById(hid))
         );
         if (!coordinatorRef.current.isCurrentLoad(loadSeq)) return;
 
-        const hMap: Record<string, Hackathon> = {};
         for (const hr of hackathonResults) {
           if (hr.status === 'fulfilled') {
             if (hr.value) hMap[hr.value.id] = hr.value;
@@ -405,7 +538,7 @@ function EvidenceJudgingPageInner() {
         }
       }
     },
-    [isOrganizerOrAdmin, resolveHackathonForSubmission, user]
+    [isAdmin, isOrganizerOnly, resolveHackathonForSubmission, user]
   );
 
   useEffect(() => {
@@ -1551,6 +1684,20 @@ function EvidenceJudgingPageInner() {
 
       {loadError && <StatusAlert tone="error">{loadError}</StatusAlert>}
 
+      {isAdmin && (
+        <GlobalJudgingOversightPanel
+          locale={locale}
+          submissions={submissions}
+          evaluations={oversightEvaluations}
+          assignments={oversightAssignments}
+          targets={oversightTargets}
+          hackathons={Object.values(hackathonsMap)}
+          selectedSubmissionId={selectedSubmissionId}
+          truncatedNotices={oversightTruncatedNotices}
+          onInspectSubmission={handleSelectSubmission}
+        />
+      )}
+
       {submissions.length === 0 ? (
         <EmptyStateCard
           icon={<FolderGit2 className="h-5 w-5" />}
@@ -1667,7 +1814,13 @@ function EvidenceJudgingPageInner() {
                       <div className="pt-2 space-y-1">
                         {assignedQueue.length > 0 && (
                           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                            {isAr ? 'مراقبة المنظّم (للقراءة فقط)' : 'Organizer Oversight (Read-Only)'}
+                            {isAdmin
+                              ? isAr
+                                ? 'رقابة المسؤول (للقراءة فقط)'
+                                : 'Global Admin Oversight (Read-Only)'
+                              : isAr
+                                ? 'مراقبة المنظّم (للقراءة فقط)'
+                                : 'Organizer Oversight (Read-Only)'}
                           </div>
                         )}
                         {oversightQueue.map((sub) => renderSubButton(sub, true))}

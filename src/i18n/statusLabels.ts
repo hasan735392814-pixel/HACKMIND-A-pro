@@ -106,6 +106,17 @@ export function formatTaskStatus(status: ProjectTask['status'], locale: Locale):
   return 'To Do';
 }
 
+export function formatProjectStatus(status: 'ideation' | 'building' | 'submitted' | string, locale: Locale): string {
+  if (locale === 'ar') {
+    if (status === 'submitted') return 'تم التسليم';
+    if (status === 'building') return 'قيد البناء';
+    return 'تصوّر الفكرة';
+  }
+  if (status === 'submitted') return 'Submitted';
+  if (status === 'building') return 'Building';
+  return 'Ideation';
+}
+
 export function formatSubmissionStatus(
   status: ProjectSubmission['status'] | string,
   locale: Locale

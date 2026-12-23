@@ -252,12 +252,24 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
   it('deleteFormingTeam blocks orphaned submissions/non-leader projects and deletes draft projects + resourceRefs atomically when clear', async () => {
     // 1. Blocks when submissions exist
+    mockRunTransaction.mockImplementationOnce(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        get: (ref: unknown) => mockGetDoc(ref),
+        set: mockBatchSet,
+        update: mockBatchUpdate,
+        delete: mockBatchDelete
+      })
+    );
     mockGetDoc
       .mockResolvedValueOnce({
         exists: () => true,
         data: () => ({ id: 'team_1', leaderId: 'user_actor_1', status: 'forming' })
       })
-      .mockResolvedValueOnce({ exists: () => false }); // private/joinCode
+      .mockResolvedValueOnce({ exists: () => false }) // initial private/joinCode
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_1', leaderId: 'user_actor_1', status: 'forming' })
+      }); // live tx team
     mockGetDocs
       .mockResolvedValueOnce({ docs: [{ id: 'user_actor_1' }] }) // members
       .mockResolvedValueOnce({ docs: [] }) // initial resourceRefs
@@ -273,6 +285,15 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
     // 2. Deletes leader-owned draft project + resourceRefs + members + joinCode + team atomically
     vi.clearAllMocks();
     mockBatchCommit.mockResolvedValue(undefined);
+    mockRunTransaction.mockImplementationOnce(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) => {
+      await cb({
+        get: (ref: unknown) => mockGetDoc(ref),
+        set: mockBatchSet,
+        update: mockBatchUpdate,
+        delete: mockBatchDelete
+      });
+      await mockBatchCommit();
+    });
     mockGetDoc
       .mockResolvedValueOnce({
         exists: () => true,
@@ -281,7 +302,15 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
       .mockResolvedValueOnce({
         exists: () => true,
         data: () => ({ verifierHash: 'abcd'.repeat(16) })
-      }); // private/joinCode
+      }) // initial private/joinCode
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_1', leaderId: 'user_actor_1', status: 'forming' })
+      }) // live tx team
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ verifierHash: 'abcd'.repeat(16) })
+      }); // live tx private/joinCode
     mockGetDocs
       .mockResolvedValueOnce({ docs: [{ id: 'user_actor_1' }] }) // members
       .mockResolvedValueOnce({ docs: [{ id: 'project_proj_1', data: () => ({ resourceId: 'proj_1' }) }] }) // resourceRefs
@@ -408,19 +437,47 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
 
     // Blocks deleting team if linkedSubmissionIds is non-empty even when sub query returns []
     vi.clearAllMocks();
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({
-        id: 'team_locked_sub',
-        leaderId: 'user_actor_1',
-        status: 'forming',
-        linkedSubmissionIds: ['sub_hidden']
+    mockRunTransaction.mockImplementationOnce(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        get: (ref: unknown) => mockGetDoc(ref),
+        set: mockBatchSet,
+        update: mockBatchUpdate,
+        delete: mockBatchDelete
       })
-    });
+    );
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'team_locked_sub',
+          leaderId: 'user_actor_1',
+          status: 'forming',
+          linkedSubmissionIds: ['sub_hidden']
+        })
+      })
+      .mockResolvedValueOnce({ exists: () => false }) // initial private/joinCode
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'team_locked_sub',
+          leaderId: 'user_actor_1',
+          status: 'forming',
+          linkedSubmissionIds: ['sub_hidden']
+        })
+      }); // live tx team
+    mockGetDocs.mockResolvedValue({ docs: [] });
     await expect(deleteFormingTeam('team_locked_sub')).rejects.toThrow(/associated submissions/i);
 
     // Blocks deleting team if teammate owns a project listed in linkedProjectIds
     vi.clearAllMocks();
+    mockRunTransaction.mockImplementationOnce(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        get: (ref: unknown) => mockGetDoc(ref),
+        set: mockBatchSet,
+        update: mockBatchUpdate,
+        delete: mockBatchDelete
+      })
+    );
     mockGetDoc
       .mockResolvedValueOnce({
         exists: () => true,
@@ -431,7 +488,16 @@ describe('Role Conflict-of-Interest & Delete Forming Team Integrity', () => {
           linkedProjectIds: ['proj_teammate']
         })
       })
-      .mockResolvedValueOnce({ exists: () => false }) // private/joinCode
+      .mockResolvedValueOnce({ exists: () => false }) // initial private/joinCode
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'team_teammate_proj',
+          leaderId: 'user_actor_1',
+          status: 'forming',
+          linkedProjectIds: ['proj_teammate']
+        })
+      }) // live tx team
       .mockResolvedValueOnce({
         exists: () => true,
         data: () => ({

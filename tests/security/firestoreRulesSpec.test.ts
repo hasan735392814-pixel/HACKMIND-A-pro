@@ -168,7 +168,7 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function isValidAuditLog\(data\)[\s\S]*'registration_approved',\s*'registration_rejected',\s*'registration_withdrawn'/
     );
     expect(rulesText).toMatch(
-      /match \/auditLogs\/\{logId\}[\s\S]*allow create:[\s\S]*isVerifiedUser\(\)[\s\S]*incoming\(\)\.actorId == request\.auth\.uid[\s\S]*allow update, delete: if false;/
+      /function canCreateAuditLog\(logId\)[\s\S]*isVerifiedUser\(\)[\s\S]*data\.actorId == request\.auth\.uid[\s\S]*match \/auditLogs\/\{logId\}[\s\S]*allow create: if canCreateAuditLog\(logId\);[\s\S]*allow update, delete: if false;/
     );
     expect(rulesText).toMatch(
       /match \/users\/\{userId\}[\s\S]*incoming\(\)\.approvedRole == 'participant'[\s\S]*incoming\(\)\.approvedRole == existing\(\)\.approvedRole/
@@ -259,13 +259,13 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/judgeAssignments\/\{assignmentId\}[\s\S]*canCreateAssignmentForOpenHackathon[\s\S]*isHackathonOpenForJudging\(existing\(\)\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
     );
     expect(rulesText).toMatch(
-      /match \/evaluations\/\{evaluationId\}[\s\S]*isHackathonOpenForJudgingAndNotOrganizer\(incoming\(\)\.hackathonId, request\.auth\.uid\)[\s\S]*canJudgeUpdateOpenHackathonEvaluation[\s\S]*canAdminUpdateEvaluation[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)/
+      /match \/evaluations\/\{evaluationId\}[\s\S]*isHackathonOpenForJudgingAndNotOrganizer\(incoming\(\)\.hackathonId, request\.auth\.uid\)[\s\S]*canJudgeUpdateOpenHackathonEvaluation[\s\S]*allow delete: if false;/
     );
     expect(rulesText).toMatch(
-      /match \/evaluations\/\{evaluationId\}[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*matchesAnyHackathonRubricItem[\s\S]*isHackathonOpenForJudging\(parent\.hackathonId\)[\s\S]*isHackathonNotClosedIfExists\(/
+      /match \/evaluations\/\{evaluationId\}[\s\S]*match \/criteria\/\{criterionId\}[\s\S]*matchesAnyHackathonRubricItem[\s\S]*isHackathonOpenForJudging\(parent\.hackathonId\)/
     );
     expect(rulesText).toMatch(
-      /function canUpdateSubmission\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['status', 'updatedAt'\]\)[\s\S]*isHackathonOpenForJudging\(oldData\.hackathonId\)/
+      /function canUpdateSubmission\(\)[\s\S]*changed\.hasOnly\(\['status', 'updatedAt'\]\)[\s\S]*isHackathonOpenForJudging\(oldData\.hackathonId\)/
     );
   });
 
@@ -297,10 +297,10 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /match \/hackathons\/\{hackathonId\}[\s\S]*allow update:[\s\S]*!isHackathonJudgingClosed\(existing\(\)\)[\s\S]*allow delete:[\s\S]*!isHackathonJudgingClosed\(existing\(\)\)/
     );
     expect(rulesText).toMatch(
-      /function canUpdateSubmission\(\)[\s\S]*\(isAdmin\(\) && isHackathonNotClosedIfExists\(oldData\.hackathonId\)\)/
+      /function canUpdateSubmission\(\)[\s\S]*canAdminUpdateSubmissionDocs\(oldData, newData, changed\)/
     );
     expect(rulesText).toMatch(
-      /match \/hackathonResults\/\{hackathonId\}[\s\S]*function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*data\.published == false[\s\S]*!\('publishedAt' in data\)[\s\S]*isHackathonDraftResultsWritable\(get\(hackPath\)\.data\)/
+      /match \/hackathonResults\/\{hackathonId\}[\s\S]*isHackathonDraftResultsWritable\(hack\.data\)[\s\S]*function canUpdateHackathonResults\(\)[\s\S]*old\.published == false[\s\S]*data\.published == false[\s\S]*!\('publishedAt' in data\)[\s\S]*canUpdateHackathonResultsWithHack\(get\(/
     );
 
     // 5. Sponsors create role restriction to sponsor/organizer/admin
@@ -309,10 +309,11 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     );
   });
 
-  it('enforces Admin /criteria parent-hackathon binding, V3 per-target authorization with conflict lock-in, non-empty results publish, and Admin resultsPublished binding', () => {
-    expect(rulesText).toMatch(
-      /match \/criteria\/\{criterionId\}[\s\S]*function canAdminMutateCriterionWithParentDoc\(parentDoc, data\)[\s\S]*data\.hackathonId == parentDoc\.data\.hackathonId[\s\S]*isHackathonNotClosedIfExists\(parentDoc\.data\.hackathonId\)[\s\S]*incoming\(\)\.hackathonId == existing\(\)\.hackathonId/
-    );
+  it('enforces SEC-01 read-only Admin oversight on evaluations/criteria, V3 per-target authorization with conflict lock-in, non-empty results publish, and Admin resultsPublished binding', () => {
+    expect(rulesText).not.toContain('canAdminUpdateEvaluation');
+    expect(rulesText).not.toContain('canAdminMutateCriterionWithParentDoc');
+    expect(rulesText).not.toContain('canAdminDeleteCriterionWithParentDoc');
+    expect(rulesText).toMatch(/match \/evaluations\/\{evaluationId\}[\s\S]*allow delete: if false;/);
     expect(rulesText).toMatch(
       /match \/judgeAssignments\/\{assignmentId\}[\s\S]*assignmentVersion', 'v1_legacy'\) == 'v2_targets'[\s\S]*\(!existing\(\)\.conflictDeclared \|\| incoming\(\)\.conflictDeclared == true\)[\s\S]*existing\(\)\.conflictDeclared == false[\s\S]*match \/targets\/\{submissionId\}[\s\S]*matchesSubmissionForTarget\(get\(/
     );
@@ -381,14 +382,129 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
 
     // 3. Organizer status-only submission updates do not re-run full isValidSubmission(newData)
     const subUpdateMatch = rulesText.match(/function canUpdateSubmission\(\) \{[\s\S]*?\n {6}\}/)?.[0] || '';
-    expect(subUpdateMatch).toContain("affectedKeys().hasOnly(['status', 'updatedAt'])");
+    expect(subUpdateMatch).toContain("changed.hasOnly(['status', 'updatedAt'])");
     const orgBranchMatch = subUpdateMatch.match(/oldData\.organizerId == uid[\s\S]*?isHackathonOpenForJudging\(oldData\.hackathonId\)/)?.[0] || '';
     expect(orgBranchMatch).not.toContain('isValidSubmission(');
   });
+
+  it('enforces admin team member eligibility (forming, approved participant, open hackathon, capacity), admin audit actions, and closed-hackathon locks on projects and teams', () => {
+    expect(rulesText).toMatch(
+      /function canAdminAddTeamMemberWithHack\(teamData, data, memberId, hack\)[\s\S]*!isHackathonJudgingClosed\(hack\.data\)[\s\S]*teamData\.memberIds\.size\(\) <= hack\.data\.maxTeamSize/
+    );
+    expect(rulesText).toMatch(
+      /function canAdminAddTeamMemberDoc\(teamData, data, memberId\)[\s\S]*isAdmin\(\)[\s\S]*teamData\.status == 'forming'[\s\S]*isApprovedParticipant\(memberId\)/
+    );
+    expect(rulesText).toMatch(
+      /function isValidAuditLog\(data\)[\s\S]*'project_updated'[\s\S]*'project_deleted'[\s\S]*'team_updated'[\s\S]*'team_member_added'[\s\S]*'team_member_removed'[\s\S]*'team_deleted'[\s\S]*'submission_moderated'[\s\S]*'submission_deleted'/
+    );
+    expect(rulesText).toMatch(
+      /function isValidAuditLog\(data\)[\s\S]*targetCollection in \[\s*'hackathons', 'hackathonResults', 'registrations', 'sponsors', 'users',\s*'projects', 'teams', 'submissions', 'judgeAssignments'\s*\]/
+    );
+    expect(rulesText).toMatch(
+      /function canDeleteTeam\(teamId\)[\s\S]*isHackathonNotClosedIfExists\(teamData\.hackathonId\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/teams\/\{teamId\}[\s\S]*allow delete: if canDeleteTeam\(teamId\);/
+    );
+    expect(rulesText).toMatch(
+      /match \/projects\/\{projectId\}[\s\S]*allow delete:[\s\S]*isAdmin\(\) &&[\s\S]*isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\) &&[\s\S]*existing\(\)\.status != 'submitted'/
+    );
+  });
+
+  it('enforces SEC-02/03/04 hardening: fail-closed missing hackathon refs, closed-hackathon locks on team subcollections, Admin-only collectionGroup targets read, and role_updated/role_revoked audit actions', () => {
+    // SEC-04: fail closed on missing hackathon reference
+    expect(rulesText).toMatch(
+      /function isHackathonNotClosedIfExists\(hackathonId\)[\s\S]*return hack != null && !isHackathonJudgingClosed\(hack\.data\);/
+    );
+    // SEC-02: hardened team deletion & project/submission ownership and lifecycle checks
+    expect(rulesText).toMatch(
+      /function canDeleteTeam\(teamId\)[\s\S]*teamData\.status == 'forming'[\s\S]*linkedProjectIds', \[\]\)\.size\(\) == 0[\s\S]*linkedSubmissionIds', \[\]\)\.size\(\) == 0/
+    );
+    expect(rulesText).toMatch(
+      /function canAdminUpdateTeam\(teamId, newData, oldData, changed\)/
+    );
+    expect(rulesText).toMatch(
+      /function canAdminUpdateProjectDocs\(oldData, newData, teamPath, changed\)/
+    );
+    expect(rulesText).toMatch(
+      /function canAdminUpdateSubmissionDocs\(oldData, newData, changed\)[\s\S]*!changed\.hasAny\(\['assignedJudgeIds', 'submittedAt'\]\)[\s\S]*oldData\.status != 'draft' \|\| newData\.status == 'draft'/
+    );
+    expect(rulesText).toMatch(
+      /match \/submissions\/\{submissionId\}[\s\S]*allow delete:[\s\S]*hackathonResults[\s\S]*entries/
+    );
+    // SEC-03: closed-hackathon lock on ALL branches (Admin & non-admin) of team subcollections
+    expect(rulesText).toMatch(/function isTeamHackathonNotClosed\(teamId\)/);
+    expect(rulesText).toMatch(/match \/private\/\{docId\}[\s\S]*isTeamHackathonNotClosed\(teamId\)/);
+    expect(rulesText).toMatch(/match \/joinClaims\/\{claimUid\}[\s\S]*isHackathonNotClosedIfExists\(get\(teamPath\)\.data\.hackathonId\)[\s\S]*isTeamHackathonNotClosed\(teamId\)/);
+    expect(rulesText).toMatch(/match \/members\/\{memberId\}[\s\S]*isHackathonNotClosedIfExists\(get\(teamPath\)\.data\.hackathonId\)[\s\S]*isTeamHackathonNotClosed\(teamId\)/);
+    expect(rulesText).toMatch(/match \/resourceRefs\/\{refId\}[\s\S]*isTeamHackathonNotClosed\(teamId\)/);
+    // Audit log role actions
+    expect(rulesText).toContain("'role_updated'");
+    expect(rulesText).toContain("'role_revoked'");
+    // Admin-only collectionGroup read on judging targets
+    expect(rulesText).toMatch(
+      /match \/\{path=\*\*\}\/targets\/\{submissionId\}\s*\{\s*allow list: if isSignedIn\(\) && isAdmin\(\);\s*\}/
+    );
+  });
+
+  it('enforces Round 2 Admin remediation rules: owner-only private updates, restricted judgeAssignment Admin writes, protected completed/under_review targets, target-verified Admin audit logs, and stricter team/submission/hackathon locks', () => {
+    // 1. Admin cannot tamper with user private info (email/aiCloudConsent/preferences)
+    expect(rulesText).toMatch(
+      /match \/private\/\{docId\}[\s\S]*allow update:[\s\S]*isOwner\(userId\)[\s\S]*allow delete: if isValidId\(docId\) && isAdmin\(\);/
+    );
+    const privUpdateBlock = rulesText.match(/match \/private\/\{docId\}[\s\S]*?allow delete:/)?.[0] || '';
+    const privUpdateOnly = privUpdateBlock.slice(privUpdateBlock.indexOf('allow update:'));
+    expect(privUpdateOnly).not.toContain('isAdmin()');
+
+    // 2. Hackathons: Admin cannot revert judging/completed back to draft or delete judging/completed hackathons
+    expect(rulesText).toMatch(
+      /!\(existing\(\)\.status in \['judging', 'completed'\]\) \|\| incoming\(\)\.status != 'draft'/
+    );
+    expect(rulesText).toMatch(
+      /\(isAdmin\(\) && existing\(\)\.status in \['draft', 'published'\]\)/
+    );
+
+    // 3. Registrations, teamJoinCodes, teamInvitations: Admin locked on closed hackathons
+    expect(rulesText).toMatch(
+      /match \/registrations\/\{registrationId\}[\s\S]*\(isAdmin\(\) && isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/teamJoinCodes\/\{verifierHash\}[\s\S]*\(isAdmin\(\) && isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\)\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/teamInvitations\/\{invitationId\}[\s\S]*allow delete: if isValidId\(invitationId\) && isAdmin\(\) && isHackathonNotClosedIfExists\(existing\(\)\.hackathonId\);/
+    );
+
+    // 4. Admin team roster add/remove validates memberNames, approved participant, and no stale member doc
+    expect(rulesText).toMatch(
+      /function isAdminTeamRosterAddValid\(teamId, newData, oldData\)[\s\S]*added\[0\] in newData\.memberIds[\s\S]*!\(added\[0\] in oldData\.memberIds\)[\s\S]*isApprovedParticipant\(added\[0\]\)[\s\S]*!exists\(\/databases\/\$\(database\)\/documents\/teams\/\$\(teamId\)\/members\/\$\(added\[0\]\)\)[\s\S]*isValidJoinMemberNamesOnJoin\(newData, oldData\)/
+    );
+    expect(rulesText).toMatch(
+      /function isAdminTeamRosterRemoveValid\(teamId, newData, oldData\)[\s\S]*memberNames\.size\(\) <= newData\.memberIds\.size\(\)/
+    );
+
+    // 5. Projects & submissions: closed-hackathon locks + judging content lock + hackathonId match on team sync
+    expect(rulesText).toMatch(
+      /function isAdminSubmissionEditAllowed\(oldData, newData, changed, hackStatus\)[\s\S]*oldData\.status in \['under_review', 'evaluated'\][\s\S]*changed\.hasOnly\(\['status', 'track', 'updatedAt'\]\)/
+    );
+    expect(rulesText).toMatch(
+      /function canAdminUpdateProjectDocs\(oldData, newData, teamPath, changed\)[\s\S]*exists\(teamPath\) &&[\s\S]*existsAfter\(teamPath\) &&[\s\S]*getAfter\(teamPath\)\.data\.hackathonId == oldData\.hackathonId/
+    );
+
+    // 6. judgeAssignments & targets integrity: restricted Admin update keys & protected completed/under_review targets
+    expect(rulesText).toMatch(
+      /isAdmin\(\) &&[\s\S]*incoming\(\)\.get\('assignmentVersion', 'v1_legacy'\) == 'v2_targets' &&[\s\S]*incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasOnly\(\['assignedSubmissionIds', 'assignmentVersion', 'updatedAt'\]\)/
+    );
+    expect(rulesText).toMatch(
+      /!\(existing\(\)\.status in \['conflict', 'under_review', 'completed'\]\)/
+    );
+
+    // 7. Audit logs: no blanket isAdmin() bypass — every Admin audit action verifies target existence/deletion
+    const auditFnMatch = rulesText.match(/function canCreateAuthorizedAuditLog\(data\) \{[\s\S]*?\n {4}\}/);
+    expect(auditFnMatch).not.toBeNull();
+    expect(auditFnMatch![0]).not.toMatch(/return\s+isAdmin\(\)\s*\|\|/);
+    expect(rulesText).toContain('function canLogAdminRoleTarget(data)');
+    expect(rulesText).toContain('function canLogAdminUpdatedTarget(data, col)');
+    expect(rulesText).toContain('function canLogAdminDeletedTarget(data, col)');
+  });
 });
-
-
-
-
-
-

@@ -49,7 +49,14 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
-  runTransaction: vi.fn(),
+  runTransaction: vi.fn(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+    cb({
+      get: (...args: unknown[]) => mockGetDoc(...args),
+      set: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn()
+    })
+  ),
   writeBatch: vi.fn(() => ({
     set: vi.fn(),
     update: vi.fn(),
@@ -124,7 +131,11 @@ describe('Release Preparation Hardening Regression Guards', () => {
         exists: () => true,
         data: () => ({ id: 'team_lim', leaderId: 'user_privacy_1', status: 'forming' })
       })
-      .mockResolvedValueOnce({ exists: () => false });
+      .mockResolvedValueOnce({ exists: () => false })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'team_lim', leaderId: 'user_privacy_1', status: 'forming' })
+      });
     mockGetDocs
       .mockResolvedValueOnce({ docs: [{ id: 'user_privacy_1' }] }) // members
       .mockResolvedValueOnce({ docs: [] }) // initial resourceRefs

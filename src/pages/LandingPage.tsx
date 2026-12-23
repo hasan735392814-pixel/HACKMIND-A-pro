@@ -17,10 +17,15 @@ import {
   X,
   CheckCircle2,
   ShieldCheck,
-  Globe2
+  Globe2,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { useBackOverlay } from '../services/navigation/backNavigation';
+import { resolveCreateHackathonTarget } from '../utils/navigationAccess';
 import { listPublishedHackathons } from '../services/firebase/firestoreService';
 import type { Hackathon } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
@@ -36,14 +41,24 @@ import { formatActionableError } from '../utils/registrationResolution';
 import { formatTimestampDateTime } from '../utils/timestamps';
 
 export function LandingPage() {
-  const { user } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const { locale, dir, t, toggleLocale } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [loadingHackathons, setLoadingHackathons] = useState(true);
   const [hackathonsLoadError, setHackathonsLoadError] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<'docs' | 'privacy' | 'terms' | 'contact' | null>(null);
   const [previewArtworkModal, setPreviewArtworkModal] = useState(false);
+
+  useBackOverlay(Boolean(legalModal), () => setLegalModal(null));
+  useBackOverlay(previewArtworkModal, () => setPreviewArtworkModal(false));
+
+  const createHackathonTarget = resolveCreateHackathonTarget({
+    isAuthenticated: Boolean(user),
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
 
   const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
 
@@ -197,7 +212,37 @@ export function LandingPage() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-pressed={theme === 'dark'}
+              aria-label={
+                theme === 'dark'
+                  ? locale === 'ar'
+                    ? 'Toggle theme — التبديل إلى الوضع الفاتح'
+                    : 'Toggle theme — Switch to Light Mode'
+                  : locale === 'ar'
+                    ? 'Toggle theme — التبديل إلى الوضع الداكن'
+                    : 'Toggle theme — Switch to Dark Mode'
+              }
+              title={
+                theme === 'dark'
+                  ? locale === 'ar'
+                    ? 'الوضع الفاتح Neural Crystal'
+                    : 'Neural Crystal Light Mode'
+                  : locale === 'ar'
+                    ? 'الوضع الداكن Neural Crystal'
+                    : 'Neural Crystal Dark Mode'
+              }
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DBEAFE] bg-white/85 text-[#2563EB] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 transition-colors shadow-sm"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#38BDF8]" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#3B82F6]" />
+              )}
+            </button>
             <Link
               to={user ? '/app' : '/auth'}
               className={BTN_PRIMARY_CLS}
@@ -539,16 +584,32 @@ export function LandingPage() {
               </p>
             </div>
           ) : hackathons.length === 0 ? (
-            <div className={`${CARD_CLS} p-8 text-center`}>
+            <div className={`${CARD_CLS} p-8 text-center space-y-3`}>
               <p className="text-sm text-[#64748B] max-w-xl mx-auto">
                 {t.landing.discoveryPreviewEmpty}
               </p>
-              <Link
-                to={user ? '/app/organizer' : '/auth'}
-                className={`mt-4 ${BTN_PRIMARY_CLS}`}
-              >
-                {locale === 'ar' ? 'إنشاء هاكاثون الآن' : 'Create a Hackathon'}
-              </Link>
+              {createHackathonTarget.kind === 'request_access' ? (
+                <div className="space-y-2.5 pt-1">
+                  <p className="text-xs text-[#64748B] max-w-md mx-auto">
+                    {locale === 'ar'
+                      ? 'إنشاء الهاكاثونات متاح لحسابات المنظمين والمسؤولين المعتمدين فقط. يمكنك طلب ترقية صلاحيتك إلى Organizer من صفحة الملف الشخصي.'
+                      : 'Creating hackathons is reserved for approved Organizers and Admins. You can request Organizer access from your Profile page.'}
+                  </p>
+                  <Link
+                    to={createHackathonTarget.to}
+                    className={`mt-1 ${BTN_PRIMARY_CLS}`}
+                  >
+                    {locale === 'ar' ? 'طلب صلاحية منظّم' : 'Request Organizer Access'}
+                  </Link>
+                </div>
+              ) : (
+                <Link
+                  to={createHackathonTarget.to}
+                  className={`mt-4 ${BTN_PRIMARY_CLS}`}
+                >
+                  {locale === 'ar' ? 'إنشاء هاكاثون الآن' : 'Create a Hackathon'}
+                </Link>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

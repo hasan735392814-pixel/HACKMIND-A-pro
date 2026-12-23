@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Plus,
   Search,
   Send,
@@ -27,6 +28,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { useBackOverlay } from '../services/navigation/backNavigation';
 import { listDerivedUserActivity, subscribeUserNotifications } from '../services/firebase/firestoreService';
 import type { AppNotification } from '../types/domain';
 import { BrandLogo } from '../components/common/BrandLogo';
@@ -37,7 +39,7 @@ import { getWorkspaceNavCapabilities } from '../services/auth/rbac';
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, profile, isAdmin, emailVerified, resendVerification, reloadUserAndProfile, logout } = useAuth();
   const { locale, t, toggleLocale } = useLanguage();
-  const { toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +47,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  useBackOverlay(mobileOpen, () => setMobileOpen(false));
+  useBackOverlay(avatarMenuOpen, () => setAvatarMenuOpen(false));
   const [quickSearch, setQuickSearch] = useState('');
   const [unreadState, setUnreadState] = useState<{ uid: string; count: number }>({
     uid: '',
@@ -206,52 +210,119 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           ? 'bg-[#EFF6FF] text-[#3B82F6] border border-[#38BDF8]/40'
           : 'bg-[#EFF6FF] text-[#2563EB] border border-[#DBEAFE]';
 
-  // Role-safe primary action in top navbar (matches reference image "+ New Submission" for participants/orgs/admins, and RBAC-safe targets for judge/sponsor)
-  const navbarAction = navCaps.showSubmissions
-    ? {
-        to: '/app/submissions',
-        label: locale === 'ar' ? 'تسليم جديد' : 'New Submission',
-        Icon: Plus
-      }
-    : effectiveRole === 'judge'
+  // Role-safe primary action in top navbar
+  const navbarAction =
+    effectiveRole === 'admin'
       ? {
-          to: '/app/judging-v2',
-          label: locale === 'ar' ? 'قائمة التحكيم' : 'Judging Queue',
-          Icon: Award
+          to: '/app/admin',
+          label: locale === 'ar' ? 'لوحة الإدارة' : 'Admin Console',
+          Icon: ShieldCheck
         }
-      : {
-          to: '/app/sponsors',
-          label: locale === 'ar' ? 'التحليلات' : 'Analytics',
-          Icon: BarChart3
-        };
+      : effectiveRole === 'organizer'
+        ? {
+            to: '/app/organizer',
+            label: locale === 'ar' ? 'استوديو المنظمين' : 'Organizer Studio',
+            Icon: FolderGit2
+          }
+        : effectiveRole === 'judge'
+          ? {
+              to: '/app/judging-v2',
+              label: locale === 'ar' ? 'قائمة التحكيم' : 'Judging Queue',
+              Icon: Award
+            }
+          : effectiveRole === 'sponsor'
+            ? {
+                to: '/app/sponsors',
+                label: locale === 'ar' ? 'التحليلات' : 'Analytics',
+                Icon: BarChart3
+              }
+            : {
+                to: '/app/submissions',
+                label: locale === 'ar' ? 'تسليم جديد' : 'New Submission',
+                Icon: Plus
+              };
 
   const NavbarActionIcon = navbarAction.Icon;
 
-  const renderSidebarLaunchCard = (mobile = false) => (
-    <div className="mx-3 mb-3 rounded-[20px] border border-[#DBEAFE] bg-gradient-to-br from-[#FFFFFF] via-[#EFF6FF] to-[#EDE9FE]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_30px_-14px_rgba(37,99,235,0.20)]">
-      <div className="flex items-center gap-2.5">
-        <RocketLaunchVisual className="h-14 w-14 shrink-0" />
-        <div className="min-w-0">
-          <div className="font-display text-xs font-extrabold text-[#0F172A] leading-snug">
-            {locale === 'ar' ? 'ابتكر بذكاء وأسرع' : 'Build Smarter, Achieve More'}
+  const renderSidebarLaunchCard = (mobile = false) => {
+    const isAdminRole = effectiveRole === 'admin';
+    const isOrganizerRole = effectiveRole === 'organizer';
+    const isJudgeRole = effectiveRole === 'judge';
+
+    const cardTitle = isAdminRole
+      ? locale === 'ar'
+        ? 'مركز القيادة والرقابة'
+        : 'Platform Governance Center'
+      : isOrganizerRole
+        ? locale === 'ar'
+          ? 'مقصورة إدارة المنافسات'
+          : 'Organizer Operations Hub'
+        : isJudgeRole
+          ? locale === 'ar'
+            ? 'مركز التقييم المستقل'
+            : 'Independent Evaluation Center'
+          : locale === 'ar'
+            ? 'ابتكر بذكاء وأسرع'
+            : 'Build Smarter, Achieve More';
+
+    const cardDesc = isAdminRole
+      ? locale === 'ar'
+        ? 'أدِر صلاحيات الأدوار والفعاليات وصحة النظام وسجلات التدقيق.'
+        : 'Govern user roles, platform competitions, runtime health, and audit trails.'
+      : isOrganizerRole
+        ? locale === 'ar'
+          ? 'أدِر الفعاليات، التسجيلات، توزيع المحكمين، ونشر النتائج الرسمية.'
+          : 'Manage hackathons, registrations, judge panels, and official rankings.'
+        : isJudgeRole
+          ? locale === 'ar'
+            ? 'راجع المشاريع المسندة وقدّم تقييمات عادلة وموثقة بالأدلة.'
+            : 'Review assigned submissions and deliver fair, evidence-based evaluations.'
+          : locale === 'ar'
+            ? 'انضم للهاكاثون القادم وحوّل أفكارك إلى واقع.'
+            : 'Join the next hackathon and turn your ideas into reality.';
+
+    const cardHref = isAdminRole
+      ? '/app/admin'
+      : isOrganizerRole
+        ? '/app/organizer'
+        : '/app/discover';
+
+    const cardCtaLabel = isAdminRole
+      ? locale === 'ar'
+        ? 'فتح لوحة الإدارة'
+        : 'Open Admin Console'
+      : isOrganizerRole
+        ? locale === 'ar'
+          ? 'استوديو المنظمين'
+          : 'Organizer Studio'
+        : locale === 'ar'
+          ? 'استكشاف الفعاليات'
+          : 'Explore Events';
+
+    return (
+      <div className="mx-3 mb-3 rounded-[20px] border border-[#DBEAFE] bg-gradient-to-br from-[#FFFFFF] via-[#EFF6FF] to-[#EDE9FE]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_30px_-14px_rgba(37,99,235,0.20)]">
+        <div className="flex items-center gap-2.5">
+          <RocketLaunchVisual className="h-14 w-14 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-display text-xs font-extrabold text-[#0F172A] leading-snug">
+              {cardTitle}
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#64748B] leading-snug">
+              {cardDesc}
+            </p>
           </div>
-          <p className="mt-0.5 text-[11px] text-[#64748B] leading-snug">
-            {locale === 'ar'
-              ? 'انضم للهاكاثون القادم وحوّل أفكارك إلى واقع.'
-              : 'Join the next hackathon and turn your ideas into reality.'}
-          </p>
         </div>
+        <Link
+          to={cardHref}
+          onClick={mobile ? () => setMobileOpen(false) : undefined}
+          className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3 py-2 text-[11px] font-semibold text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 transition-all"
+        >
+          <span>{cardCtaLabel}</span>
+          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+        </Link>
       </div>
-      <Link
-        to="/app/discover"
-        onClick={mobile ? () => setMobileOpen(false) : undefined}
-        className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3 py-2 text-[11px] font-semibold text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.45)] hover:brightness-105 transition-all"
-      >
-        <span>{locale === 'ar' ? 'استكشاف الفعاليات' : 'Explore Events'}</span>
-        <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
-      </Link>
-    </div>
-  );
+    );
+  };
 
   const renderSidebarProfileFooter = (mobile = false) => (
     <div className="border-t border-[#DBEAFE] p-3 space-y-2 bg-white/55">
@@ -567,15 +638,36 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               )}
             </div>
 
-            {/* Light-Theme Indicator (Light Theme ONLY) */}
+            {/* Neural Crystal Light / Dark Theme Toggle */}
             <button
               type="button"
               onClick={toggleTheme}
+              aria-pressed={theme === 'dark'}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DBEAFE] bg-white/85 text-[#2563EB] hover:bg-[#EFF6FF] hover:border-[#3B82F6]/45 transition-colors shadow-sm"
-              aria-label="Toggle theme"
-              title={locale === 'ar' ? 'الوضع النهاري Neural Crystal' : 'Neural Crystal Light Mode'}
+              aria-label={
+                theme === 'dark'
+                  ? locale === 'ar'
+                    ? 'Toggle theme — التبديل إلى الوضع الفاتح'
+                    : 'Toggle theme — Switch to Light Mode'
+                  : locale === 'ar'
+                    ? 'Toggle theme — التبديل إلى الوضع الداكن'
+                    : 'Toggle theme — Switch to Dark Mode'
+              }
+              title={
+                theme === 'dark'
+                  ? locale === 'ar'
+                    ? 'التبديل إلى الوضع الفاتح (Neural Crystal)'
+                    : 'Switch to Neural Crystal Light Mode'
+                  : locale === 'ar'
+                    ? 'التبديل إلى الوضع الداكن (Neural Crystal)'
+                    : 'Switch to Neural Crystal Dark Mode'
+              }
             >
-              <Sun className="h-4 w-4 text-[#3B82F6]" />
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#38BDF8]" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#3B82F6]" />
+              )}
             </button>
           </div>
         </header>

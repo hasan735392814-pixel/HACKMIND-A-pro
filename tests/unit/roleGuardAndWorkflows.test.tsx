@@ -41,6 +41,10 @@ const mockFirestore = vi.hoisted(() => ({
   adminListAllUsers: vi.fn(),
   adminListAllHackathons: vi.fn(),
   adminListAllAuditLogs: vi.fn(),
+  adminListAllProjects: vi.fn(),
+  adminListAllTeams: vi.fn(),
+  adminListAllSubmissions: vi.fn(),
+  adminListAllEvaluations: vi.fn(),
   adminUpdateUserApprovedRole: vi.fn(),
   adminUpdateHackathonStatus: vi.fn(),
   recordAuditLog: vi.fn(),
@@ -67,7 +71,38 @@ vi.mock('../../src/contexts/AuthContext', () => ({
   useAuth: () => mockAuthState
 }));
 
-vi.mock('../../src/services/firebase/firestoreService', () => mockFirestore);
+vi.mock('../../src/services/firebase/firestoreService', () => ({
+  ...mockFirestore,
+  adminListAllUsersWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllUsers()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllHackathonsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllHackathons()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllAuditLogsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllAuditLogs()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllProjectsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllProjects()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllTeamsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllTeams()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllSubmissionsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllSubmissions()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminListAllEvaluationsWithMeta: async () => {
+    const items = (await mockFirestore.adminListAllEvaluations()) ?? [];
+    return { items, truncated: false, limitApplied: 250 };
+  },
+  adminLoadPrivateEmailsByUids: vi.fn(async () => ({}))
+}));
 
 import { RoleGuard } from '../../src/components/auth/RoleGuard';
 import { DashboardLayout } from '../../src/layouts/DashboardLayout';
@@ -125,6 +160,10 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
     mockFirestore.adminListAllUsers.mockResolvedValue([]);
     mockFirestore.adminListAllHackathons.mockResolvedValue([]);
     mockFirestore.adminListAllAuditLogs.mockResolvedValue([]);
+    mockFirestore.adminListAllProjects.mockResolvedValue([]);
+    mockFirestore.adminListAllTeams.mockResolvedValue([]);
+    mockFirestore.adminListAllSubmissions.mockResolvedValue([]);
+    mockFirestore.adminListAllEvaluations.mockResolvedValue([]);
     mockFirestore.adminUpdateUserApprovedRole.mockResolvedValue(undefined);
     mockFirestore.adminUpdateHackathonStatus.mockResolvedValue(undefined);
     mockFirestore.recordAuditLog.mockResolvedValue(undefined);
@@ -220,15 +259,10 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
     await waitFor(() => {
       expect(mockFirestore.adminUpdateUserApprovedRole).toHaveBeenCalledWith(
         'req_user_1',
-        'organizer'
+        'organizer',
+        expect.objectContaining({ actorName: expect.any(String) })
       );
-      expect(mockFirestore.recordAuditLog).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'role_approved',
-          targetCollection: 'users',
-          targetId: 'req_user_1'
-        })
-      );
+      expect(mockFirestore.recordAuditLog).not.toHaveBeenCalled();
     });
   });
 

@@ -11,7 +11,7 @@ This runbook documents staging vs. production verification steps, manual externa
 
 ## 1. Environment Variables Inventory
 
-All variables are defined in `.env.example` (no real secret values committed).
+All required and commonly configured variables are defined in `.env.example` (no real secret values committed). Strictly optional variables (`VITE_FIREBASE_MEASUREMENT_ID`, `VITE_APPCHECK_DEBUG_TOKEN`, `RANKINGS_HMAC_PREVIOUS_SECRETS`) are intentionally omitted from `.env.example` so editor prompts do not block on them, and remain supported as documented below.
 
 ### Client-Side Variables (`VITE_*` — Publicly Bundled into `dist/`)
 

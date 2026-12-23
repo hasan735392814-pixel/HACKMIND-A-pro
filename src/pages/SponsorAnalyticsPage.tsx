@@ -4,11 +4,13 @@ import { BarChart3, Trophy } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  listOrganizerHackathons,
   listPublishedHackathons,
   listPublishedResults,
   listSponsorRecords,
   saveSponsorRecord
 } from '../services/firebase/firestoreService';
+import { resolveEffectiveRole } from '../services/auth/rbac';
 import type { Hackathon, HackathonResults, SponsorRecord } from '../types/domain';
 import { isValidHttpUrl } from '../utils/validation';
 import { formatActionableError } from '../utils/registrationResolution';
@@ -28,8 +30,13 @@ import {
 import { formatSponsorStatus, formatSponsorTier } from '../i18n/statusLabels';
 
 export function SponsorAnalyticsPage() {
-  const { user, emailVerified } = useAuth();
+  const { user, profile, isAdmin, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
+  const effectiveRole = resolveEffectiveRole({
+    isAdmin,
+    approvedRole: profile?.approvedRole
+  });
+  const isOrganizerScope = effectiveRole === 'organizer';
   const [hackathons, setHackathons] = useState<Hackathon[]>([]);
   const [results, setResults] = useState<HackathonResults[]>([]);
   const [sponsors, setSponsors] = useState<SponsorRecord[]>([]);
@@ -46,7 +53,7 @@ export function SponsorAnalyticsPage() {
   const fetchAnalyticsData = useCallback(async () => {
     if (!user) return null;
     const [hacksRes, resRes, spnsRes] = await Promise.allSettled([
-      listPublishedHackathons(),
+      isOrganizerScope ? listOrganizerHackathons(user.uid) : listPublishedHackathons(),
       listPublishedResults(),
       listSponsorRecords(user.uid)
     ]);
@@ -55,18 +62,24 @@ export function SponsorAnalyticsPage() {
       hacksRes.status === 'fulfilled'
         ? hacksRes.value
         : (loadErrors.push(formatActionableError(hacksRes.reason, 'Failed to load hackathons')), []);
-    const res =
+    const ownedIds = new Set(hacks.map((h) => h.id));
+    const rawRes =
       resRes.status === 'fulfilled'
         ? resRes.value
         : (loadErrors.push(formatActionableError(resRes.reason, 'Failed to load published results')),
           []);
+    const res = isOrganizerScope
+      ? rawRes.filter((r) => ownedIds.has(r.hackathonId))
+      : rawRes;
     const spns =
       spnsRes.status === 'fulfilled'
-        ? spnsRes.value
+        ? isOrganizerScope
+          ? spnsRes.value.filter((sp) => sp.organizerId === user.uid || ownedIds.has(sp.hackathonId))
+          : spnsRes.value
         : (loadErrors.push(formatActionableError(spnsRes.reason, 'Failed to load sponsor records')),
           []);
     return { hacks, res, spns, loadErrors };
-  }, [user]);
+  }, [isOrganizerScope, user]);
 
   const applyAnalyticsData = useCallback(
     (data: NonNullable<Awaited<ReturnType<typeof fetchAnalyticsData>>>) => {
@@ -205,11 +218,21 @@ export function SponsorAnalyticsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t.sidebar.sponsors}
+        title={
+          isOrganizerScope
+            ? locale === 'ar'
+              ? 'تحليلات منافساتي والشراكات'
+              : 'Competition Analytics'
+            : t.sidebar.sponsors
+        }
         description={
-          locale === 'ar'
-            ? 'تحليلات مجمعة لاتجاهات التقنيات والمسارات ونتائج المنافسات المنشورة دون كشف أي بيانات خاصة بالمشاركين.'
-            : 'Aggregate competition analytics from published hackathons and outcomes without exposing private participant PII.'
+          isOrganizerScope
+            ? locale === 'ar'
+              ? 'تحليلات مجمعة خاصة بمنافساتك فقط: المسارات والتقنيات والنتائج المنشورة وطلبات الشراكة.'
+              : 'Aggregate analytics strictly scoped to your owned competitions: tracks, technologies, published outcomes, and partnerships.'
+            : locale === 'ar'
+              ? 'تحليلات مجمعة لاتجاهات التقنيات والمسارات ونتائج المنافسات المنشورة دون كشف أي بيانات خاصة بالمشاركين.'
+              : 'Aggregate competition analytics from published hackathons and outcomes without exposing private participant PII.'
         }
         icon={<BarChart3 className="h-5 w-5" />}
       />
@@ -220,7 +243,15 @@ export function SponsorAnalyticsPage() {
       {/* Aggregate KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiStatCard
-          label={locale === 'ar' ? 'الهاكاثونات المنشورة' : 'Published Hackathons'}
+          label={
+            isOrganizerScope
+              ? locale === 'ar'
+                ? 'منافساتي'
+                : 'My Competitions'
+              : locale === 'ar'
+                ? 'الهاكاثونات المنشورة'
+                : 'Published Hackathons'
+          }
           value={hackathons.length}
         />
         <KpiStatCard
@@ -232,7 +263,15 @@ export function SponsorAnalyticsPage() {
           value={approvedPartnerships.length}
         />
         <KpiStatCard
-          label={locale === 'ar' ? 'وسوم المسارات المنشورة' : 'Published Track Tags'}
+          label={
+            isOrganizerScope
+              ? locale === 'ar'
+                ? 'وسوم مسارات منافساتي'
+                : 'My Competition Tracks'
+              : locale === 'ar'
+                ? 'وسوم المسارات المنشورة'
+                : 'Published Track Tags'
+          }
           value={trackCounts.size}
         />
       </div>
@@ -240,15 +279,34 @@ export function SponsorAnalyticsPage() {
       {hackathons.length === 0 ? (
         <EmptyStateCard
           icon={<BarChart3 className="h-5 w-5" />}
-          title={locale === 'ar' ? 'لا توجد هاكاثونات منشورة بعد' : 'No published hackathons yet'}
+          title={
+            isOrganizerScope
+              ? locale === 'ar'
+                ? 'لا توجد منافسات بعد'
+                : 'No competitions created yet'
+              : locale === 'ar'
+                ? 'لا توجد هاكاثونات منشورة بعد'
+                : 'No published hackathons yet'
+          }
           description={
-            locale === 'ar'
-              ? 'ستظهر تحليلات التقنيات والمسارات وطلبات الرعاية بمجرد نشر الهاكاثونات.'
-              : 'Technology trends, track analytics, and sponsorship opportunities will appear here once competitions are published.'
+            isOrganizerScope
+              ? locale === 'ar'
+                ? 'أنشئ هاكاثوناً في استوديو المنظمين لعرض تحليلاته ومؤشرات الشراكة هنا.'
+                : 'Create a hackathon in Organizer Studio to view scoped analytics and partnership metrics here.'
+              : locale === 'ar'
+                ? 'ستظهر تحليلات التقنيات والمسارات وطلبات الرعاية بمجرد نشر الهاكاثونات.'
+                : 'Technology trends, track analytics, and sponsorship opportunities will appear here once competitions are published.'
           }
           action={
-            <Link to="/app/discover" className={BTN_PRIMARY_CLS}>
-              {t.sidebar.discover}
+            <Link
+              to={isOrganizerScope ? '/app/organizer?tab=events' : '/app/discover'}
+              className={BTN_PRIMARY_CLS}
+            >
+              {isOrganizerScope
+                ? locale === 'ar'
+                  ? 'إنشاء هاكاثون'
+                  : 'Create Hackathon'
+                : t.sidebar.discover}
             </Link>
           }
         />
@@ -338,8 +396,23 @@ export function SponsorAnalyticsPage() {
         </>
       )}
 
-      {/* Sponsorship Request Form & Approved Partnerships */}
+      {/* Sponsorship Request Form (non-organizer) or Organizer Partnership Management Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {isOrganizerScope ? (
+          <div className={`lg:col-span-5 ${CARD_CLS} p-5 space-y-3`}>
+            <h2 className="font-display text-base font-semibold text-[#0F172A]">
+              {locale === 'ar' ? 'إدارة شراكات الرعاة' : 'Manage Sponsor Partnerships'}
+            </h2>
+            <p className="text-xs text-[#64748B] leading-relaxed">
+              {locale === 'ar'
+                ? 'بصفتك منظّماً، تتم مراجعة طلبات الرعاية والموافقة عليها وتحديد الفئة الرسمية من تبويب التسجيلات داخل استوديو المنظمين.'
+                : 'As an organizer, review incoming sponsorship requests, assign official tiers, and approve or reject partnerships inside Organizer Studio.'}
+            </p>
+            <Link to="/app/organizer?tab=registrations" className={`${BTN_PRIMARY_CLS} w-full`}>
+              {locale === 'ar' ? 'مراجعة الطلبات في الاستوديو' : 'Review Requests in Studio'}
+            </Link>
+          </div>
+        ) : (
         <form
           onSubmit={(e) => void handleRequestSponsorship(e)}
           className={`lg:col-span-5 ${CARD_CLS} p-5 space-y-3`}
@@ -424,6 +497,7 @@ export function SponsorAnalyticsPage() {
                 : 'Submit Sponsorship Request'}
           </button>
         </form>
+        )}
 
         <div className="lg:col-span-7 space-y-4">
           <div className={`${CARD_CLS} p-5 space-y-3`}>

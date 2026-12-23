@@ -14,6 +14,9 @@ export function getAllowedHackathonStatusOptions(
     return ['completed'];
   }
   if (isAdmin) {
+    if (existingStatus === 'judging' || existingStatus === 'completed') {
+      return ['published', 'judging', 'completed'];
+    }
     return ['draft', 'published', 'judging', 'completed'];
   }
   switch (existingStatus) {

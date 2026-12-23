@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, Trash2 } from 'lucide-react';
+import { Bell, Check, CheckCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   deleteNotification,
   listDerivedUserActivity,
   listDerivedUserActivityDetailed,
+  markAllNotificationsRead,
   markNotificationRead,
   subscribeUserNotifications,
   type DerivedActivityItem
@@ -24,11 +25,15 @@ import {
 import { formatNotificationType } from '../i18n/statusLabels';
 
 export function NotificationsPage() {
-  const { user } = useAuth();
+  const { user, emailVerified } = useAuth();
   const { locale, t } = useLanguage();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [derivedActivity, setDerivedActivity] = useState<DerivedActivityItem[]>([]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const [markingAll, setMarkingAll] = useState(false);
+  const markingAllRef = useRef(false);
+  const markingIdsRef = useRef<Set<string>>(new Set());
 
   const toMillis = (val: unknown): number => {
     if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
@@ -93,8 +98,17 @@ export function NotificationsPage() {
     };
   }, [user, locale]);
 
+  const unreadOwnItems = user
+    ? items.filter((n) => n.userId === user.uid && !n.read)
+    : [];
+
   const handleMarkRead = async (id: string) => {
+    if (!user || markingIdsRef.current.has(id)) return;
+    const target = items.find((n) => n.id === id);
+    if (!target || target.read || target.userId !== user.uid) return;
+    markingIdsRef.current.add(id);
     setErrorMsg('');
+    setSuccessMsg('');
     try {
       await markNotificationRead(id);
     } catch (err) {
@@ -105,11 +119,71 @@ export function NotificationsPage() {
             ? 'تعذر تحديد الإشعار كمقروء.'
             : 'Failed to mark notification read'
       );
+    } finally {
+      markingIdsRef.current.delete(id);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (!user || markingAllRef.current) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (unreadOwnItems.length === 0) {
+      setSuccessMsg(
+        locale === 'ar'
+          ? 'لا توجد إشعارات غير مقروءة.'
+          : 'There are no unread notifications.'
+      );
+      return;
+    }
+
+    if (!emailVerified) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'يرجى توثيق بريدك الإلكتروني أولاً لتحديث حالة الإشعارات.'
+          : 'Please verify your email address before updating notifications.'
+      );
+      return;
+    }
+
+    markingAllRef.current = true;
+    setMarkingAll(true);
+    try {
+      const result = await markAllNotificationsRead(user.uid);
+      if (result.updatedCount === 0) {
+        setSuccessMsg(
+          locale === 'ar'
+            ? 'جميع إشعاراتك مقروءة بالفعل.'
+            : 'All of your notifications are already marked as read.'
+        );
+      } else {
+        setItems((prev) =>
+          prev.map((n) => (n.userId === user.uid ? { ...n, read: true } : n))
+        );
+        setSuccessMsg(
+          locale === 'ar'
+            ? `تم تحديد ${result.updatedCount} إشعار كمقروء بنجاح.`
+            : `Marked ${result.updatedCount} notification${result.updatedCount === 1 ? '' : 's'} as read.`
+        );
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : locale === 'ar'
+            ? 'تعذر تحديد جميع الإشعارات كمقروءة.'
+            : 'Failed to mark all notifications as read.'
+      );
+    } finally {
+      markingAllRef.current = false;
+      setMarkingAll(false);
     }
   };
 
   const handleDelete = async (id: string) => {
     setErrorMsg('');
+    setSuccessMsg('');
     try {
       await deleteNotification(id);
     } catch (err) {
@@ -135,9 +209,35 @@ export function NotificationsPage() {
             : 'Authoritative in-app activity derived directly from Firestore records alongside your personal alerts.'
         }
         icon={<Bell className="h-5 w-5" />}
+        actions={
+          items.length > 0 ? (
+            <button
+              type="button"
+              disabled={markingAll || unreadOwnItems.length === 0 || !user}
+              onClick={() => void handleMarkAllRead()}
+              className={BTN_SECONDARY_CLS}
+            >
+              <CheckCheck className="h-4 w-4 text-[#2563EB]" />
+              <span>
+                {markingAll
+                  ? locale === 'ar'
+                    ? 'جاري التحديث...'
+                    : 'Updating...'
+                  : locale === 'ar'
+                    ? unreadOwnItems.length > 0
+                      ? `تحديد الكل كمقروء (${unreadOwnItems.length})`
+                      : 'تحديد الكل كمقروء'
+                    : unreadOwnItems.length > 0
+                      ? `Mark all as read (${unreadOwnItems.length})`
+                      : 'Mark all as read'}
+              </span>
+            </button>
+          ) : undefined
+        }
       />
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {successMsg && <StatusAlert tone="success">{successMsg}</StatusAlert>}
 
       {derivedActivity.length > 0 && (
         <div className="space-y-3">

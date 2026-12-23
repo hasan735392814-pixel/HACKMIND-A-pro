@@ -9,6 +9,14 @@ const mockBatchSet = vi.fn();
 const mockBatchUpdate = vi.fn();
 const mockBatchDelete = vi.fn();
 const mockBatchCommit = vi.fn();
+const mockRunTransaction = vi.fn(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+  cb({
+    get: mockGetDoc,
+    set: mockSetDoc,
+    update: mockUpdateDoc,
+    delete: mockDeleteDoc
+  })
+);
 
 vi.mock('firebase/firestore', () => ({
   getFirestore: vi.fn(() => ({})),
@@ -28,6 +36,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
+  runTransaction: (db: unknown, updateFunction: (tx: unknown) => Promise<unknown>) => mockRunTransaction(db, updateFunction),
   writeBatch: vi.fn(() => ({
     set: mockBatchSet,
     update: mockBatchUpdate,
@@ -712,9 +721,14 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
   });
 
   it('deleteJudgeAssignment aborts when a target conflict exists and cascades non-conflict target deletes', async () => {
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_1_j1', hackathonId: 'hack_1', conflictDeclared: false })
+    mockGetDoc.mockImplementation(async (ref: { path?: string; col?: string }) => {
+      if (ref?.path === 'judgeAssignments/hack_1_j1' || ref?.col === 'judgeAssignments') {
+        return { exists: () => true, data: () => ({ id: 'hack_1_j1', hackathonId: 'hack_1', conflictDeclared: false }) };
+      }
+      if (ref?.path === 'hackathons/hack_1' || ref?.col === 'hackathons') {
+        return { exists: () => true, data: () => ({ id: 'hack_1', status: 'published', resultsPublished: false }) };
+      }
+      return { exists: () => false };
     });
     mockGetDocs.mockResolvedValueOnce({
       docs: [
@@ -723,14 +737,17 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     });
 
     await expect(deleteJudgeAssignment('hack_1_j1')).rejects.toThrow(/conflict of interest/i);
-    expect(mockBatchDelete).not.toHaveBeenCalled();
+    expect(mockDeleteDoc).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    mockGetDoc.mockResolvedValue({ exists: () => false });
-    mockBatchCommit.mockResolvedValue(undefined);
-    mockGetDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ id: 'hack_1_j2', hackathonId: 'hack_1', conflictDeclared: false })
+    mockGetDoc.mockImplementation(async (ref: { path?: string; col?: string }) => {
+      if (ref?.path === 'judgeAssignments/hack_1_j2' || ref?.col === 'judgeAssignments') {
+        return { exists: () => true, data: () => ({ id: 'hack_1_j2', hackathonId: 'hack_1', conflictDeclared: false }) };
+      }
+      if (ref?.path === 'hackathons/hack_1' || ref?.col === 'hackathons') {
+        return { exists: () => true, data: () => ({ id: 'hack_1', status: 'published', resultsPublished: false }) };
+      }
+      return { exists: () => false };
     });
     mockGetDocs.mockResolvedValueOnce({
       docs: [
@@ -739,13 +756,13 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
     });
 
     await deleteJudgeAssignment('hack_1_j2');
-    expect(mockBatchDelete).toHaveBeenCalledWith(
+    expect(mockDeleteDoc).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'judgeAssignments/hack_1_j2/targets/sub_2' })
     );
-    expect(mockBatchDelete).toHaveBeenCalledWith(
+    expect(mockDeleteDoc).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'judgeAssignments/hack_1_j2' })
     );
-    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    expect(mockRunTransaction).toHaveBeenCalledTimes(1);
   });
 
   it('saveHackathon auto-increments rubricVersion on published rubric edit and locks rubric during judging/rubricLocked', async () => {

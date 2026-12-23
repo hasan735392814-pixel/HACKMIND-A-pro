@@ -9,6 +9,14 @@ const mockBatchSet = vi.fn();
 const mockBatchUpdate = vi.fn();
 const mockBatchDelete = vi.fn();
 const mockBatchCommit = vi.fn();
+const mockRunTransaction = vi.fn(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+  cb({
+    get: mockGetDoc,
+    set: mockSetDoc,
+    update: mockUpdateDoc,
+    delete: mockDeleteDoc
+  })
+);
 
 vi.mock('firebase/firestore', () => ({
   getFirestore: vi.fn(() => ({})),
@@ -28,6 +36,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
+  runTransaction: (db: unknown, updateFunction: (tx: unknown) => Promise<unknown>) => mockRunTransaction(db, updateFunction),
   writeBatch: vi.fn(() => ({
     set: mockBatchSet,
     update: mockBatchUpdate,

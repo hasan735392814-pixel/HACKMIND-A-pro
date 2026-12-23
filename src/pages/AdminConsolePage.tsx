@@ -1,21 +1,40 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   adminListAllAuditLogs,
+  adminListAllAuditLogsWithMeta,
+  adminListAllEvaluations,
+  adminListAllEvaluationsWithMeta,
   adminListAllHackathons,
+  adminListAllHackathonsWithMeta,
+  adminListAllProjects,
+  adminListAllProjectsWithMeta,
+  adminListAllSubmissions,
+  adminListAllSubmissionsWithMeta,
+  adminListAllTeams,
+  adminListAllTeamsWithMeta,
   adminListAllUsers,
+  adminListAllUsersWithMeta,
+  adminLoadPrivateEmailsByUids,
   adminUpdateHackathonStatus,
-  adminUpdateUserApprovedRole,
-  recordAuditLog
+  adminUpdateUserApprovedRole
 } from '../services/firebase/firestoreService';
 import type {
   AccountRole,
   AuditLogEntry,
+  Evaluation,
   Hackathon,
   HackathonStatus,
+  Project,
+  ProjectSubmission,
+  Team,
   UserProfile
 } from '../types/domain';
+import { AdminProjectsTab } from '../components/admin/AdminProjectsTab';
+import { AdminTeamsTab } from '../components/admin/AdminTeamsTab';
+import { AdminSubmissionsTab } from '../components/admin/AdminSubmissionsTab';
 import { formatActionableError } from '../utils/registrationResolution';
 import { firebaseConfig } from '../services/firebase/config';
 import {
@@ -41,7 +60,9 @@ import {
   Lock,
   Download,
   Activity,
-  UserCheck
+  UserCheck,
+  FolderKanban,
+  FileCode2
 } from 'lucide-react';
 import {
   BTN_SECONDARY_CLS,
@@ -63,7 +84,14 @@ import {
   formatTeamPreference
 } from '../i18n/statusLabels';
 
-type AdminTab = 'users' | 'hackathons' | 'audit' | 'system';
+type AdminTab =
+  | 'users'
+  | 'hackathons'
+  | 'projects'
+  | 'teams'
+  | 'submissions'
+  | 'audit'
+  | 'system';
 
 const ADMIN_PAGE_SIZE = 25;
 
@@ -124,10 +152,40 @@ export function AdminConsolePage() {
   const { user, profile, isAdmin } = useAuth();
   const { locale, t } = useLanguage();
   const isRtl = locale === 'ar';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('users');
+  const rawTabParam = searchParams.get('tab');
+  const activeTab: AdminTab =
+    rawTabParam === 'users' ||
+    rawTabParam === 'hackathons' ||
+    rawTabParam === 'projects' ||
+    rawTabParam === 'teams' ||
+    rawTabParam === 'submissions' ||
+    rawTabParam === 'audit' ||
+    rawTabParam === 'system'
+      ? rawTabParam
+      : 'users';
+  const setActiveTab = useCallback(
+    (nextTab: AdminTab) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', nextTab);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [hackathonsList, setHackathonsList] = useState<Hackathon[]>([]);
+  const [projectsList, setProjectsList] = useState<Project[]>([]);
+  const [teamsList, setTeamsList] = useState<Team[]>([]);
+  const [submissionsList, setSubmissionsList] = useState<ProjectSubmission[]>([]);
+  const [evaluationsList, setEvaluationsList] = useState<Evaluation[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -149,34 +207,95 @@ export function AdminConsolePage() {
   const [auditSearch, setAuditSearch] = useState('');
   const [auditPage, setAuditPage] = useState(1);
 
+  const [truncatedNotices, setTruncatedNotices] = useState<string[]>([]);
+  const [privateEmailMap, setPrivateEmailMap] = useState<Record<string, string>>({});
+  const [emailsLoaded, setEmailsLoaded] = useState(false);
+  const [loadingEmails, setLoadingEmails] = useState(false);
+
   const fetchAdminData = useCallback(async () => {
     if (!user || !isAdmin) {
       return {
         users: [] as UserProfile[],
         hackathons: [] as Hackathon[],
+        projects: [] as Project[],
+        teams: [] as Team[],
+        submissions: [] as ProjectSubmission[],
+        evaluations: [] as Evaluation[],
         logs: [] as AuditLogEntry[],
+        truncated: [] as string[],
         partialError: ''
       };
     }
-    const [uRes, hRes, aRes] = await Promise.allSettled([
-      adminListAllUsers(),
-      adminListAllHackathons(),
-      adminListAllAuditLogs()
+
+    const wrapList = async <T,>(
+      withMetaFn: unknown,
+      fallbackFn: unknown
+    ): Promise<{ items: T[]; truncated: boolean; limitApplied: number }> => {
+      if (typeof withMetaFn === 'function') {
+        return (await (withMetaFn as () => Promise<{ items: T[]; truncated: boolean; limitApplied: number }>)());
+      }
+      if (typeof fallbackFn === 'function') {
+        const items = await (fallbackFn as () => Promise<T[]>)();
+        return { items, truncated: false, limitApplied: items.length };
+      }
+      return { items: [], truncated: false, limitApplied: 0 };
+    };
+
+    const [uRes, hRes, aRes, pRes, tRes, sRes, eRes] = await Promise.allSettled([
+      wrapList<UserProfile>(adminListAllUsersWithMeta, adminListAllUsers),
+      wrapList<Hackathon>(adminListAllHackathonsWithMeta, adminListAllHackathons),
+      wrapList<AuditLogEntry>(adminListAllAuditLogsWithMeta, adminListAllAuditLogs),
+      wrapList<Project>(adminListAllProjectsWithMeta, adminListAllProjects),
+      wrapList<Team>(adminListAllTeamsWithMeta, adminListAllTeams),
+      wrapList<ProjectSubmission>(adminListAllSubmissionsWithMeta, adminListAllSubmissions),
+      wrapList<Evaluation>(adminListAllEvaluationsWithMeta, adminListAllEvaluations)
     ]);
     const errors: string[] = [];
+    const truncated: string[] = [];
     if (uRes.status === 'rejected') {
       errors.push(formatActionableError(uRes.reason, 'Failed to load users'));
+    } else if (uRes.value.truncated) {
+      truncated.push(`users (${uRes.value.limitApplied})`);
     }
     if (hRes.status === 'rejected') {
       errors.push(formatActionableError(hRes.reason, 'Failed to load hackathons'));
+    } else if (hRes.value.truncated) {
+      truncated.push(`hackathons (${hRes.value.limitApplied})`);
     }
     if (aRes.status === 'rejected') {
       errors.push(formatActionableError(aRes.reason, 'Failed to load audit logs'));
+    } else if (aRes.value.truncated) {
+      truncated.push(`auditLogs (${aRes.value.limitApplied})`);
+    }
+    if (pRes.status === 'rejected') {
+      errors.push(formatActionableError(pRes.reason, 'Failed to load projects'));
+    } else if (pRes.value.truncated) {
+      truncated.push(`projects (${pRes.value.limitApplied})`);
+    }
+    if (tRes.status === 'rejected') {
+      errors.push(formatActionableError(tRes.reason, 'Failed to load teams'));
+    } else if (tRes.value.truncated) {
+      truncated.push(`teams (${tRes.value.limitApplied})`);
+    }
+    if (sRes.status === 'rejected') {
+      errors.push(formatActionableError(sRes.reason, 'Failed to load submissions'));
+    } else if (sRes.value.truncated) {
+      truncated.push(`submissions (${sRes.value.limitApplied})`);
+    }
+    if (eRes.status === 'rejected') {
+      errors.push(formatActionableError(eRes.reason, 'Failed to load evaluations'));
+    } else if (eRes.value.truncated) {
+      truncated.push(`evaluations (${eRes.value.limitApplied})`);
     }
     return {
-      users: uRes.status === 'fulfilled' ? uRes.value : [],
-      hackathons: hRes.status === 'fulfilled' ? hRes.value : [],
-      logs: aRes.status === 'fulfilled' ? aRes.value : [],
+      users: uRes.status === 'fulfilled' ? uRes.value.items : [],
+      hackathons: hRes.status === 'fulfilled' ? hRes.value.items : [],
+      logs: aRes.status === 'fulfilled' ? aRes.value.items : [],
+      projects: pRes.status === 'fulfilled' ? pRes.value.items : [],
+      teams: tRes.status === 'fulfilled' ? tRes.value.items : [],
+      submissions: sRes.status === 'fulfilled' ? sRes.value.items : [],
+      evaluations: eRes.status === 'fulfilled' ? eRes.value.items : [],
+      truncated,
       partialError: errors.join(' · ')
     };
   }, [user, isAdmin]);
@@ -189,7 +308,12 @@ export function AdminConsolePage() {
       const res = await fetchAdminData();
       setUsersList(res.users);
       setHackathonsList(res.hackathons);
+      setProjectsList(res.projects);
+      setTeamsList(res.teams);
+      setSubmissionsList(res.submissions);
+      setEvaluationsList(res.evaluations);
       setAuditLogs(res.logs);
+      setTruncatedNotices(res.truncated);
       if (res.partialError) setErrorMsg(res.partialError);
     } catch (err) {
       setErrorMsg(formatActionableError(err, 'Failed to load administrative data'));
@@ -206,7 +330,12 @@ export function AdminConsolePage() {
         if (!active) return;
         setUsersList(res.users);
         setHackathonsList(res.hackathons);
+        setProjectsList(res.projects);
+        setTeamsList(res.teams);
+        setSubmissionsList(res.submissions);
+        setEvaluationsList(res.evaluations);
         setAuditLogs(res.logs);
+        setTruncatedNotices(res.truncated);
         setErrorMsg(res.partialError);
       } catch (err) {
         if (!active) return;
@@ -220,27 +349,22 @@ export function AdminConsolePage() {
     };
   }, [fetchAdminData]);
 
+  useEffect(() => {
+    if (loading || activeTab !== 'users' || location.hash !== '#pending-role-queue') {
+      return;
+    }
+    const queueEl = document.getElementById('pending-role-queue');
+    queueEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [activeTab, loading, location.hash]);
+
   const handleUpdateRole = async (target: UserProfile, nextRole: AccountRole) => {
     if (!user || !isAdmin) return;
     setBusy(true);
     setErrorMsg('');
     setAuditWarning('');
     try {
-      await adminUpdateUserApprovedRole(target.uid, nextRole);
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Admin',
-        action: 'role_approved',
-        targetCollection: 'users',
-        targetId: target.uid,
-        hackathonId: '',
-        details: `Admin changed approvedRole=${nextRole} (requested=${target.requestedRole}) for ${target.displayName || target.uid}`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          isRtl
-            ? `تم تحديث الدور، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Role updated, but the audit log could not be recorded: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
+      await adminUpdateUserApprovedRole(target.uid, nextRole, {
+        actorName: profile?.displayName || 'Admin'
       });
       setFeedback(
         isRtl
@@ -269,21 +393,8 @@ export function AdminConsolePage() {
     setErrorMsg('');
     setAuditWarning('');
     try {
-      await adminUpdateHackathonStatus(h.id, nextStatus);
-      await recordAuditLog({
-        actorId: user.uid,
-        actorName: profile?.displayName || 'Admin',
-        action: `hackathon_updated_${nextStatus}`,
-        targetCollection: 'hackathons',
-        targetId: h.id,
-        hackathonId: h.id,
-        details: `Admin set status of hackathon "${h.title}" to ${nextStatus}`
-      }).catch((auditErr) => {
-        setAuditWarning(
-          isRtl
-            ? `تم تحديث الحالة، لكن تعذر تسجيل الحدث في سجل التدقيق: ${formatActionableError(auditErr, 'Audit log write failed')}`
-            : `Status updated, but the audit log could not be recorded: ${formatActionableError(auditErr, 'Audit log write failed')}`
-        );
+      await adminUpdateHackathonStatus(h.id, nextStatus, {
+        actorName: profile?.displayName || 'Admin'
       });
       setFeedback(
         isRtl
@@ -302,19 +413,37 @@ export function AdminConsolePage() {
     return filterPendingRoleRequests(usersList);
   }, [usersList]);
 
+  const handleLoadPrivateEmails = async () => {
+    if (!user || !isAdmin || loadingEmails || typeof adminLoadPrivateEmailsByUids !== 'function') return;
+    setLoadingEmails(true);
+    setErrorMsg('');
+    try {
+      const map = await adminLoadPrivateEmailsByUids(usersList.map((u) => u.uid));
+      setPrivateEmailMap(map);
+      setEmailsLoaded(true);
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to load private user emails'));
+    } finally {
+      setLoadingEmails(false);
+    }
+  };
+
   const filteredUsers = useMemo(() => {
     return usersList.filter((u) => {
+      const q = userSearch.toLowerCase();
+      const email = (privateEmailMap[u.uid] || '').toLowerCase();
       const matchSearch =
         !userSearch ||
-        (u.displayName || '').toLowerCase().includes(userSearch.toLowerCase()) ||
-        u.uid.toLowerCase().includes(userSearch.toLowerCase());
+        (u.displayName || '').toLowerCase().includes(q) ||
+        u.uid.toLowerCase().includes(q) ||
+        (emailsLoaded && email.includes(q));
       const matchRole =
         userRoleFilter === 'all' ||
         u.approvedRole === userRoleFilter ||
         (!u.approvedRole && userRoleFilter === 'participant');
       return matchSearch && matchRole;
     });
-  }, [usersList, userSearch, userRoleFilter]);
+  }, [usersList, userSearch, userRoleFilter, privateEmailMap, emailsLoaded]);
 
   const filteredHackathons = useMemo(() => {
     return hackathonsList.filter((h) => {
@@ -376,7 +505,6 @@ export function AdminConsolePage() {
       ),
     [filteredAuditLogs, safeAuditPage]
   );
-
   const exportAuditCsv = () => {
     const csvContent = buildAuditLogsCsv(filteredAuditLogs);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -442,6 +570,13 @@ export function AdminConsolePage() {
       </div>
 
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
+      {truncatedNotices.length > 0 && (
+        <StatusAlert tone="warning">
+          {isRtl
+            ? `تنبيه: وصلت بعض القوائم إلى حد الاستعلام الأقصى وقد لا تكون مكتملة (${truncatedNotices.join(' · ')}). استخدم الفلاتر أو التحديث عند مراجعة السجلات الكبيرة.`
+            : `Heads up: Some collections reached the query safety cap and may be truncated (${truncatedNotices.join(' · ')}).`}
+        </StatusAlert>
+      )}
       {auditWarning && <StatusAlert tone="warning">{auditWarning}</StatusAlert>}
       {feedback && <StatusAlert tone="success">{feedback}</StatusAlert>}
 
@@ -480,6 +615,60 @@ export function AdminConsolePage() {
 
         <button
           type="button"
+          onClick={() => setActiveTab('projects')}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
+            activeTab === 'projects'
+              ? 'border-[#2563EB] text-[#0F172A]'
+              : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <FolderKanban className="h-4 w-4" />
+          <span>{isRtl ? 'إدارة المشاريع' : 'Projects'}</span>
+          {projectsList.length > 0 && (
+            <span className="rounded-full bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#2563EB]">
+              {projectsList.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('teams')}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
+            activeTab === 'teams'
+              ? 'border-[#2563EB] text-[#0F172A]'
+              : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>{isRtl ? 'إدارة الفرق' : 'Teams'}</span>
+          {teamsList.length > 0 && (
+            <span className="rounded-full bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#2563EB]">
+              {teamsList.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('submissions')}
+          className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
+            activeTab === 'submissions'
+              ? 'border-[#2563EB] text-[#0F172A]'
+              : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <FileCode2 className="h-4 w-4" />
+          <span>{isRtl ? 'إدارة التسليمات' : 'Submissions'}</span>
+          {submissionsList.length > 0 && (
+            <span className="rounded-full bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#2563EB]">
+              {submissionsList.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('audit')}
           className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 min-h-[44px] py-2.5 text-sm font-semibold transition ${
             activeTab === 'audit'
@@ -509,8 +698,9 @@ export function AdminConsolePage() {
       {activeTab === 'users' && (
         <div className="space-y-6">
           {/* Pending Role Requests Queue */}
-          {pendingRequests.length > 0 && (
-            <div className="rounded-[20px] border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-4 sm:p-5 shadow-sm backdrop-blur-xl">
+          <div id="pending-role-queue" className="scroll-mt-24">
+            {pendingRequests.length > 0 && (
+              <div className="rounded-[20px] border border-[#7C3AED]/30 bg-[#EDE9FE]/70 p-4 sm:p-5 shadow-sm backdrop-blur-xl">
               <div className="flex items-center gap-2 text-sm font-bold text-[#4C1D95]">
                 <UserCheck className="h-4 w-4 shrink-0 text-[#7C3AED]" />
                 <span>
@@ -571,7 +761,8 @@ export function AdminConsolePage() {
                 ))}
               </div>
             </div>
-          )}
+            )}
+          </div>
 
           {/* User Directory Filters */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -585,7 +776,15 @@ export function AdminConsolePage() {
                     setUserSearch(e.target.value);
                     setUsersPage(1);
                   }}
-                  placeholder={isRtl ? 'بحث بالاسم أو المعرف...' : 'Search users by name or UID...'}
+                  placeholder={
+                    emailsLoaded
+                      ? isRtl
+                        ? 'بحث بالاسم أو المعرف أو البريد الإلكتروني...'
+                        : 'Search users by name, UID, or email...'
+                      : isRtl
+                        ? 'بحث بالاسم أو المعرف...'
+                        : 'Search users by name or UID...'
+                  }
                   className={`${INPUT_CLS} ps-9`}
                 />
               </div>
@@ -607,6 +806,25 @@ export function AdminConsolePage() {
                   <option value="sponsor">{formatAccountRole('sponsor', locale)}</option>
                 </select>
               </div>
+
+              <button
+                type="button"
+                onClick={() => void handleLoadPrivateEmails()}
+                disabled={loadingEmails || usersList.length === 0 || emailsLoaded}
+                className={BTN_SECONDARY_CLS}
+              >
+                {loadingEmails
+                  ? isRtl
+                    ? 'جارٍ التحميل...'
+                    : 'Loading...'
+                  : emailsLoaded
+                    ? isRtl
+                      ? 'تم تفعيل البحث بالبريد (إداري فقط)'
+                      : 'Email Search Enabled (Admin)'
+                    : isRtl
+                      ? 'تحميل الإيميلات للبحث (إداري فقط)'
+                      : 'Load Emails (Admin Only)'}
+              </button>
             </div>
 
             <div className="text-xs text-[#64748B] font-mono tabular-nums">
@@ -656,6 +874,11 @@ export function AdminConsolePage() {
                           <div className="font-mono text-[11px] text-[#64748B] truncate max-w-[180px] sm:max-w-[240px]">
                             {u.uid}
                           </div>
+                          {emailsLoaded && privateEmailMap[u.uid] && (
+                            <div className="text-[11px] text-[#4F46E5] truncate max-w-[180px] sm:max-w-[260px]">
+                              {privateEmailMap[u.uid]}
+                            </div>
+                          )}
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
                             <StatusChip tone={roleTone}>{formatAccountRole(currentRole, locale)}</StatusChip>
                             {u.requestedRole && u.requestedRole !== currentRole && (
@@ -823,21 +1046,35 @@ export function AdminConsolePage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-end">
-                          <select
-                            aria-label={isRtl ? `تغيير حالة ${h.title}` : `Moderate status for ${h.title}`}
-                            value={h.status}
-                            disabled={busy || hClosedLocked}
-                            onChange={(e) =>
-                              void handleUpdateHackathonStatus(h, e.target.value as HackathonStatus)
-                            }
-                            className={`${SELECT_CLS} text-xs disabled:cursor-not-allowed`}
-                          >
-                            {allowedStatuses.map((st) => (
-                              <option key={st} value={st}>
-                                {formatHackathonStatus(st, locale)}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                            <Link
+                              to={`/app/hackathons/${h.id}`}
+                              className="text-[11px] font-semibold text-[#2563EB] hover:underline"
+                            >
+                              {isRtl ? 'عرض' : 'View'}
+                            </Link>
+                            <Link
+                              to={`/app/organizer?hackathonId=${encodeURIComponent(h.id)}`}
+                              className="text-[11px] font-semibold text-[#4F46E5] hover:underline"
+                            >
+                              {isRtl ? 'إدارة' : 'Manage'}
+                            </Link>
+                            <select
+                              aria-label={isRtl ? `تغيير حالة ${h.title}` : `Moderate status for ${h.title}`}
+                              value={h.status}
+                              disabled={busy || hClosedLocked}
+                              onChange={(e) =>
+                                void handleUpdateHackathonStatus(h, e.target.value as HackathonStatus)
+                              }
+                              className={`${SELECT_CLS} text-xs disabled:cursor-not-allowed`}
+                            >
+                              {allowedStatuses.map((st) => (
+                                <option key={st} value={st}>
+                                  {formatHackathonStatus(st, locale)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -854,6 +1091,67 @@ export function AdminConsolePage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Tab 2b: Projects Management */}
+      {activeTab === 'projects' && (
+        <AdminProjectsTab
+          projects={projectsList}
+          hackathons={hackathonsList}
+          submissions={submissionsList}
+          locale={locale}
+          actorName={profile?.displayName || 'Admin'}
+          busy={busy}
+          onBusyChange={setBusy}
+          onSuccess={(msg) => {
+            setFeedback(msg);
+            setErrorMsg('');
+          }}
+          onError={(msg) => setErrorMsg(msg)}
+          onRefresh={loadData}
+        />
+      )}
+
+      {/* Tab 2c: Teams Management */}
+      {activeTab === 'teams' && (
+        <AdminTeamsTab
+          teams={teamsList}
+          hackathons={hackathonsList}
+          users={usersList}
+          projects={projectsList}
+          submissions={submissionsList}
+          actorUid={user?.uid || ''}
+          locale={locale}
+          actorName={profile?.displayName || 'Admin'}
+          busy={busy}
+          onBusyChange={setBusy}
+          onSuccess={(msg) => {
+            setFeedback(msg);
+            setErrorMsg('');
+          }}
+          onError={(msg) => setErrorMsg(msg)}
+          onRefresh={loadData}
+        />
+      )}
+
+      {/* Tab 2d: Submissions Management */}
+      {activeTab === 'submissions' && (
+        <AdminSubmissionsTab
+          submissions={submissionsList}
+          projects={projectsList}
+          hackathons={hackathonsList}
+          evaluations={evaluationsList}
+          locale={locale}
+          actorName={profile?.displayName || 'Admin'}
+          busy={busy}
+          onBusyChange={setBusy}
+          onSuccess={(msg) => {
+            setFeedback(msg);
+            setErrorMsg('');
+          }}
+          onError={(msg) => setErrorMsg(msg)}
+          onRefresh={loadData}
+        />
       )}
 
       {/* Tab 3: Audit Logs */}
