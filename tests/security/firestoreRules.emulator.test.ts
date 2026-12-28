@@ -9524,11 +9524,39 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         );
         await assertFails(rbBatchBadAction.commit());
 
+        // 6. Approved Organizer creates Published Hackathon directly with matching auditLog -> SUCCEEDS
+        const okPubHackId = `hack_${prefix}_pub_ok`;
+        const okPubLogId = `log_${prefix}_pub_ok`;
+        const okPubBatch = writeBatch(orgDb);
+        okPubBatch.set(
+          doc(orgDb, 'hackathons', okPubHackId),
+          buildDraftPayload(okPubHackId, orgId, { status: 'published' })
+        );
+        okPubBatch.set(
+          doc(orgDb, 'auditLogs', okPubLogId),
+          buildHackAudit(okPubLogId, orgId, 'hackathon_created_published', okPubHackId)
+        );
+        await assertSucceeds(okPubBatch.commit());
+
+        // 7. Direct Published Hackathon with wrong audit action (draft) rolls back completely
+        const rollbackPubId = `hack_${prefix}_pub_rb`;
+        const rbPubBatch = writeBatch(orgDb);
+        rbPubBatch.set(
+          doc(orgDb, 'hackathons', rollbackPubId),
+          buildDraftPayload(rollbackPubId, orgId, { status: 'published' })
+        );
+        rbPubBatch.set(
+          doc(orgDb, 'auditLogs', `log_${prefix}_pub_rb`),
+          buildHackAudit(`log_${prefix}_pub_rb`, orgId, 'hackathon_created_draft', rollbackPubId)
+        );
+        await assertFails(rbPubBatch.commit());
+
         // Confirm zero partial hackathon docs persisted
         await testEnv.withSecurityRulesDisabled(async (ctx) => {
           const adminReadDb = ctx.firestore();
           expect((await getDoc(doc(adminReadDb, 'hackathons', rollbackHackId))).exists()).toBe(false);
           expect((await getDoc(doc(adminReadDb, 'hackathons', rollbackHackId2))).exists()).toBe(false);
+          expect((await getDoc(doc(adminReadDb, 'hackathons', rollbackPubId))).exists()).toBe(false);
         });
       });
 

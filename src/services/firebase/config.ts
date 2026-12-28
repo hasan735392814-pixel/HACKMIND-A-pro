@@ -73,6 +73,7 @@ export interface FirebaseConfigStatus {
 export const TARGET_FIREBASE_PROJECT_ID = 'hackmind-ai-pro';
 export const TARGET_FIREBASE_APP_ID = '1:884830626051:web:85b66645850f428ce90936';
 export const TARGET_FIRESTORE_DATABASE_ID = '(default)';
+
 export const DISALLOWED_AI_STUDIO_APP_IDS = new Set([
   '1:884830626051:web:dc4dee29dbc72dd0e90936'
 ]);
@@ -210,7 +211,9 @@ export function getFirebaseConfigStatus(): FirebaseConfigStatus {
     appletConfigAppId,
     appIdMismatch: Boolean(configuredAppId && appletConfigAppId && configuredAppId !== appletConfigAppId),
     targetAppIdMismatch: Boolean(configuredAppId && configuredAppId !== TARGET_FIREBASE_APP_ID),
-    databaseIdMismatch: Boolean(requestedEnvDb && requestedEnvDb !== TARGET_FIRESTORE_DATABASE_ID),
+    databaseIdMismatch: Boolean(
+      requestedEnvDb && requestedEnvDb !== TARGET_FIRESTORE_DATABASE_ID
+    ),
     projectIdMismatch: resolvedClientConfig.projectId !== TARGET_FIREBASE_PROJECT_ID,
     configured: resolvedClientConfig.configured,
     missingKeys: [...resolvedClientConfig.missingKeys],

@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 
-function readDefaultAppletConfig(): { projectId?: string } {
+function readDefaultAppletConfig(): { projectId?: string; firestoreDatabaseId?: string } {
   try {
     const configPath = new URL('../../../firebase-applet-config.json', import.meta.url);
     const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as { projectId?: string };
-    return { projectId: parsed.projectId };
+    const parsed = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
+    return { projectId: parsed.projectId, firestoreDatabaseId: parsed.firestoreDatabaseId };
   } catch {
     return {};
   }
@@ -66,20 +66,30 @@ export function resolveServerFirebaseConfig(options?: {
     return typeof val === 'string' ? val.trim() : '';
   };
 
+  const serverEnvProject = read('FIREBASE_PROJECT_ID');
+  const viteEnvProject = read('VITE_FIREBASE_PROJECT_ID');
   const projectId =
-    read('FIREBASE_PROJECT_ID') ||
-    read('VITE_FIREBASE_PROJECT_ID') ||
+    serverEnvProject ||
+    viteEnvProject ||
     (typeof fallback.projectId === 'string' ? fallback.projectId.trim() : '') ||
     EXPECTED_FIREBASE_PROJECT_ID;
 
-  const firestoreDatabaseId =
-    read('FIREBASE_FIRESTORE_DATABASE_ID') ||
-    read('VITE_FIREBASE_FIRESTORE_DATABASE_ID') ||
-    EXPECTED_FIRESTORE_DATABASE_ID;
+  // Never fall back to firebase-applet-config.json's firestoreDatabaseId: canonical target is "(default)".
+  const serverEnvDb = read('FIREBASE_FIRESTORE_DATABASE_ID');
+  const viteEnvDb = read('VITE_FIREBASE_FIRESTORE_DATABASE_ID');
+  const envDbMismatch = Boolean(serverEnvDb && viteEnvDb && serverEnvDb !== viteEnvDb);
+  const firestoreDatabaseId = serverEnvDb || viteEnvDb || EXPECTED_FIRESTORE_DATABASE_ID;
 
-  const forbiddenProjectDetected = isForbiddenFirebaseProjectId(projectId);
-  const projectIdAligned = projectId === EXPECTED_FIREBASE_PROJECT_ID;
-  const databaseIdAligned = firestoreDatabaseId === EXPECTED_FIRESTORE_DATABASE_ID;
+  const forbiddenProjectDetected =
+    isForbiddenFirebaseProjectId(projectId) ||
+    isForbiddenFirebaseProjectId(serverEnvProject) ||
+    isForbiddenFirebaseProjectId(viteEnvProject);
+  const envProjectMismatch = Boolean(
+    serverEnvProject && viteEnvProject && serverEnvProject !== viteEnvProject
+  );
+  const projectIdAligned = projectId === EXPECTED_FIREBASE_PROJECT_ID && !envProjectMismatch;
+  const databaseIdAligned =
+    firestoreDatabaseId === EXPECTED_FIRESTORE_DATABASE_ID && !envDbMismatch;
 
   const serverWebApiKey = read('FIREBASE_WEB_API_KEY');
   const viteWebApiKey = read('VITE_FIREBASE_API_KEY');
@@ -95,15 +105,24 @@ export function resolveServerFirebaseConfig(options?: {
 
   if (forbiddenProjectDetected) {
     errors.push(
-      `Forbidden Firebase project target "${projectId}" detected. Server must exclusively target "${EXPECTED_FIREBASE_PROJECT_ID}" database "${EXPECTED_FIRESTORE_DATABASE_ID}".`
+      `Forbidden Firebase project target "${projectId}" detected. Server must exclusively target "${EXPECTED_FIREBASE_PROJECT_ID}".`
     );
   }
-  if (!projectIdAligned && !forbiddenProjectDetected) {
+  if (envProjectMismatch) {
+    errors.push(
+      `Client/server Firebase project mismatch: FIREBASE_PROJECT_ID="${serverEnvProject}" conflicts with VITE_FIREBASE_PROJECT_ID="${viteEnvProject}".`
+    );
+  }
+  if (!projectIdAligned && !forbiddenProjectDetected && !envProjectMismatch) {
     warnings.push(
       `Server Firebase projectId is "${projectId}" instead of expected "${EXPECTED_FIREBASE_PROJECT_ID}".`
     );
   }
-  if (!databaseIdAligned) {
+  if (envDbMismatch) {
+    errors.push(
+      `Client/server Firestore database mismatch: FIREBASE_FIRESTORE_DATABASE_ID="${serverEnvDb}" conflicts with VITE_FIREBASE_FIRESTORE_DATABASE_ID="${viteEnvDb}". Both must be "${EXPECTED_FIRESTORE_DATABASE_ID}".`
+    );
+  } else if (firestoreDatabaseId !== EXPECTED_FIRESTORE_DATABASE_ID) {
     errors.push(
       `Unauthorized server Firestore database "${firestoreDatabaseId}". Expected "${EXPECTED_FIRESTORE_DATABASE_ID}".`
     );

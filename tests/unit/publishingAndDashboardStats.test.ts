@@ -12,6 +12,9 @@ const mockGetDocs = vi.fn();
 const mockGetDoc = vi.fn();
 const mockSetDoc = vi.fn();
 const mockUpdateDoc = vi.fn();
+const mockBatchSet = vi.fn();
+const mockBatchUpdate = vi.fn();
+const mockBatchCommit = vi.fn();
 const mockWhere = vi.fn((field: string, op: string, value: unknown) => ({ field, op, value }));
 
 vi.mock('firebase/firestore', () => ({
@@ -27,6 +30,11 @@ vi.mock('firebase/firestore', () => ({
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
+  writeBatch: vi.fn(() => ({
+    set: mockBatchSet,
+    update: mockBatchUpdate,
+    commit: mockBatchCommit
+  })),
   deleteDoc: vi.fn(),
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP'),
   Timestamp: {
@@ -86,6 +94,7 @@ describe('Organizer Publishing Lifecycle, Doc Normalization & Diagnostics (Mocke
     vi.clearAllMocks();
     mockSetDoc.mockResolvedValue(undefined);
     mockUpdateDoc.mockResolvedValue(undefined);
+    mockBatchCommit.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValue({ exists: () => false });
     setActorAuthorizationContext({
       uid: 'org_1',
@@ -281,6 +290,154 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
     expect((written.technologies as string[]).length).toBe(4);
     expect((written.prizes as string[]).length).toBe(2);
     expect((written.sponsors as string[]).length).toBe(1);
+  });
+
+  it('commits draft creation, direct publish creation, and draft-to-publish update atomically with matching auditLogs entries', async () => {
+    const canonicalRubric = cloneCanonicalDefaultRubric();
+    const draftId = 'hack_atomic_draft_1';
+    await saveHackathon(
+      buildDraftInput({ id: draftId, rubric: canonicalRubric, status: 'draft' }),
+      true,
+      {
+        auditEntry: {
+          actorId: 'org_1',
+          actorName: 'Hasan Organizer',
+          action: 'hackathon_created_draft',
+          targetCollection: 'hackathons',
+          targetId: draftId,
+          hackathonId: draftId,
+          details: 'Draft saved'
+        }
+      }
+    );
+
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    expect(mockBatchSet).toHaveBeenCalledTimes(2);
+    expect(mockBatchSet).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ col: 'hackathons', id: draftId }),
+      expect.objectContaining({ id: draftId, organizerId: 'org_1', status: 'draft', resultsPublished: false })
+    );
+    expect(mockBatchSet).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ col: 'auditLogs' }),
+      expect.objectContaining({
+        actorId: 'org_1',
+        action: 'hackathon_created_draft',
+        targetCollection: 'hackathons',
+        targetId: draftId,
+        hackathonId: draftId,
+        createdAt: 'SERVER_TIMESTAMP'
+      })
+    );
+
+    mockBatchSet.mockClear();
+    mockBatchUpdate.mockClear();
+    mockBatchCommit.mockClear();
+
+    const pubId = 'hack_atomic_pub_1';
+    await saveHackathon(
+      buildDraftInput({ id: pubId, rubric: canonicalRubric, status: 'published' }),
+      true,
+      {
+        auditEntry: {
+          actorId: 'org_1',
+          actorName: 'Hasan Organizer',
+          action: 'hackathon_created_published',
+          targetCollection: 'hackathons',
+          targetId: pubId,
+          hackathonId: pubId,
+          details: 'Published directly'
+        }
+      }
+    );
+
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    expect(mockBatchSet).toHaveBeenCalledTimes(2);
+    expect(mockBatchSet).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ col: 'auditLogs' }),
+      expect.objectContaining({
+        actorId: 'org_1',
+        action: 'hackathon_created_published',
+        targetCollection: 'hackathons',
+        targetId: pubId,
+        hackathonId: pubId
+      })
+    );
+
+    mockBatchSet.mockClear();
+    mockBatchUpdate.mockClear();
+    mockBatchCommit.mockClear();
+
+    await saveHackathon(
+      buildDraftInput({ id: draftId, rubric: canonicalRubric, status: 'published' }),
+      false,
+      {
+        auditEntry: {
+          actorId: 'org_1',
+          actorName: 'Hasan Organizer',
+          action: 'hackathon_updated_published',
+          targetCollection: 'hackathons',
+          targetId: draftId,
+          hackathonId: draftId,
+          details: 'Draft published'
+        }
+      }
+    );
+
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
+    expect(mockBatchSet).toHaveBeenCalledTimes(1);
+    expect(mockBatchSet).toHaveBeenCalledWith(
+      expect.objectContaining({ col: 'auditLogs' }),
+      expect.objectContaining({
+        actorId: 'org_1',
+        action: 'hackathon_updated_published',
+        targetCollection: 'hackathons',
+        targetId: draftId,
+        hackathonId: draftId
+      })
+    );
+  });
+
+  it('rejects mismatched auditEntry actorId before committing and surfaces batch/audit diag metadata on permission-denied', async () => {
+    const hackId = 'hack_atomic_err_1';
+    await expect(
+      saveHackathon(buildDraftInput({ id: hackId, status: 'draft' }), true, {
+        auditEntry: {
+          actorId: 'other_user',
+          actorName: 'Spoof',
+          action: 'hackathon_created_draft',
+          targetCollection: 'hackathons',
+          targetId: hackId,
+          hackathonId: hackId,
+          details: 'Spoofed audit'
+        }
+      })
+    ).rejects.toThrow(/audit log actorId must match/i);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+
+    const permErr = Object.assign(new Error('Missing or insufficient permissions.'), {
+      code: 'permission-denied'
+    });
+    mockBatchCommit.mockRejectedValueOnce(permErr);
+
+    await expect(
+      saveHackathon(buildDraftInput({ id: hackId, status: 'published' }), true, {
+        auditEntry: {
+          actorId: 'org_1',
+          actorName: 'Organizer',
+          action: 'hackathon_created_published',
+          targetCollection: 'hackathons',
+          targetId: hackId,
+          hackathonId: hackId,
+          details: 'Publish attempt'
+        }
+      })
+    ).rejects.toThrow(
+      /writeMode=batch code=permission-denied auditAction=hackathon_created_published auditTargetMatch=true auditHackMatch=true auditActorMatch=true/
+    );
   });
 
   it('resolves topRankings as rankings fallback in listPublishedResults and getHackathonResults when rankings array is empty', async () => {

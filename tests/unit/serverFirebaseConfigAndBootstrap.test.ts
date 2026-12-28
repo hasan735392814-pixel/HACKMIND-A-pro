@@ -76,21 +76,41 @@ describe('P0 Server Firebase Config, Isolation & Trusted First-Admin Bootstrap',
     expect(withNamedFallback.databaseIdAligned).toBe(true);
     expect(withNamedFallback.errors).toEqual([]);
 
-    // Explicitly configured non-default database must fail closed as a blocking error
+    // Any explicitly configured non-(default) database (including named AI Studio DB) must fail closed
     for (const envVar of ['FIREBASE_FIRESTORE_DATABASE_ID', 'VITE_FIREBASE_FIRESTORE_DATABASE_ID']) {
-      const badDbCfg = resolveServerFirebaseConfig({
-        env: {
-          NODE_ENV: 'production',
-          [envVar]: 'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a'
-        },
-        isProduction: true
-      });
-      expect(badDbCfg.databaseIdAligned).toBe(false);
-      expect(badDbCfg.errors.join(' ')).toContain('Unauthorized server Firestore database');
-      expect(() => assertValidServerFirebaseTarget(badDbCfg)).toThrow(
-        /Unauthorized server Firestore database/
-      );
+      for (const badDb of [
+        'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a',
+        'unauthorized-rogue-database-12345'
+      ]) {
+        const badDbCfg = resolveServerFirebaseConfig({
+          env: {
+            NODE_ENV: 'production',
+            [envVar]: badDb
+          },
+          isProduction: true
+        });
+        expect(badDbCfg.databaseIdAligned).toBe(false);
+        expect(badDbCfg.errors.join(' ')).toContain('Unauthorized server Firestore database');
+        expect(() => assertValidServerFirebaseTarget(badDbCfg)).toThrow(
+          /Unauthorized server Firestore database/
+        );
+      }
     }
+
+    // Mismatched server vs client Firestore database env vars must fail closed
+    const mismatchDbCfg = resolveServerFirebaseConfig({
+      env: {
+        NODE_ENV: 'production',
+        FIREBASE_FIRESTORE_DATABASE_ID: '(default)',
+        VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'ai-studio-hackmindaipro-79def487-5af6-4c92-97ea-d47a3b8d1f6a'
+      },
+      isProduction: true
+    });
+    expect(mismatchDbCfg.databaseIdAligned).toBe(false);
+    expect(mismatchDbCfg.errors.join(' ')).toContain('Client/server Firestore database mismatch');
+    expect(() => assertValidServerFirebaseTarget(mismatchDbCfg)).toThrow(
+      /Client\/server Firestore database mismatch/
+    );
   });
 
   it('strictly isolates and rejects hackmind-ai-final across server config, token auth, and rankings loader', async () => {

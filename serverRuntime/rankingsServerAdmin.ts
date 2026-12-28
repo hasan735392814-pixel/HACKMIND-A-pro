@@ -221,11 +221,14 @@ function resolveAdminFirestoreTarget(): { projectId: string; databaseId: string 
     process.env.VITE_FIREBASE_PROJECT_ID ||
     EXPECTED_FIREBASE_PROJECT_ID
   ).trim();
-  const databaseId = (
-    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    EXPECTED_FIRESTORE_DATABASE_ID
-  ).trim();
+  const serverDb = (process.env.FIREBASE_FIRESTORE_DATABASE_ID || '').trim();
+  const viteDb = (process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || '').trim();
+  if (serverDb && viteDb && serverDb !== viteDb) {
+    throw new Error(
+      `Client/server Firestore database mismatch ("${serverDb}" vs "${viteDb}"). Only "${EXPECTED_FIRESTORE_DATABASE_ID}" is permitted.`
+    );
+  }
+  const databaseId = serverDb || viteDb || EXPECTED_FIRESTORE_DATABASE_ID;
 
   if (isForbiddenFirebaseProjectId(projectId)) {
     throw new Error(
@@ -239,7 +242,7 @@ function resolveAdminFirestoreTarget(): { projectId: string; databaseId: string 
   }
   if (databaseId !== EXPECTED_FIRESTORE_DATABASE_ID) {
     throw new Error(
-      `Unauthorized Firestore database "${databaseId}". Expected "${EXPECTED_FIRESTORE_DATABASE_ID}".`
+      `Unauthorized Firestore database "${databaseId}". Only "${EXPECTED_FIRESTORE_DATABASE_ID}" is permitted.`
     );
   }
   return { projectId, databaseId };

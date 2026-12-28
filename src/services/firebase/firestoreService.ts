@@ -1223,6 +1223,13 @@ export async function saveHackathon(
     }
   } catch (err) {
     const baseMsg = err instanceof Error ? err.message : String(err);
+    const firebaseCode =
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code.replace(/[^a-zA-Z0-9_/-]/g, '').slice(0, 48)
+        : 'none';
     const currentUser = auth?.currentUser;
     const tokenClaimVerified =
       typeof currentUser?.getIdTokenResult === 'function'
@@ -1243,8 +1250,18 @@ export async function saveHackathon(
     const cfgStatus =
       typeof getFirebaseConfigStatus === 'function' ? getFirebaseConfigStatus() : null;
     const appTail = cfgStatus?.appId ? cfgStatus.appId.slice(-8) : 'unknown';
+    const auditEntry = options?.auditEntry;
+    const auditAction = auditEntry
+      ? sanitizeString(auditEntry.action, 80).replace(/[^a-zA-Z0-9_-]/g, '')
+      : 'none';
+    const auditTargetMatch = Boolean(auditEntry && auditEntry.targetId === payload.id);
+    const auditHackMatch = Boolean(auditEntry && auditEntry.hackathonId === payload.id);
+    const auditActorMatch = Boolean(
+      auditEntry && currentUser?.uid && auditEntry.actorId === currentUser.uid
+    );
+    const writeMode = auditEntry ? 'batch' : 'single';
     const enrichedErr = new Error(
-      `${baseMsg} [diag isNew=${String(isNew)} status=${payload.status} uidMatch=${String(auth?.currentUser?.uid === payload.organizerId)} emailVerifiedClaim=${String(tokenClaimVerified)} hasAdminDoc=${String(hasAdminDoc)} approvedRole=${String(approvedRole)} rubricLen=${sanitizedRubric.length} maxCritIdLen=${maxCritIdLen} coverUrlLen=${payload.coverImageUrl.length} hasAudit=${String(Boolean(options?.auditEntry))} titleLen=${cleanTitle.length} descLen=${cleanDescription.length} orgNameLen=${payload.organizerName.length} hasRegAt=${String(Boolean(regAt))} hasSubAt=${String(Boolean(subAt))} mode=${payload.mode} approval=${payload.registrationApprovalMode} maxTeamSize=${payload.maxTeamSize} tracksLen=${payload.tracks.length} techLen=${payload.technologies.length} prizesLen=${payload.prizes.length} sponsorsLen=${payload.sponsors.length} proj=${cfgStatus?.projectId || 'unknown'} db=${cfgStatus?.firestoreDatabaseId || 'unknown'} appTail=${appTail} cfgMismatch=${String(Boolean(cfgStatus?.projectIdMismatch || cfgStatus?.databaseIdMismatch || cfgStatus?.targetAppIdMismatch))}]`
+      `${baseMsg} [diag isNew=${String(isNew)} status=${payload.status} uidMatch=${String(auth?.currentUser?.uid === payload.organizerId)} emailVerifiedClaim=${String(tokenClaimVerified)} hasAdminDoc=${String(hasAdminDoc)} approvedRole=${String(approvedRole)} rubricLen=${sanitizedRubric.length} maxCritIdLen=${maxCritIdLen} coverUrlLen=${payload.coverImageUrl.length} hasAudit=${String(Boolean(auditEntry))} writeMode=${writeMode} code=${firebaseCode} auditAction=${auditAction} auditTargetMatch=${String(auditTargetMatch)} auditHackMatch=${String(auditHackMatch)} auditActorMatch=${String(auditActorMatch)} titleLen=${cleanTitle.length} descLen=${cleanDescription.length} orgNameLen=${payload.organizerName.length} hasRegAt=${String(Boolean(regAt))} hasSubAt=${String(Boolean(subAt))} mode=${payload.mode} approval=${payload.registrationApprovalMode} maxTeamSize=${payload.maxTeamSize} tracksLen=${payload.tracks.length} techLen=${payload.technologies.length} prizesLen=${payload.prizes.length} sponsorsLen=${payload.sponsors.length} proj=${cfgStatus?.projectId || 'unknown'} db=${cfgStatus?.firestoreDatabaseId || 'unknown'} appTail=${appTail} cfgMismatch=${String(Boolean(cfgStatus?.projectIdMismatch || cfgStatus?.databaseIdMismatch || cfgStatus?.targetAppIdMismatch))}]`
     );
     handleFirestoreError(enrichedErr, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }

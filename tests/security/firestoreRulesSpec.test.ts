@@ -519,4 +519,19 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function canUpdateTeamInvitation\(invitationId\)[\s\S]*oldData\.status == 'pending'\s*&& isHackathonNotClosedIfExists\(oldData\.hackathonId\)/
     );
   });
+
+  it('aligns organizer hackathon create (draft & published) with atomic status-matched auditLogs using existsAfter/getAfter', () => {
+    expect(rulesText).toMatch(
+      /function isApprovedOrganizerOrAdmin\(\)[\s\S]*request\.auth\.token\.email_verified == true[\s\S]*hasApprovedUserRole\(request\.auth\.uid, 'organizer'\)[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)/
+    );
+    expect(rulesText).toMatch(
+      /function canLogHackathonTarget\(data\)[\s\S]*isApprovedOrganizerOrAdmin\(\)[\s\S]*data\.hackathonId == data\.targetId[\s\S]*existsAfter\(targetPath\)[\s\S]*canLogHackathonData\(data, getAfter\(targetPath\)\.data\)/
+    );
+    expect(rulesText).toMatch(
+      /function canLogHackathonData\(data, h\)[\s\S]*\(h\.organizerId == request\.auth\.uid \|\| isAdmin\(\)\)[\s\S]*data\.action\.matches\('hackathon_\(created\|updated\)_' \+ h\.status\)/
+    );
+    expect(rulesText).toMatch(
+      /col == 'hackathons' &&[\s\S]*act\.matches\('\^hackathon_\(created\|updated\)_\(draft\|published\|judging\|completed\)\$'\)[\s\S]*canLogHackathonTarget\(data\)/
+    );
+  });
 });

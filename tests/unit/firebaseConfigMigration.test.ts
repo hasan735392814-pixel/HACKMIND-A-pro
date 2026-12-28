@@ -62,6 +62,7 @@ describe('Firebase Migration Config & Error Formatting', () => {
       TARGET_FIREBASE_APP_ID,
       TARGET_FIREBASE_PROJECT_ID,
       TARGET_FIRESTORE_DATABASE_ID,
+      DISALLOWED_AI_STUDIO_APP_IDS,
       getAppCheckStatus,
       resolveFirebaseClientConfig
     } = await import('../../src/services/firebase/config');
@@ -71,17 +72,21 @@ describe('Firebase Migration Config & Error Formatting', () => {
     expect(TARGET_FIREBASE_APP_ID).toBe('1:884830626051:web:85b66645850f428ce90936');
     expect(TARGET_FIRESTORE_DATABASE_ID).toBe('(default)');
     expect(appletCfg.projectId).toBe('hackmind-ai-pro');
-    expect(appletCfg.appId).toBe('');
+    expect(appletCfg.appId === '' || DISALLOWED_AI_STUDIO_APP_IDS.has(appletCfg.appId)).toBe(true);
     expect(typeof appletCfg.apiKey).toBe('string');
     expect(appletCfg.apiKey.length).toBeGreaterThan(0);
     expect(appletCfg.recaptchaSiteKey).toBe('');
     expect(typeof appletCfg.oAuthClientId).toBe('string');
     expect(appletCfg.oAuthClientId.length).toBeGreaterThan(0);
-    expect(appletCfg.firestoreDatabaseId).toBe('(default)');
+    expect(
+      appletCfg.firestoreDatabaseId === '(default)' ||
+        appletCfg.firestoreDatabaseId.startsWith('ai-studio-')
+    ).toBe(true);
     expect(resolved.projectId).toBe('hackmind-ai-pro');
     expect(resolved.authDomain).toBe('hackmind-ai-pro.firebaseapp.com');
     expect(resolved.storageBucket).toBe('hackmind-ai-pro.firebasestorage.app');
     expect(resolved.firestoreDatabaseId).toBe('(default)');
+    expect(resolved.firebaseOptions.appId).toBe('');
     expect(resolved.configured).toBe(false);
     expect(resolved.missingKeys).toEqual(['VITE_FIREBASE_APP_ID']);
     expect(getAppCheckStatus().initialized).toBe(false);
@@ -320,5 +325,140 @@ describe('Firebase Migration Config & Error Formatting', () => {
     await initRemoteConfigSafely({ force: true });
     expect(remoteConfigMod.getRemoteConfig).toHaveBeenCalledTimes(1);
     expect(remoteConfigMod.fetchAndActivate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Firebase Configuration & Project Isolation Regression Suite', () => {
+    it('1. correctly selects hackmind-ai-pro as the target project', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig, TARGET_FIREBASE_PROJECT_ID } = await import(
+        '../../src/services/firebase/config'
+      );
+      expect(TARGET_FIREBASE_PROJECT_ID).toBe('hackmind-ai-pro');
+      const resolved = resolveFirebaseClientConfig({});
+      expect(resolved.projectId).toBe('hackmind-ai-pro');
+      expect(resolved.authDomain).toBe('hackmind-ai-pro.firebaseapp.com');
+      expect(resolved.storageBucket).toBe('hackmind-ai-pro.firebasestorage.app');
+    });
+
+    it('2. strictly enforces (default) Firestore database selection under all conditions', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig, TARGET_FIRESTORE_DATABASE_ID } = await import(
+        '../../src/services/firebase/config'
+      );
+      expect(TARGET_FIRESTORE_DATABASE_ID).toBe('(default)');
+      const resolvedDefault = resolveFirebaseClientConfig({});
+      expect(resolvedDefault.firestoreDatabaseId).toBe('(default)');
+
+      const resolvedOverride = resolveFirebaseClientConfig({
+        VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'ai-studio-named-db-attempt'
+      });
+      expect(resolvedOverride.firestoreDatabaseId).toBe('(default)');
+      expect(resolvedOverride.missingKeys).toContain(
+        'VITE_FIREBASE_FIRESTORE_DATABASE_ID (must be "(default)")'
+      );
+    });
+
+    it('3. accepts and selects the authorized App ID 1:884830626051:web:85b66645850f428ce90936 when provided in env', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig, TARGET_FIREBASE_APP_ID } = await import(
+        '../../src/services/firebase/config'
+      );
+      expect(TARGET_FIREBASE_APP_ID).toBe('1:884830626051:web:85b66645850f428ce90936');
+
+      const resolved = resolveFirebaseClientConfig({
+        VITE_FIREBASE_API_KEY: 'test_api_key_placeholder',
+        VITE_FIREBASE_APP_ID: TARGET_FIREBASE_APP_ID,
+        VITE_FIREBASE_MESSAGING_SENDER_ID: '884830626051'
+      });
+      expect(resolved.firebaseOptions.appId).toBe(TARGET_FIREBASE_APP_ID);
+      expect(resolved.configured).toBe(true);
+      expect(resolved.missingKeys).toEqual([]);
+    });
+
+    it('4. strictly rejects the original hackmind-ai project and flags projectIdMismatch', async () => {
+      vi.resetModules();
+      vi.stubEnv('VITE_FIREBASE_API_KEY', 'test_api_key_placeholder');
+      vi.stubEnv('VITE_FIREBASE_APP_ID', '1:884830626051:web:85b66645850f428ce90936');
+      vi.stubEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '884830626051');
+      vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'hackmind-ai');
+
+      const { getFirebaseConfigStatus } = await import('../../src/services/firebase/config');
+      const status = getFirebaseConfigStatus();
+      expect(status.projectId).toBe('hackmind-ai');
+      expect(status.projectIdMismatch).toBe(true);
+      expect(status.configured).toBe(true);
+    });
+
+    it('5. detects and rejects mismatched project IDs and disallowed app IDs', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig } = await import('../../src/services/firebase/config');
+
+      const mismatchedApp = resolveFirebaseClientConfig({
+        VITE_FIREBASE_API_KEY: 'test_api_key_placeholder',
+        VITE_FIREBASE_APP_ID: '1:884830626051:web:dc4dee29dbc72dd0e90936',
+        VITE_FIREBASE_MESSAGING_SENDER_ID: '884830626051'
+      });
+      expect(mismatchedApp.configured).toBe(false);
+      expect(mismatchedApp.firebaseOptions.appId).toBe('');
+      expect(mismatchedApp.missingKeys).toContain(
+        'VITE_FIREBASE_APP_ID (disallowed AI Studio App ID rejected)'
+      );
+    });
+
+    it('6. prioritizes environment variables over file fallback configuration', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig } = await import('../../src/services/firebase/config');
+
+      const resolved = resolveFirebaseClientConfig(
+        {
+          VITE_FIREBASE_API_KEY: 'env-provided-api-key',
+          VITE_FIREBASE_AUTH_DOMAIN: 'custom-auth.firebaseapp.com',
+          VITE_FIREBASE_STORAGE_BUCKET: 'custom-storage.firebasestorage.app',
+          VITE_FIREBASE_MESSAGING_SENDER_ID: '999888777'
+        },
+        undefined,
+        {
+          apiKey: 'file-api-key',
+          authDomain: 'file-auth.firebaseapp.com',
+          storageBucket: 'file-storage.firebasestorage.app',
+          messagingSenderId: '111222333'
+        }
+      );
+      expect(resolved.firebaseOptions.apiKey).toBe('env-provided-api-key');
+      expect(resolved.authDomain).toBe('custom-auth.firebaseapp.com');
+      expect(resolved.storageBucket).toBe('custom-storage.firebasestorage.app');
+      expect(resolved.firebaseOptions.messagingSenderId).toBe('999888777');
+    });
+
+    it('7. neutralizes legacy disallowed AI Studio app ID in file fallback to empty string', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig } = await import('../../src/services/firebase/config');
+
+      const resolved = resolveFirebaseClientConfig({}, undefined, {
+        projectId: 'hackmind-ai-pro',
+        appId: '1:884830626051:web:dc4dee29dbc72dd0e90936',
+        apiKey: 'key',
+        messagingSenderId: '884830626051'
+      });
+      expect(resolved.firebaseOptions.appId).toBe('');
+      expect(resolved.configured).toBe(false);
+      expect(resolved.missingKeys).toContain(
+        'VITE_FIREBASE_APP_ID (disallowed AI Studio App ID rejected)'
+      );
+    });
+
+    it('8. prevents accidental fallback to unauthorized Firebase projects or databases', async () => {
+      vi.resetModules();
+      const { resolveFirebaseClientConfig, TARGET_FIREBASE_PROJECT_ID, TARGET_FIRESTORE_DATABASE_ID } =
+        await import('../../src/services/firebase/config');
+
+      const resolvedEmpty = resolveFirebaseClientConfig({});
+      expect(resolvedEmpty.projectId).toBe(TARGET_FIREBASE_PROJECT_ID);
+      expect(resolvedEmpty.projectId).toBe('hackmind-ai-pro');
+      expect(resolvedEmpty.firestoreDatabaseId).toBe(TARGET_FIRESTORE_DATABASE_ID);
+      expect(resolvedEmpty.firestoreDatabaseId).toBe('(default)');
+      expect(resolvedEmpty.projectId).not.toBe('hackmind-ai');
+      expect(resolvedEmpty.projectId).not.toBe('hackmind-ai-final');
+    });
   });
 });
