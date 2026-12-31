@@ -18,7 +18,8 @@ import { resolveEffectiveRole } from '../services/auth/rbac';
 import type { Hackathon, HackathonMode, HackathonRegistration } from '../types/domain';
 import {
   classifyDiscoveryViewState,
-  filterPublishedHackathons
+  filterPublishedHackathons,
+  type DiscoveryStatusFilter
 } from '../utils/discoveryUtils';
 import { isDeadlinePassed } from '../utils/validation';
 import {
@@ -54,6 +55,7 @@ export function DiscoveryPage() {
   const [syncedUrlQuery, setSyncedUrlQuery] = useState(urlQueryParam);
   const [searchQuery, setSearchQuery] = useState(urlQueryParam);
   const [modeFilter, setModeFilter] = useState<'all' | HackathonMode>('all');
+  const [statusFilter, setStatusFilter] = useState<DiscoveryStatusFilter>('all');
   const [trackFilter, setTrackFilter] = useState('all');
   const [techFilter, setTechFilter] = useState('all');
 
@@ -190,6 +192,7 @@ export function DiscoveryPage() {
   const filtered = filterPublishedHackathons(hackathons, {
     searchQuery,
     modeFilter,
+    statusFilter,
     techFilter,
     trackFilter
   });
@@ -204,6 +207,7 @@ export function DiscoveryPage() {
   const clearFilters = () => {
     setSearchQuery('');
     setModeFilter('all');
+    setStatusFilter('all');
     setTrackFilter('all');
     setTechFilter('all');
     if (searchParams.has('q')) {
@@ -437,6 +441,7 @@ export function DiscoveryPage() {
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     modeFilter !== 'all' ||
+    statusFilter !== 'all' ||
     trackFilter !== 'all' ||
     techFilter !== 'all';
 
@@ -506,6 +511,31 @@ export function DiscoveryPage() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { value: 'all', label: locale === 'ar' ? 'الكل' : 'All Events' },
+              { value: 'published', label: locale === 'ar' ? 'مفتوح' : 'Open' },
+              { value: 'judging', label: locale === 'ar' ? 'قيد التحكيم' : 'Judging' },
+              { value: 'completed', label: locale === 'ar' ? 'الأرشيف المكتمل' : 'Completed Archive' },
+              { value: 'with_results', label: locale === 'ar' ? 'فائزون معلنون' : 'Published Winners' }
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setStatusFilter(item.value)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition border ${
+                statusFilter === item.value
+                  ? 'border-transparent bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.45)]'
+                  : 'border-[#DBEAFE] bg-white text-[#475569] hover:bg-[#EFF6FF] hover:text-[#0F172A]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         {hasActiveFilters && (
@@ -666,20 +696,30 @@ export function DiscoveryPage() {
                           ? `الحد الأقصى للفريق: ${h.maxTeamSize}`
                           : `Max team: ${h.maxTeamSize}`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelected(h);
-                      setPreferredTrack(existingReg?.preferredTrack || h.tracks?.[0] || '');
-                      setMotivation(existingReg?.motivation || '');
-                      setConfirmWithdrawRegId(null);
-                      setFeedback('');
-                      setErrorMsg('');
-                    }}
-                    className={BTN_PRIMARY_CLS}
-                  >
-                    {locale === 'ar' ? 'عرض التفاصيل' : 'Details'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {h.resultsPublished && (
+                      <Link
+                        to={`/hackathons/${h.id}/winners`}
+                        className={BTN_SECONDARY_CLS}
+                      >
+                        {locale === 'ar' ? 'الفائزون' : 'Winners'}
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(h);
+                        setPreferredTrack(existingReg?.preferredTrack || h.tracks?.[0] || '');
+                        setMotivation(existingReg?.motivation || '');
+                        setConfirmWithdrawRegId(null);
+                        setFeedback('');
+                        setErrorMsg('');
+                      }}
+                      className={BTN_PRIMARY_CLS}
+                    >
+                      {locale === 'ar' ? 'عرض التفاصيل' : 'Details'}
+                    </button>
+                  </div>
                 </div>
               </div>
             );

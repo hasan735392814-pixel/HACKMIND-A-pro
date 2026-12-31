@@ -1,10 +1,13 @@
 import type { Hackathon, HackathonMode } from '../types/domain';
 
+export type DiscoveryStatusFilter = 'all' | 'published' | 'judging' | 'completed' | 'with_results';
+
 export interface DiscoveryFilterCriteria {
   searchQuery: string;
   modeFilter: 'all' | HackathonMode;
   techFilter: string;
   trackFilter?: string;
+  statusFilter?: DiscoveryStatusFilter;
 }
 
 export type DiscoveryErrorKind = 'permission_denied' | 'network_failure' | 'invalid_data';
@@ -45,8 +48,19 @@ export function filterPublishedHackathons(
 ): Hackathon[] {
   const normalizedQuery = criteria.searchQuery.trim().toLowerCase();
   const trackFilter = criteria.trackFilter || 'all';
+  const statusFilter = criteria.statusFilter || 'all';
 
   return hackathons.filter((h) => {
+    if (statusFilter === 'with_results' && !h.resultsPublished) {
+      return false;
+    }
+    if (
+      statusFilter !== 'all' &&
+      statusFilter !== 'with_results' &&
+      h.status !== statusFilter
+    ) {
+      return false;
+    }
     if (criteria.modeFilter !== 'all' && h.mode !== criteria.modeFilter) {
       return false;
     }

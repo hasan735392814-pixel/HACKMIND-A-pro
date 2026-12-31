@@ -88,6 +88,7 @@ export function HackathonDetailPage() {
   const [registration, setRegistration] = useState<HackathonRegistration | null>(null);
   const [resultsDoc, setResultsDoc] = useState<HackathonResults | null>(null);
   const [leaderboardSearch, setLeaderboardSearch] = useState('');
+  const [leaderboardTrack, setLeaderboardTrack] = useState('all');
   const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -914,15 +915,21 @@ export function HackathonDetailPage() {
                 Array.isArray(resultsDoc.rankings) && resultsDoc.rankings.length > 0
                   ? resultsDoc.rankings
                   : resultsDoc.topRankings || [];
+              const resultTracks = Array.from(
+                new Set(allEntries.map((entry) => (entry.track || '').trim()).filter(Boolean))
+              ).sort((a, b) => a.localeCompare(b));
               const q = leaderboardSearch.trim().toLowerCase();
-              const filteredEntries = q
-                ? allEntries.filter(
-                    (entry) =>
-                      entry.projectTitle.toLowerCase().includes(q) ||
-                      entry.teamName.toLowerCase().includes(q) ||
-                      (entry.track || '').toLowerCase().includes(q)
-                  )
-                : allEntries;
+              const filteredEntries = allEntries.filter((entry) => {
+                if (leaderboardTrack !== 'all' && (entry.track || '').trim() !== leaderboardTrack) {
+                  return false;
+                }
+                if (!q) return true;
+                return (
+                  entry.projectTitle.toLowerCase().includes(q) ||
+                  entry.teamName.toLowerCase().includes(q) ||
+                  (entry.track || '').toLowerCase().includes(q)
+                );
+              });
               const totalPages = Math.max(1, Math.ceil(filteredEntries.length / LEADERBOARD_PAGE_SIZE));
               const safePage = Math.min(leaderboardPage, totalPages);
               const pageStart = (safePage - 1) * LEADERBOARD_PAGE_SIZE;
@@ -950,24 +957,55 @@ export function HackathonDetailPage() {
                           : ''}
                       </p>
                     </div>
-                    {allEntries.length > 5 && (
-                      <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#3B82F6]" />
-                        <input
-                          type="search"
-                          value={leaderboardSearch}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/hackathons/${hackathon.id}/winners`}
+                        className={BTN_SECONDARY_CLS}
+                      >
+                        <Trophy className="h-3.5 w-3.5 text-[#4F46E5]" />
+                        <span>{isRtl ? 'صفحة الفائزين العامة' : 'Public Winners Page'}</span>
+                      </Link>
+                    </div>
+                  </div>
+                  {(allEntries.length > 5 || resultTracks.length > 1) && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      {allEntries.length > 5 && (
+                        <div className="relative flex-1">
+                          <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#3B82F6]" />
+                          <input
+                            type="search"
+                            value={leaderboardSearch}
+                            onChange={(e) => {
+                              setLeaderboardSearch(e.target.value);
+                              setLeaderboardPage(1);
+                            }}
+                            placeholder={
+                              isRtl ? 'ابحث باسم المشروع أو الفريق...' : 'Filter by project, team, or track...'
+                            }
+                            className={`${INPUT_CLS} w-full ps-8`}
+                          />
+                        </div>
+                      )}
+                      {resultTracks.length > 1 && (
+                        <select
+                          aria-label={isRtl ? 'تصفية حسب المسار' : 'Filter results by track'}
+                          value={leaderboardTrack}
                           onChange={(e) => {
-                            setLeaderboardSearch(e.target.value);
+                            setLeaderboardTrack(e.target.value);
                             setLeaderboardPage(1);
                           }}
-                          placeholder={
-                            isRtl ? 'ابحث باسم المشروع أو الفريق...' : 'Filter by project, team, or track...'
-                          }
-                          className={`${INPUT_CLS} w-full ps-8`}
-                        />
-                      </div>
-                    )}
-                  </div>
+                          className={`${SELECT_CLS} sm:w-56`}
+                        >
+                          <option value="all">{isRtl ? 'كل المسارات' : 'All Tracks'}</option>
+                          {resultTracks.map((tr) => (
+                            <option key={tr} value={tr}>
+                              {tr}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
 
                   {pageEntries.length === 0 ? (
                     <div className="py-6 text-center text-xs text-[#64748B]">

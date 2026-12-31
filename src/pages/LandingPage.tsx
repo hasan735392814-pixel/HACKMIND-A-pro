@@ -678,10 +678,22 @@ export function LandingPage() {
                         {locale === 'ar' ? `المنظّم: ${organizerDisplay}` : `Organizer: ${organizerDisplay}`}
                       </span>
                       <Link
-                        to={user ? `/app/hackathons/${h.id}` : '/auth'}
+                        to={
+                          h.resultsPublished
+                            ? `/hackathons/${h.id}/winners`
+                            : user
+                              ? `/app/hackathons/${h.id}`
+                              : '/auth'
+                        }
                         className="inline-flex items-center min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold text-[#0F172A] bg-white/85 border border-[#DBEAFE] hover:border-[#3B82F6]/45 hover:bg-[#EFF6FF] transition-colors whitespace-nowrap"
                       >
-                        {locale === 'ar' ? 'التفاصيل والتسجيل' : 'View & Register'}
+                        {h.resultsPublished
+                          ? locale === 'ar'
+                            ? 'النتائج والفائزون'
+                            : 'Official Winners'
+                          : locale === 'ar'
+                            ? 'التفاصيل والتسجيل'
+                            : 'View & Register'}
                       </Link>
                     </div>
                   </div>

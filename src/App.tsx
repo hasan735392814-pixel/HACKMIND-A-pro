@@ -52,6 +52,9 @@ const AdminConsolePage = lazy(() =>
 const HackathonDetailPage = lazy(() =>
   import('./pages/HackathonDetailPage').then((m) => ({ default: m.HackathonDetailPage }))
 );
+const PublicWinnersPage = lazy(() =>
+  import('./pages/PublicWinnersPage').then((m) => ({ default: m.PublicWinnersPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -88,6 +91,10 @@ export default function App() {
                 <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/auth" element={<AuthPage />} />
+                <Route
+                  path="/hackathons/:hackathonId/winners"
+                  element={<PublicWinnersPage />}
+                />
                 <Route
                   path="/app"
                   element={
