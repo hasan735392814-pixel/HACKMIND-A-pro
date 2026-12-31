@@ -43,6 +43,8 @@ interface AuthContextValue {
   privateInfo: UserPrivateInfo | null;
   isAdmin: boolean;
   loading: boolean;
+  authBusy?: boolean;
+  signingOut?: boolean;
   emailVerified: boolean;
   signInEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (params: {
@@ -237,9 +239,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [loading, setLoading] = useState(() => Boolean(auth));
+  const [authBusy, setAuthBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const activeUidRef = useRef<string | null>(null);
   const authEpochRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const pendingSignOutRef = useRef<Promise<void> | null>(null);
+  const inFlightGooglePromiseRef = useRef<Promise<void> | null>(null);
+  const activeGoogleAttemptRef = useRef(0);
+  const authOpInFlightRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const isCurrentAuthSession = useCallback((expectedUid: string, expectedEpoch: number): boolean => {
     if (authEpochRef.current !== expectedEpoch) return false;
@@ -320,7 +336,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (previousUid !== nextUid) {
         activeUidRef.current = nextUid;
         authEpochRef.current += 1;
-        pendingGoogleAuthDefaults = null;
+        // Preserve pending Google defaults while an active popup sign-in transitions null -> new UID.
+        const isCompletingGoogleSignIn =
+          previousUid === null && nextUid !== null && inFlightGooglePromiseRef.current !== null;
+        if (!isCompletingGoogleSignIn) {
+          pendingGoogleAuthDefaults = null;
+        }
         if (previousUid !== null) {
           try {
             clearAllOfflineDraftWork();
@@ -456,8 +477,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(requireAuthInstance(), email.trim(), password);
-    await loadUserRecords(cred.user);
+    if (pendingSignOutRef.current) {
+      await pendingSignOutRef.current.catch(() => {});
+    }
+    if (authOpInFlightRef.current) {
+      return;
+    }
+    authOpInFlightRef.current = true;
+    if (isMountedRef.current) setAuthBusy(true);
+    try {
+      const cred = await signInWithEmailAndPassword(requireAuthInstance(), email.trim(), password);
+      await loadUserRecords(cred.user);
+    } finally {
+      authOpInFlightRef.current = false;
+      if (isMountedRef.current) setAuthBusy(false);
+    }
   };
 
   const registerEmail = async (params: {
@@ -467,57 +501,105 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     requestedRole: AccountRole;
     locale: 'en' | 'ar';
   }): Promise<{ verificationSent: boolean }> => {
-    const cred = await createUserWithEmailAndPassword(
-      requireAuthInstance(),
-      params.email.trim(),
-      params.password
-    );
-    await updateProfile(cred.user, { displayName: params.displayName.trim() });
-    let verificationSent = true;
-    try {
-      await sendEmailVerification(cred.user);
-    } catch {
-      verificationSent = false;
+    if (pendingSignOutRef.current) {
+      await pendingSignOutRef.current.catch(() => {});
     }
-    // Persist intended role locally until user completes email verification
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(
-        `hackmind_pending_reg_${cred.user.uid}`,
-        JSON.stringify({
-          displayName: params.displayName.trim(),
-          requestedRole: params.requestedRole,
-          locale: params.locale
-        })
+    authOpInFlightRef.current = true;
+    if (isMountedRef.current) setAuthBusy(true);
+    try {
+      const cred = await createUserWithEmailAndPassword(
+        requireAuthInstance(),
+        params.email.trim(),
+        params.password
       );
-    }
-    setUser(cred.user);
-    return { verificationSent };
-  };
-
-  const signInGoogle = async (defaultRole: AccountRole = 'participant', locale: 'en' | 'ar' = 'en') => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    pendingGoogleAuthDefaults = { requestedRole: defaultRole, locale };
-    try {
-      const cred = await signInWithPopup(requireAuthInstance(), provider);
+      await updateProfile(cred.user, { displayName: params.displayName.trim() });
+      let verificationSent = true;
+      try {
+        await sendEmailVerification(cred.user);
+      } catch {
+        verificationSent = false;
+      }
+      // Persist intended role locally until user completes email verification
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(
           `hackmind_pending_reg_${cred.user.uid}`,
           JSON.stringify({
-            displayName: cred.user.displayName || '',
-            requestedRole: defaultRole,
-            locale
+            displayName: params.displayName.trim(),
+            requestedRole: params.requestedRole,
+            locale: params.locale
           })
         );
+      }
+      if (isMountedRef.current) {
+        setUser(cred.user);
+      }
+      return { verificationSent };
+    } finally {
+      authOpInFlightRef.current = false;
+      if (isMountedRef.current) setAuthBusy(false);
+    }
+  };
+
+  const signInGoogle = (defaultRole: AccountRole = 'participant', locale: 'en' | 'ar' = 'en'): Promise<void> => {
+    // Coalesce overlapping invocations so Firebase never opens a second conflicting popup
+    // (which would cancel the first with auth/cancelled-popup-request).
+    if (inFlightGooglePromiseRef.current) {
+      return inFlightGooglePromiseRef.current;
+    }
+
+    const attemptId = ++activeGoogleAttemptRef.current;
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    pendingGoogleAuthDefaults = { requestedRole: defaultRole, locale };
+    authOpInFlightRef.current = true;
+    if (isMountedRef.current) {
+      setAuthBusy(true);
+    }
+
+    const runPopup = async (): Promise<void> => {
+      // Only await when signOut is genuinely in flight; otherwise call signInWithPopup
+      // synchronously inside the user gesture turn to avoid popup blockers on mobile Chrome.
+      if (pendingSignOutRef.current) {
+        await pendingSignOutRef.current.catch(() => {});
+        // Re-apply defaults after signOut cleared them.
+        pendingGoogleAuthDefaults = { requestedRole: defaultRole, locale };
+      }
+
+      const cred = await signInWithPopup(requireAuthInstance(), provider);
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(
+            `hackmind_pending_reg_${cred.user.uid}`,
+            JSON.stringify({
+              displayName: cred.user.displayName || '',
+              requestedRole: defaultRole,
+              locale
+            })
+          );
+        } catch {
+          // Ignore storage access errors in restricted environments
+        }
       }
       await loadUserRecords(cred.user, {
         requestedRole: defaultRole,
         locale,
         throwOnWriteError: true
       });
-    } finally {
-      pendingGoogleAuthDefaults = null;
-    }
+    };
+
+    const promise = runPopup().finally(() => {
+      if (activeGoogleAttemptRef.current === attemptId) {
+        inFlightGooglePromiseRef.current = null;
+        authOpInFlightRef.current = false;
+        pendingGoogleAuthDefaults = null;
+        if (isMountedRef.current) {
+          setAuthBusy(false);
+        }
+      }
+    });
+
+    inFlightGooglePromiseRef.current = promise;
+    return promise;
   };
 
   const resetPassword = async (email: string) => {
@@ -550,56 +632,101 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const updateCloudConsent = async (consent: boolean) => {
-    if (!user || !user.emailVerified) return;
+    if (!user || !user.emailVerified) {
+      throw new Error(
+        'Please verify your email address before updating Cloud AI consent.'
+      );
+    }
     const targetUid = user.uid;
     const capturedEpoch = authEpochRef.current;
     if (!isCurrentAuthSession(targetUid, capturedEpoch)) return;
-    await upsertUserPrivateInfo(
-      {
-        uid: targetUid,
-        email: privateInfo?.email || user.email || '',
-        notificationsEnabled: privateInfo?.notificationsEnabled ?? true,
-        aiCloudConsent: consent,
-        preferredLocale: privateInfo?.preferredLocale ?? 'en'
-      },
-      !privateInfo
-    );
+    const nextPrivateInfo = {
+      uid: targetUid,
+      email: privateInfo?.email || user.email || '',
+      notificationsEnabled: privateInfo?.notificationsEnabled ?? true,
+      aiCloudConsent: consent,
+      preferredLocale: privateInfo?.preferredLocale ?? 'en'
+    };
+    await upsertUserPrivateInfo(nextPrivateInfo, !privateInfo);
     const updated = await getUserPrivateInfo(targetUid).catch(() => null);
     if (!isCurrentAuthSession(targetUid, capturedEpoch)) return;
-    setPrivateInfo(updated);
+    if (updated) {
+      setPrivateInfo(updated);
+    } else {
+      setPrivateInfo((prev) =>
+        prev
+          ? { ...prev, ...nextPrivateInfo, aiCloudConsent: consent }
+          : { ...nextPrivateInfo }
+      );
+    }
   };
 
-  const logout = async () => {
+  const logout = (): Promise<void> => {
+    if (pendingSignOutRef.current) {
+      return pendingSignOutRef.current;
+    }
+
     const previousUid = activeUidRef.current;
+    const capturedGoogleAttempt = activeGoogleAttemptRef.current;
     activeUidRef.current = null;
     authEpochRef.current += 1;
     pendingGoogleAuthDefaults = null;
-    if (auth) {
-      await signOut(auth);
+    inFlightGooglePromiseRef.current = null;
+    authOpInFlightRef.current = false;
+    if (isMountedRef.current) {
+      setSigningOut(true);
+      setAuthBusy(true);
     }
-    if (typeof localStorage !== 'undefined' && previousUid) {
+
+    const runSignOut = async (): Promise<void> => {
       try {
-        localStorage.removeItem(`hackmind_pending_reg_${previousUid}`);
-      } catch {
-        // Ignore storage access error in locked environments
+        if (auth) {
+          await signOut(auth);
+        }
+      } finally {
+        if (typeof localStorage !== 'undefined' && previousUid) {
+          try {
+            localStorage.removeItem(`hackmind_pending_reg_${previousUid}`);
+          } catch {
+            // Ignore storage access error in locked environments
+          }
+        }
+        try {
+          clearAllOfflineDraftWork();
+          clearAllJudgingV2Caches();
+          clearAllAnalysisMemoryCaches();
+          clearAllLocalHumanEvaluationCaches();
+          clearRepoInspectionCache();
+          judgingV2Analyzer.resetSessionState();
+        } catch {
+          // Ignore storage/cache cleanup errors in restricted environments
+        }
+        setActorAuthorizationContext(null);
+        pendingSignOutRef.current = null;
+        const noNewerGoogleAttempt = activeGoogleAttemptRef.current === capturedGoogleAttempt;
+        if (noNewerGoogleAttempt) {
+          pendingGoogleAuthDefaults = null;
+          inFlightGooglePromiseRef.current = null;
+          authOpInFlightRef.current = false;
+        }
+        if (isMountedRef.current) {
+          setUser(null);
+          setEmailVerified(false);
+          setProfile(null);
+          setPrivateInfo(null);
+          setIsAdmin(false);
+          setLoading(false);
+          setSigningOut(false);
+          if (noNewerGoogleAttempt) {
+            setAuthBusy(false);
+          }
+        }
       }
-    }
-    try {
-      clearAllOfflineDraftWork();
-      clearAllJudgingV2Caches();
-      clearAllAnalysisMemoryCaches();
-      clearAllLocalHumanEvaluationCaches();
-      clearRepoInspectionCache();
-      judgingV2Analyzer.resetSessionState();
-    } catch {
-      // Ignore storage/cache cleanup errors in restricted environments
-    }
-    setActorAuthorizationContext(null);
-    setUser(null);
-    setEmailVerified(false);
-    setProfile(null);
-    setPrivateInfo(null);
-    setIsAdmin(false);
+    };
+
+    const promise = runSignOut();
+    pendingSignOutRef.current = promise;
+    return promise;
   };
 
   return (
@@ -610,6 +737,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         privateInfo,
         isAdmin,
         loading,
+        authBusy,
+        signingOut,
         emailVerified,
         signInEmail,
         registerEmail,

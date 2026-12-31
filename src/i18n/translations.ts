@@ -77,9 +77,7 @@ export const translations = {
       verifyBannerDesc:
         'Zero-trust Firestore rules require verified email addresses for creating hackathons, teams, submissions, and evaluations.',
       resendVerification: 'Resend Verification Email',
-      refreshVerification: 'I Verified — Refresh',
-      emailProviderHint:
-        'If Email/Password sign-in is disabled in Firebase Console, enable Email/Password under Authentication → Sign-in method or continue with Google.'
+      refreshVerification: 'I Verified — Refresh'
     },
     common: {
       save: 'Save',
@@ -245,9 +243,7 @@ export const translations = {
       verifyBannerDesc:
         'تتطلب قواعد أمان Firestore التحقق من البريد الإلكتروني قبل إنشاء الهاكاثونات أو الفرق أو المشاريع أو التقييمات.',
       resendVerification: 'إعادة إرسال رسالة التحقق',
-      refreshVerification: 'تم التحقق — تحديث الحالة',
-      emailProviderHint:
-        'إذا كان تسجيل البريد الإلكتروني وكلمة المرور غير مفعّل في Firebase Console، يرجى تفعيله من Authentication أو المتابعة عبر Google.'
+      refreshVerification: 'تم التحقق — تحديث الحالة'
     },
     common: {
       save: 'حفظ',

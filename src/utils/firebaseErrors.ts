@@ -65,10 +65,15 @@ export function formatFirebaseAuthError(
       ? 'تم حظر نافذة تسجيل الدخول عبر Google من المتصفح أو بيئة العرض المضمّنة. اسمح بالنوافذ المنبثقة لهذا الموقع أو افتح التطبيق في نافذة متصفح مستقلة وحاول مجدداً.'
       : 'The Google sign-in popup was blocked by your browser or embedded preview frame. Allow popups for this site or open the app in a standalone browser tab and try again.';
   }
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+  if (code === 'auth/popup-closed-by-user') {
     return locale === 'ar'
       ? 'تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام العملية.'
       : 'Google sign-in popup was closed before completion.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return locale === 'ar'
+      ? 'تم إلغاء طلب تسجيل الدخول لتعارضه مع نافذة أخرى قيد التشغيل. يرجى الانتظار قليلاً والمحاولة مجدداً.'
+      : 'Another sign-in popup request interrupted this attempt. Please wait a moment and try again.';
   }
   if (code === 'auth/unauthorized-domain') {
     return locale === 'ar'

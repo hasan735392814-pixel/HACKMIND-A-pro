@@ -237,11 +237,16 @@ export function OverviewDashboard() {
 
     if (isJudgeRole && rawAssignments.length > 0) {
       const v2Assignments = rawAssignments.filter(
-        (a) => a && a.id && a.assignmentVersion === 'v2_targets'
+        (a) =>
+          a &&
+          a.id &&
+          a.assignmentVersion === 'v2_targets' &&
+          !a.conflictDeclared &&
+          a.status !== 'declined'
       );
       if (v2Assignments.length > 0) {
         const targetResults = await Promise.allSettled(
-          v2Assignments.map((a) => listJudgeAssignmentTargets(a.id))
+          v2Assignments.map((a) => listJudgeAssignmentTargets(a.id, { judgeId: user.uid }))
         );
         const failedIds: string[] = [];
         v2Assignments.forEach((a, idx) => {

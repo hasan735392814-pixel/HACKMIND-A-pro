@@ -162,6 +162,7 @@ function AIMentorPageInner() {
   };
 
   const handleProjectChange = (nextProjectId: string) => {
+    hasInitializedSelectionRef.current = true;
     setSelectedProjectId(nextProjectId);
     setSavedNotice('');
     setErrorMsg('');
@@ -549,6 +550,7 @@ function AIMentorPageInner() {
             {result && !result.ok && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => void runMentor()}
                 className={BTN_SECONDARY_CLS}
               >

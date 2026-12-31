@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Globe, Info, Mail, Lock, Moon, Sun, User } from 'lucide-react';
+import { Globe, Mail, Lock, Moon, Sun, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -20,7 +20,7 @@ import {
 type AuthMode = 'signin' | 'signup' | 'reset';
 
 export function AuthPage() {
-  const { signInEmail, registerEmail, signInGoogle, resetPassword } = useAuth();
+  const { signInEmail, registerEmail, signInGoogle, resetPassword, authBusy, signingOut } = useAuth();
   const { locale, t, toggleLocale } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -34,9 +34,28 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const actionInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      actionInFlightRef.current = false;
+    };
+  }, []);
+
+  const isDisabled = busy || Boolean(authBusy) || Boolean(signingOut);
+
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError('');
+    setMessage('');
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (actionInFlightRef.current || authBusy || signingOut) return;
     setError('');
     setMessage('');
 
@@ -68,39 +87,46 @@ export function AuthPage() {
       return;
     }
 
+    actionInFlightRef.current = true;
     setBusy(true);
     try {
       if (mode === 'signin') {
         await signInEmail(email, password);
-        navigate('/app');
+        if (isMountedRef.current) navigate('/app');
       } else if (mode === 'signup') {
         const res = await registerEmail({ email, password, displayName, requestedRole, locale });
-        setMessage(
-          res.verificationSent
-            ? locale === 'ar'
-              ? 'تم إنشاء الحساب وإرسال رابط التحقق إلى بريدك الإلكتروني.'
-              : 'Account created. A verification link was sent to your email.'
-            : locale === 'ar'
-              ? 'تم إنشاء الحساب، لكن تعذر إرسال رسالة التحقق الآن. استخدم زر إعادة الإرسال داخل مساحة العمل.'
-              : 'Account created, though verification email delivery could not be confirmed. Use Resend inside the workspace.'
-        );
-        navigate('/app');
+        if (isMountedRef.current) {
+          setMessage(
+            res.verificationSent
+              ? locale === 'ar'
+                ? 'تم إنشاء الحساب وإرسال رابط التحقق إلى بريدك الإلكتروني.'
+                : 'Account created. A verification link was sent to your email.'
+              : locale === 'ar'
+                ? 'تم إنشاء الحساب، لكن تعذر إرسال رسالة التحقق الآن. استخدم زر إعادة الإرسال داخل مساحة العمل.'
+                : 'Account created, though verification email delivery could not be confirmed. Use Resend inside the workspace.'
+          );
+          navigate('/app');
+        }
       } else {
         await resetPassword(email);
-        setMessage(
-          locale === 'ar'
-            ? 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.'
-            : 'Password reset link sent to your email.'
-        );
+        if (isMountedRef.current) {
+          setMessage(
+            locale === 'ar'
+              ? 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.'
+              : 'Password reset link sent to your email.'
+          );
+        }
       }
     } catch (err) {
-      setError(formatFirebaseAuthError(err, locale));
+      if (isMountedRef.current) setError(formatFirebaseAuthError(err, locale));
     } finally {
-      setBusy(false);
+      actionInFlightRef.current = false;
+      if (isMountedRef.current) setBusy(false);
     }
   };
 
   const handleGoogle = async () => {
+    if (actionInFlightRef.current || authBusy || signingOut) return;
     setError('');
     setMessage('');
     if (!configStatus.configured) {
@@ -111,14 +137,16 @@ export function AuthPage() {
       );
       return;
     }
+    actionInFlightRef.current = true;
     setBusy(true);
     try {
       await signInGoogle(mode === 'signup' ? requestedRole : 'participant', locale);
-      navigate('/app');
+      if (isMountedRef.current) navigate('/app');
     } catch (err) {
-      setError(formatFirebaseAuthError(err, locale));
+      if (isMountedRef.current) setError(formatFirebaseAuthError(err, locale));
     } finally {
-      setBusy(false);
+      actionInFlightRef.current = false;
+      if (isMountedRef.current) setBusy(false);
     }
   };
 
@@ -173,11 +201,7 @@ export function AuthPage() {
           <div className="grid grid-cols-2 gap-1 rounded-full border border-[#DBEAFE] bg-[#EFF6FF]/90 p-1">
             <button
               type="button"
-              onClick={() => {
-                setMode('signin');
-                setError('');
-                setMessage('');
-              }}
+              onClick={() => switchMode('signin')}
               className={`rounded-full py-2 text-xs font-semibold transition-all ${
                 mode === 'signin'
                   ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-white shadow-sm'
@@ -188,11 +212,7 @@ export function AuthPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('signup');
-                setError('');
-                setMessage('');
-              }}
+              onClick={() => switchMode('signup')}
               className={`rounded-full py-2 text-xs font-semibold transition-all ${
                 mode === 'signup'
                   ? 'bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] text-white shadow-sm'
@@ -314,10 +334,10 @@ export function AuthPage() {
 
             <button
               type="submit"
-              disabled={busy}
+              disabled={isDisabled}
               className={`${BTN_PRIMARY_CLS} w-full min-h-[46px]`}
             >
-              {busy
+              {isDisabled
                 ? t.common.loading
                 : mode === 'signin'
                   ? t.auth.signInBtn
@@ -337,39 +357,34 @@ export function AuthPage() {
 
           <button
             type="button"
-            disabled={busy}
+            disabled={isDisabled}
             onClick={() => void handleGoogle()}
             className={`${BTN_SECONDARY_CLS} w-full min-h-[46px]`}
           >
-            {t.auth.googleBtn}
+            {signingOut ? t.common.loading : t.auth.googleBtn}
           </button>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
             {mode === 'signin' && (
               <>
-                <button type="button" onClick={() => setMode('signup')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
+                <button type="button" onClick={() => switchMode('signup')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
                   {t.auth.switchToSignUp}
                 </button>
-                <button type="button" onClick={() => setMode('reset')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
+                <button type="button" onClick={() => switchMode('reset')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
                   {t.auth.forgotPassword}
                 </button>
               </>
             )}
             {mode === 'signup' && (
-              <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
+              <button type="button" onClick={() => switchMode('signin')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
                 {t.auth.switchToSignIn}
               </button>
             )}
             {mode === 'reset' && (
-              <button type="button" onClick={() => setMode('signin')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
+              <button type="button" onClick={() => switchMode('signin')} className="min-h-[36px] hover:text-[#0F172A] font-medium transition-colors">
                 {t.auth.backToSignIn}
               </button>
             )}
-          </div>
-
-          <div className="flex items-start gap-2 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/85 p-3 text-[11px] text-[#64748B]">
-            <Info className="h-4 w-4 shrink-0 text-[#2563EB] mt-0.5" />
-            <span>{t.auth.emailProviderHint}</span>
           </div>
         </div>
       </div>

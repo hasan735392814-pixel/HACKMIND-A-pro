@@ -17,6 +17,13 @@ import type { Hackathon, HackathonRegistration, HackathonResults } from '../type
 import { isDeadlinePassed } from '../utils/validation';
 import { formatActionableError } from '../utils/registrationResolution';
 import {
+  parseCompetitionTracks,
+  parseDescriptionContent,
+  parseMetadataList,
+  parseProposedText,
+  parseTechnologies
+} from '../utils/hackathonDisplay';
+import {
   Clock,
   Globe,
   MapPin,
@@ -47,6 +54,25 @@ import {
 import { resolveEffectiveRole } from '../services/auth/rbac';
 
 const LEADERBOARD_PAGE_SIZE = 15;
+
+function ProposedBadge({ isRtl, isTbd = false }: { isRtl: boolean; isTbd?: boolean }) {
+  const label = isTbd
+    ? isRtl
+      ? 'مقترح · قيد التأكيد'
+      : 'Proposed · TBD'
+    : isRtl
+      ? 'مقترح'
+      : 'Proposed';
+
+  return (
+    <StatusChip
+      tone="warning"
+      className="text-[10px] px-2 py-0.5 font-semibold shrink-0"
+    >
+      {label}
+    </StatusChip>
+  );
+}
 
 export function HackathonDetailPage() {
   const { hackathonId } = useParams<{ hackathonId: string }>();
@@ -136,8 +162,11 @@ export function HackathonDetailPage() {
       if (warning) {
         setErrorMsg(warning);
       }
-      if (h?.tracks && h.tracks.length > 0) {
-        setPreferredTrack((prev) => prev || h.tracks[0]);
+      if (h?.tracks) {
+        const parsedTrackOptions = parseCompetitionTracks(h.tracks);
+        if (parsedTrackOptions.length > 0) {
+          setPreferredTrack((prev) => prev || parsedTrackOptions[0].title);
+        }
       }
     } catch (err) {
       setErrorMsg(formatActionableError(err, 'Failed to load hackathon details'));
@@ -156,8 +185,11 @@ export function HackathonDetailPage() {
         setRegistration(found);
         setResultsDoc(publishedResults);
         setLeaderboardPage(1);
-        if (h?.tracks && h.tracks.length > 0) {
-          setPreferredTrack((prev) => prev || h.tracks[0]);
+        if (h?.tracks) {
+          const parsedTrackOptions = parseCompetitionTracks(h.tracks);
+          if (parsedTrackOptions.length > 0) {
+            setPreferredTrack((prev) => prev || parsedTrackOptions[0].title);
+          }
         }
         setErrorMsg(warning);
       } catch (err) {
@@ -186,7 +218,8 @@ export function HackathonDetailPage() {
     setSubmitting(true);
     setErrorMsg('');
     try {
-      const resolvedTrack = preferredTrack.trim() || hackathon.tracks?.[0] || 'General';
+      const parsedTrackList = parseCompetitionTracks(hackathon.tracks);
+      const resolvedTrack = preferredTrack.trim() || parsedTrackList[0]?.title || 'General';
       await registerForHackathon({
         hackathonId: hackathon.id,
         organizerId: hackathon.organizerId,
@@ -394,8 +427,29 @@ export function HackathonDetailPage() {
   const isOwnOrganizer = Boolean(user && hackathon.organizerId === user.uid);
   const canSelfRegister = effectiveRole === 'participant' && !isOwnOrganizer;
 
+  const parsedTagline = parseProposedText(hackathon.tagline);
+  const parsedLocation = parseProposedText(hackathon.location || 'Global Remote');
+  const parsedDescription = parseDescriptionContent(hackathon.description);
+  const parsedTracks = parseCompetitionTracks(hackathon.tracks);
+  const parsedTechnologies = parseTechnologies(hackathon.technologies);
+  const parsedPrizes = parseMetadataList(hackathon.prizes);
+  const parsedSponsors = parseMetadataList(hackathon.sponsors);
+  const parsedEligibility = parseProposedText(hackathon.eligibility);
+  const parsedRules = parseProposedText(hackathon.rules);
+  const hasDetailedTracks = parsedTracks.some((track) => Boolean(track.description));
+  const hasProposedMetadata = Boolean(
+    parsedTagline.isProposed ||
+      parsedLocation.isProposed ||
+      parsedDescription.isProposed ||
+      parsedEligibility.isProposed ||
+      parsedRules.isProposed ||
+      parsedTracks.some((track) => track.isProposed) ||
+      parsedPrizes.some((prize) => prize.isProposed) ||
+      parsedSponsors.some((sponsor) => sponsor.isProposed)
+  );
+
   return (
-    <div className="space-y-8">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-8">
       {/* Back link */}
       <div>
         <Link
@@ -428,6 +482,20 @@ export function HackathonDetailPage() {
         </StatusAlert>
       )}
 
+      {/* Unconfirmed Proposed Metadata Notice on Published Pages */}
+      {hackathon.status !== 'draft' && hasProposedMetadata && (
+        <StatusAlert tone="info">
+          <div className="flex flex-wrap items-center gap-2">
+            <ProposedBadge isRtl={isRtl} />
+            <span>
+              {isRtl
+                ? 'بعض التفاصيل المعروضة الموسومة بعبارة «مقترح» هي قيم أولية بانتظار التأكيد النهائي من المنظّم.'
+                : 'Details marked "Proposed" are preliminary organizer suggestions awaiting final confirmation.'}
+            </span>
+          </div>
+        </StatusAlert>
+      )}
+
       {/* Notifications */}
       {errorMsg && <StatusAlert tone="error">{errorMsg}</StatusAlert>}
 
@@ -436,7 +504,7 @@ export function HackathonDetailPage() {
       {/* Hero Header Card */}
       <div className={`relative overflow-hidden rounded-[20px] ${CARD_CLS}`}>
         {/* Cover banner */}
-        <div className="h-48 w-full bg-gradient-to-br from-[#DBEAFE] via-[#EFF6FF] to-[#E0E7FF] border-b border-[#DBEAFE] relative flex items-end p-6">
+        <div className="h-44 sm:h-48 w-full bg-gradient-to-br from-[#DBEAFE] via-[#EFF6FF] to-[#E0E7FF] border-b border-[#DBEAFE] relative flex items-end p-5 sm:p-6">
           <div className="pointer-events-none absolute -top-16 -end-16 h-56 w-56 rounded-full bg-[#4F46E5]/15 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-16 -start-16 h-56 w-56 rounded-full bg-[#3B82F6]/15 blur-3xl" />
           {hackathon.coverImageUrl && (
@@ -470,30 +538,48 @@ export function HackathonDetailPage() {
         </div>
 
         {/* Content & Action Bar */}
-        <div className="p-6 sm:p-8">
+        <div className="p-5 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-6">
-            <div className="space-y-2 max-w-3xl">
-              <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl font-display">
+            <div className="space-y-3 max-w-3xl min-w-0 flex-1">
+              <h1 dir="auto" className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl font-display leading-snug break-words">
                 {hackathon.title}
               </h1>
-              {hackathon.tagline && (
-                <p className="text-base font-medium text-[#64748B]">
-                  {hackathon.tagline}
-                </p>
+              {parsedTagline.text && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p dir="auto" className="text-sm sm:text-base font-medium text-[#475569] leading-relaxed break-words">
+                    {parsedTagline.text}
+                  </p>
+                  {parsedTagline.isProposed && (
+                    <ProposedBadge isRtl={isRtl} isTbd={parsedTagline.isTbd} />
+                  )}
+                </div>
               )}
-              <div className="flex flex-wrap items-center gap-4 text-xs text-[#64748B] pt-2">
-                <span className="flex items-center gap-1.5">
-                  <Globe className="h-4 w-4 text-[#3B82F6]" />
-                  <span>{hackathon.organizerName || 'Organizer'}</span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs text-[#475569] pt-1">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Globe className="h-4 w-4 shrink-0 text-[#3B82F6]" />
+                  <span dir="auto" className="font-medium text-[#0F172A] break-words">
+                    {hackathon.organizerName || (isRtl ? 'منظّم' : 'Organizer')}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-[#3B82F6]" />
-                  <span>{hackathon.location || 'Global Remote'}</span>
+                <span
+                  data-testid="hackathon-location-meta"
+                  className="inline-flex flex-wrap items-center gap-1.5 min-w-0"
+                >
+                  <MapPin className="h-4 w-4 shrink-0 text-[#3B82F6]" />
+                  <span dir="auto" className="font-medium text-[#0F172A] break-words">
+                    {parsedLocation.text}
+                  </span>
+                  {parsedLocation.isProposed && (
+                    <ProposedBadge isRtl={isRtl} isTbd={parsedLocation.isTbd} />
+                  )}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-[#3B82F6]" />
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="h-4 w-4 shrink-0 text-[#3B82F6]" />
                   <span>
-                    {isRtl ? 'الفريق كحد أقصى:' : 'Max Team:'} {hackathon.maxTeamSize || 4}
+                    {isRtl ? 'الفريق كحد أقصى:' : 'Max Team:'}{' '}
+                    <span className="font-semibold text-[#0F172A] tabular-nums">
+                      {hackathon.maxTeamSize || 4}
+                    </span>
                   </span>
                 </span>
               </div>
@@ -696,37 +782,37 @@ export function HackathonDetailPage() {
           </div>
 
           {/* Timeline & Deadlines */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-[#DBEAFE] pt-6">
-            <div>
-              <div className="text-[11px] text-[#64748B]">{isRtl ? 'تاريخ البدء' : 'Start Date'}</div>
-              <div className="font-semibold text-[#0F172A] text-xs mt-0.5 tabular-nums">
-                {hackathon.startDate || 'TBD'}
+          <div className="mt-8 grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:grid-cols-4 border-t border-[#DBEAFE] pt-6">
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFC]/80 px-3.5 py-2.5">
+              <div className="text-[11px] font-medium text-[#64748B]">{isRtl ? 'تاريخ البدء' : 'Start Date'}</div>
+              <div className="font-semibold text-[#0F172A] text-xs mt-1 tabular-nums break-words">
+                {hackathon.startDate || (isRtl ? 'يُحدد لاحقاً' : 'TBD')}
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-[#64748B]">{isRtl ? 'تاريخ الانتهاء' : 'End Date'}</div>
-              <div className="font-semibold text-[#0F172A] text-xs mt-0.5 tabular-nums">
-                {hackathon.endDate || 'TBD'}
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFC]/80 px-3.5 py-2.5">
+              <div className="text-[11px] font-medium text-[#64748B]">{isRtl ? 'تاريخ الانتهاء' : 'End Date'}</div>
+              <div className="font-semibold text-[#0F172A] text-xs mt-1 tabular-nums break-words">
+                {hackathon.endDate || (isRtl ? 'يُحدد لاحقاً' : 'TBD')}
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-[#64748B]">{isRtl ? 'موعد إغلاق التسجيل' : 'Registration Deadline'}</div>
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFC]/80 px-3.5 py-2.5">
+              <div className="text-[11px] font-medium text-[#64748B]">{isRtl ? 'موعد إغلاق التسجيل' : 'Registration Deadline'}</div>
               <div
-                className={`font-semibold text-xs mt-0.5 tabular-nums ${
+                className={`font-semibold text-xs mt-1 tabular-nums break-words ${
                   isRegClosed ? 'text-rose-600' : 'text-[#0F172A]'
                 }`}
               >
-                {hackathon.registrationDeadline || 'TBD'}
+                {hackathon.registrationDeadline || (isRtl ? 'يُحدد لاحقاً' : 'TBD')}
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-[#64748B]">{isRtl ? 'الموعد النهائي للتسليم' : 'Submission Deadline'}</div>
+            <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFC]/80 px-3.5 py-2.5">
+              <div className="text-[11px] font-medium text-[#64748B]">{isRtl ? 'الموعد النهائي للتسليم' : 'Submission Deadline'}</div>
               <div
-                className={`font-semibold text-xs mt-0.5 tabular-nums ${
+                className={`font-semibold text-xs mt-1 tabular-nums break-words ${
                   isSubClosed ? 'text-rose-600' : 'text-[#2563EB]'
                 }`}
               >
-                {hackathon.submissionDeadline || 'TBD'}
+                {hackathon.submissionDeadline || (isRtl ? 'يُحدد لاحقاً' : 'TBD')}
               </div>
             </div>
           </div>
@@ -753,7 +839,7 @@ export function HackathonDetailPage() {
             </p>
 
             <form onSubmit={(e) => void handleRegister(e)} className="mt-5 space-y-4">
-              {hackathon.tracks && hackathon.tracks.length > 0 && (
+              {parsedTracks.length > 0 && (
                 <div>
                   <label className="block text-xs font-semibold text-[#64748B] mb-1">
                     {isRtl ? 'المسار المفضل' : 'Preferred Track'}
@@ -763,9 +849,9 @@ export function HackathonDetailPage() {
                     onChange={(e) => setPreferredTrack(e.target.value)}
                     className={`${SELECT_CLS} w-full`}
                   >
-                    {hackathon.tracks.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
+                    {parsedTracks.map((track) => (
+                      <option key={track.id} value={track.title}>
+                        {track.title}
                       </option>
                     ))}
                   </select>
@@ -969,31 +1055,97 @@ export function HackathonDetailPage() {
             })()}
 
           {/* About & Description */}
-          <section className={`${CARD_CLS} p-6`}>
-            <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
-              <FileText className="h-5 w-5 text-[#3B82F6]" />
-              <span>{isRtl ? 'عن الهاكاثون والهدف' : 'About the Hackathon'}</span>
-            </h2>
-            <div className="mt-4 prose prose-sm max-w-none text-[#64748B] text-xs leading-relaxed whitespace-pre-line">
-              {hackathon.description}
+          <section className={`${CARD_CLS} p-5 sm:p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
+                <FileText className="h-5 w-5 shrink-0 text-[#3B82F6]" />
+                <span>{isRtl ? 'عن الهاكاثون والهدف' : 'About the Hackathon'}</span>
+              </h2>
+              {parsedDescription.isProposed && !parsedDescription.proposedNotice && (
+                <ProposedBadge isRtl={isRtl} isTbd={parsedDescription.hasTbd} />
+              )}
             </div>
+            {parsedDescription.mainText && (
+              <div
+                dir="auto"
+                className="mt-4 max-w-none text-[#334155] text-xs sm:text-sm leading-7 whitespace-pre-line break-words"
+              >
+                {parsedDescription.mainText}
+              </div>
+            )}
+            {parsedDescription.proposedNotice && (
+              <div
+                data-testid="description-proposed-notice"
+                className="mt-4 rounded-2xl border border-[#7C3AED]/25 bg-[#EDE9FE]/40 p-4 space-y-2"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <ProposedBadge isRtl={isRtl} isTbd={parsedDescription.hasTbd} />
+                  <h3 dir="auto" className="text-xs font-bold text-[#0F172A] break-words">
+                    {parsedDescription.proposedNotice.heading}
+                  </h3>
+                </div>
+                {parsedDescription.proposedNotice.body && (
+                  <p
+                    dir="auto"
+                    className="text-xs text-[#334155] leading-6 whitespace-pre-line break-words"
+                  >
+                    {parsedDescription.proposedNotice.body}
+                  </p>
+                )}
+              </div>
+            )}
           </section>
 
-          {/* Tracks */}
-          {hackathon.tracks && hackathon.tracks.length > 0 && (
-            <section className={`${CARD_CLS} p-6`}>
-              <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
-                <Layers className="h-5 w-5 text-[#4F46E5]" />
-                <span>{isRtl ? 'مسارات المنافسة' : 'Competition Tracks'}</span>
-              </h2>
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {hackathon.tracks.map((track, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-4"
+          {/* Competition Tracks */}
+          {parsedTracks.length > 0 && (
+            <section
+              data-testid="competition-tracks-section"
+              className={`${CARD_CLS} p-5 sm:p-6`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
+                  <Layers className="h-5 w-5 shrink-0 text-[#4F46E5]" />
+                  <span>{isRtl ? 'مسارات المنافسة' : 'Competition Tracks'}</span>
+                </h2>
+                <span className="rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB] tabular-nums">
+                  {parsedTracks.length}{' '}
+                  {isRtl ? (parsedTracks.length === 1 ? 'مسار' : 'مسارات') : parsedTracks.length === 1 ? 'Track' : 'Tracks'}
+                </span>
+              </div>
+              <div
+                className={`mt-4 grid gap-3.5 ${
+                  hasDetailedTracks ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
+                }`}
+              >
+                {parsedTracks.map((track, idx) => (
+                  <article
+                    key={track.id}
+                    data-testid="competition-track-card"
+                    className="flex flex-col gap-2 rounded-2xl border border-[#DBEAFE] bg-gradient-to-br from-[#EFF6FF]/90 to-[#FFFFFF] p-4 sm:p-5 min-w-0 shadow-[0_6px_18px_-14px_rgba(37,99,235,0.22)]"
                   >
-                    <div className="font-semibold text-[#0F172A] text-xs">{track}</div>
-                  </div>
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#4F46E5]/25 bg-[#EEF2FF] font-mono text-[11px] font-bold text-[#4F46E5] tabular-nums">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <h3
+                          dir="auto"
+                          className="font-display font-bold text-[#0F172A] text-sm leading-snug break-words min-w-0"
+                        >
+                          {track.title}
+                        </h3>
+                      </div>
+                      {track.isProposed && <ProposedBadge isRtl={isRtl} />}
+                    </div>
+                    {track.description && (
+                      <p
+                        dir="auto"
+                        className="text-xs sm:text-[13px] text-[#334155] leading-6 whitespace-pre-line break-words ps-8"
+                      >
+                        {track.description}
+                      </p>
+                    )}
+                  </article>
                 ))}
               </div>
             </section>
@@ -1001,12 +1153,12 @@ export function HackathonDetailPage() {
 
           {/* Judging Rubric */}
           {hackathon.rubric && hackathon.rubric.length > 0 && (
-            <section className={`${CARD_CLS} p-6`}>
+            <section className={`${CARD_CLS} p-5 sm:p-6`}>
               <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
-                <Award className="h-5 w-5 text-[#4F46E5]" />
+                <Award className="h-5 w-5 shrink-0 text-[#4F46E5]" />
                 <span>{isRtl ? 'معايير التحكيم والتقييم' : 'Judging Rubric & Weights'}</span>
               </h2>
-              <p className="mt-1 text-xs text-[#64748B]">
+              <p className="mt-1.5 text-xs text-[#475569] leading-relaxed">
                 {isRtl
                   ? 'يتم تقييم المشاريع بشكل عادل ومستقل بناءً على هذه الأوزان المعلنة:'
                   : 'Projects are evaluated fairly and independently based on these announced weights:'}
@@ -1016,19 +1168,19 @@ export function HackathonDetailPage() {
                 {hackathon.rubric.map((crit) => (
                   <div
                     key={crit.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/75 p-4"
                   >
-                    <div className="space-y-0.5">
-                      <div className="font-semibold text-[#0F172A] text-xs">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div dir="auto" className="font-semibold text-[#0F172A] text-xs sm:text-sm break-words">
                         {crit.name}
                       </div>
                       {crit.description && (
-                        <p className="text-[11px] text-[#64748B]">
+                        <p dir="auto" className="text-xs text-[#475569] leading-relaxed whitespace-pre-line break-words">
                           {crit.description}
                         </p>
                       )}
                     </div>
-                    <div className="font-mono text-xs font-bold text-[#2563EB] rounded-lg bg-[#DBEAFE] border border-[#60A5FA]/40 px-2.5 py-1">
+                    <div className="font-mono text-xs font-bold text-[#2563EB] rounded-lg bg-[#DBEAFE] border border-[#60A5FA]/40 px-2.5 py-1 tabular-nums shrink-0">
                       {crit.weight}%
                     </div>
                   </div>
@@ -1038,29 +1190,39 @@ export function HackathonDetailPage() {
           )}
 
           {/* Rules & Eligibility */}
-          {(hackathon.rules || hackathon.eligibility) && (
-            <section className={`${CARD_CLS} p-6`}>
+          {(parsedRules.text || parsedEligibility.text) && (
+            <section className={`${CARD_CLS} p-5 sm:p-6`}>
               <h2 className="text-base font-bold text-[#0F172A] font-display flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-[#3B82F6]" />
+                <ShieldCheck className="h-5 w-5 shrink-0 text-[#3B82F6]" />
                 <span>{isRtl ? 'الشروط والأحكام والأهلية' : 'Rules & Eligibility'}</span>
               </h2>
-              {hackathon.eligibility && (
-                <div className="mt-3">
-                  <div className="font-semibold text-[#0F172A] text-xs mb-1">
-                    {isRtl ? 'أهلية المشاركة:' : 'Eligibility:'}
+              {parsedEligibility.text && (
+                <div className="mt-4">
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <h3 className="font-semibold text-[#0F172A] text-xs sm:text-sm">
+                      {isRtl ? 'أهلية المشاركة' : 'Eligibility'}
+                    </h3>
+                    {parsedEligibility.isProposed && (
+                      <ProposedBadge isRtl={isRtl} isTbd={parsedEligibility.isTbd} />
+                    )}
                   </div>
-                  <p className="text-xs text-[#64748B] leading-relaxed whitespace-pre-line">
-                    {hackathon.eligibility}
+                  <p dir="auto" className="text-xs sm:text-sm text-[#334155] leading-7 whitespace-pre-line break-words">
+                    {parsedEligibility.text}
                   </p>
                 </div>
               )}
-              {hackathon.rules && (
-                <div className="mt-4 pt-4 border-t border-[#DBEAFE]">
-                  <div className="font-semibold text-[#0F172A] text-xs mb-1">
-                    {isRtl ? 'قواعد المسابقة:' : 'Competition Rules:'}
+              {parsedRules.text && (
+                <div className={parsedEligibility.text ? 'mt-5 pt-5 border-t border-[#DBEAFE]' : 'mt-4'}>
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <h3 className="font-semibold text-[#0F172A] text-xs sm:text-sm">
+                      {isRtl ? 'قواعد المسابقة' : 'Competition Rules'}
+                    </h3>
+                    {parsedRules.isProposed && (
+                      <ProposedBadge isRtl={isRtl} isTbd={parsedRules.isTbd} />
+                    )}
                   </div>
-                  <p className="text-xs text-[#64748B] leading-relaxed whitespace-pre-line">
-                    {hackathon.rules}
+                  <p dir="auto" className="text-xs sm:text-sm text-[#334155] leading-7 whitespace-pre-line break-words">
+                    {parsedRules.text}
                   </p>
                 </div>
               )}
@@ -1068,47 +1230,90 @@ export function HackathonDetailPage() {
           )}
         </div>
 
-        {/* Right Column (1 Col): Prizes, Technologies, Organizers */}
+        {/* Right Column (1 Col): Prizes, Technologies, Sponsors, Organizers */}
         <div className="space-y-6">
           {/* Prizes */}
-          {hackathon.prizes && hackathon.prizes.length > 0 && (
-            <div className={`${CARD_CLS} p-6`}>
+          {parsedPrizes.length > 0 && (
+            <section className={`${CARD_CLS} p-5 sm:p-6`}>
               <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-[#4F46E5]" />
+                <Trophy className="h-4 w-4 shrink-0 text-[#4F46E5]" />
                 <span>{isRtl ? 'الجوائز والتكريم' : 'Prizes & Awards'}</span>
               </h3>
-              <div className="mt-4 space-y-2.5">
-                {hackathon.prizes.map((p, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2.5 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/90 p-3 text-xs font-semibold text-[#0F172A]"
+              <ul className="mt-4 space-y-2.5">
+                {parsedPrizes.map((prize, idx) => (
+                  <li
+                    key={`${prize.text}-${idx}`}
+                    className="flex items-start gap-2.5 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/90 p-3.5 text-xs font-medium text-[#0F172A] min-w-0"
                   >
-                    <Trophy className="h-4 w-4 shrink-0 text-[#4F46E5]" />
-                    <span>{p}</span>
-                  </div>
+                    <Trophy className="h-4 w-4 shrink-0 mt-0.5 text-[#4F46E5]" />
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <span dir="auto" className="block leading-relaxed break-words">
+                        {prize.text}
+                      </span>
+                      {(prize.isProposed || prize.isTbd) && (
+                        <ProposedBadge isRtl={isRtl} isTbd={prize.isTbd} />
+                      )}
+                    </div>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
 
           {/* Technologies */}
-          {hackathon.technologies && hackathon.technologies.length > 0 && (
-            <div className={`${CARD_CLS} p-6`}>
-              <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#3B82F6]" />
-                <span>{isRtl ? 'التقنيات المقترحة' : 'Technologies & Stacks'}</span>
-              </h3>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {hackathon.technologies.map((t, idx) => (
-                  <span
-                    key={idx}
-                    className="rounded-lg bg-[#DBEAFE] border border-[#60A5FA]/40 px-2.5 py-1 text-xs font-medium text-[#2563EB]"
-                  >
-                    {t}
-                  </span>
-                ))}
+          {parsedTechnologies.length > 0 && (
+            <section
+              data-testid="technologies-section"
+              className={`${CARD_CLS} p-5 sm:p-6`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#3B82F6]" />
+                  <span>{isRtl ? 'التقنيات المقترحة' : 'Technologies & Stacks'}</span>
+                </h3>
+                <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
+                  {parsedTechnologies.length}
+                </span>
               </div>
-            </div>
+              <ul
+                aria-label={isRtl ? 'التقنيات المقترحة' : 'Technologies & Stacks'}
+                className="mt-4 flex flex-wrap gap-2"
+              >
+                {parsedTechnologies.map((tech) => (
+                  <li
+                    key={tech.toLowerCase()}
+                    data-testid="technology-tag"
+                    dir="auto"
+                    className="inline-flex items-center rounded-xl border border-[#DBEAFE] bg-gradient-to-br from-[#EFF6FF] to-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1D4ED8] shadow-[0_1px_2px_rgba(37,99,235,0.06)] break-words max-w-full"
+                  >
+                    {tech}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Sponsors */}
+          {parsedSponsors.length > 0 && (
+            <section className={`${CARD_CLS} p-5 sm:p-6`}>
+              <h3 className="font-bold text-[#0F172A] font-display text-sm flex items-center gap-2">
+                <Award className="h-4 w-4 shrink-0 text-[#4F46E5]" />
+                <span>{isRtl ? 'الرعاة والشركاء' : 'Sponsors & Partners'}</span>
+              </h3>
+              <ul className="mt-4 flex flex-wrap gap-2">
+                {parsedSponsors.map((sponsor, idx) => (
+                  <li
+                    key={`${sponsor.text}-${idx}`}
+                    className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-[#DBEAFE] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] break-words max-w-full"
+                  >
+                    <span dir="auto">{sponsor.text}</span>
+                    {(sponsor.isProposed || sponsor.isTbd) && (
+                      <ProposedBadge isRtl={isRtl} isTbd={sponsor.isTbd} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {/* Quick Links Card (Role-Scoped) */}

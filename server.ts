@@ -1479,6 +1479,7 @@ export async function createServerApp(options?: {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
@@ -1509,6 +1510,32 @@ async function startServer(): Promise<void> {
   httpServer.requestTimeout = 30_000;
   httpServer.headersTimeout = 35_000;
   httpServer.keepAliveTimeout = 65_000;
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logServerEvent('info', 'server_shutdown_started', { signal });
+    const forceTimer = setTimeout(() => {
+      logServerEvent('warn', 'server_shutdown_forced', { signal });
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+    httpServer.close((err) => {
+      clearTimeout(forceTimer);
+      if (err) {
+        logServerEvent('error', 'server_shutdown_error', {
+          signal,
+          message: redactLogMessage(err)
+        });
+        process.exit(1);
+      }
+      logServerEvent('info', 'server_shutdown_complete', { signal });
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (!process.env.VITEST) {

@@ -409,7 +409,7 @@ function EvidenceJudgingPageInner() {
           const targetsEntries = await Promise.all(
             v2AcceptedAssignments.map(async (a) => {
               try {
-                const list = await listJudgeAssignmentTargets(a.id);
+                const list = await listJudgeAssignmentTargets(a.id, { judgeId: user.uid });
                 return [a.id, list] as const;
               } catch (err) {
                 loadWarnings.push(

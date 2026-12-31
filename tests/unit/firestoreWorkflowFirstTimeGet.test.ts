@@ -27,7 +27,7 @@ vi.mock('firebase/firestore', () => ({
     path: segments.join('/')
   })),
   query: vi.fn((col) => col),
-  where: vi.fn(() => ({})),
+  where: vi.fn((field: string, op: string, value: unknown) => ({ __where: [field, op, value] })),
   limit: vi.fn((n: number) => ({ __limit: n })),
   orderBy: vi.fn((field: string, dir?: string) => ({ __orderBy: field, dir })),
   startAfter: vi.fn((cursor: unknown) => ({ __startAfter: cursor })),
@@ -71,18 +71,21 @@ vi.mock('../../src/services/firebase/config', async (importOriginal) => {
 import {
   limit as mockLimitFn,
   orderBy as mockOrderByFn,
-  query as mockQueryFn
+  query as mockQueryFn,
+  where as mockWhereFn
 } from 'firebase/firestore';
 import {
   adminListAllAuditLogs,
   assignJudgeToHackathon,
   deleteJudgeAssignment,
   getHackathonResults,
+  listJudgeAssignmentTargets,
   listPublishedHackathons,
   saveEvaluation,
   saveHackathon,
   saveHackathonResults,
-  setActorAuthorizationContext
+  setActorAuthorizationContext,
+  updateJudgeAssignmentResponse
 } from '../../src/services/firebase/firestoreService';
 
 describe('First-Time Nonexistent Document Get -> Create/Update & Permission Error Workflows', () => {
@@ -940,5 +943,102 @@ describe('First-Time Nonexistent Document Get -> Create/Update & Permission Erro
       { __orderBy: 'createdAt', dir: 'desc' },
       { __limit: 50 }
     );
+  });
+
+  it('listJudgeAssignmentTargets and updateJudgeAssignmentResponse constrain /targets list queries for Firestore rules', async () => {
+    vi.clearAllMocks();
+    mockCurrentUser = { uid: 'judge_1', emailVerified: true };
+    setActorAuthorizationContext({
+      uid: 'judge_1',
+      isAdmin: false,
+      approvedRole: 'judge',
+      emailVerified: true
+    });
+    mockGetDocs.mockResolvedValue({
+      docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', submissionId: 'sub_1', judgeId: 'judge_1' }) }]
+    });
+
+    // 1. Implicit judge scope via `${hackathonId}_${uid}` suffix
+    const targets = await listJudgeAssignmentTargets('hack_my7tagck_9f8fbcfeb84449_judge_1');
+    expect(targets).toHaveLength(1);
+    expect(mockWhereFn).toHaveBeenCalledWith('judgeId', '==', 'judge_1');
+    expect(mockQueryFn).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_my7tagck_9f8fbcfeb84449_judge_1/targets' }),
+      { __where: ['judgeId', '==', 'judge_1'] }
+    );
+
+    // 2. Organizer scope does not inject judgeId filter
+    vi.clearAllMocks();
+    mockCurrentUser = { uid: 'org_1', emailVerified: true };
+    mockGetDocs.mockResolvedValueOnce({ docs: [] });
+    await listJudgeAssignmentTargets('hack_my7tagck_9f8fbcfeb84449_judge_1', { organizerId: 'org_1' });
+    expect(mockWhereFn).toHaveBeenCalledWith('organizerId', '==', 'org_1');
+    expect(mockWhereFn).not.toHaveBeenCalledWith('judgeId', '==', expect.anything());
+
+    // 3. Judge decline on v2_targets constrains target read by judgeId before batch update
+    vi.clearAllMocks();
+    mockCurrentUser = { uid: 'judge_1', emailVerified: true };
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'hack_1_judge_1',
+          hackathonId: 'hack_1',
+          judgeId: 'judge_1',
+          assignmentVersion: 'v2_targets',
+          status: 'invited',
+          conflictDeclared: false
+        })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ id: 'sub_1', data: () => ({ id: 'sub_1', conflictDeclared: false, status: 'assigned' }) }]
+    });
+
+    await updateJudgeAssignmentResponse({
+      assignmentId: 'hack_1_judge_1',
+      status: 'declined',
+      conflictDeclared: false,
+      conflictNotes: ''
+    });
+
+    expect(mockQueryFn).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'judgeAssignments/hack_1_judge_1/targets' }),
+      { __where: ['judgeId', '==', 'judge_1'] }
+    );
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+
+    // 4. Already-declined or v1_legacy assignment skips /targets read to prevent permission-denied
+    vi.clearAllMocks();
+    mockUpdateDoc.mockResolvedValue(undefined);
+    mockGetDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: 'hack_1_judge_1',
+          hackathonId: 'hack_1',
+          judgeId: 'judge_1',
+          assignmentVersion: 'v2_targets',
+          status: 'declined',
+          conflictDeclared: false
+        })
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ id: 'hack_1', status: 'judging', resultsPublished: false })
+      });
+
+    await updateJudgeAssignmentResponse({
+      assignmentId: 'hack_1_judge_1',
+      status: 'declined',
+      conflictDeclared: false,
+      conflictNotes: ''
+    });
+
+    expect(mockGetDocs).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
   });
 });

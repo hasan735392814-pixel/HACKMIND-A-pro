@@ -301,7 +301,9 @@ export function OrganizerStudioPage() {
 
     const targetSettlements =
       assigns.length > 0
-        ? await Promise.allSettled(assigns.map((a) => listJudgeAssignmentTargets(a.id)))
+        ? await Promise.allSettled(
+            assigns.map((a) => listJudgeAssignmentTargets(a.id, { organizerId: targetOrgId }))
+          )
         : [];
     const assignTargets: JudgeAssignmentTarget[] = [];
     for (const res of targetSettlements) {

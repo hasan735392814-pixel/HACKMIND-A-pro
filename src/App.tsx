@@ -7,6 +7,7 @@ import { DashboardLayout } from './layouts/DashboardLayout';
 import { LandingPage } from './pages/LandingPage';
 import { RoleGuard } from './components/auth/RoleGuard';
 import { AppBackNavigationManager } from './components/navigation/AppBackNavigationManager';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const OverviewDashboard = lazy(() =>
@@ -82,8 +83,9 @@ export default function App() {
         <AuthProvider>
           <BrowserRouter>
             <AppBackNavigationManager />
-            <Suspense fallback={<RouteLoadingFallback />}>
-              <Routes>
+            <ErrorBoundary>
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/auth" element={<AuthPage />} />
                 <Route
@@ -218,8 +220,9 @@ export default function App() {
                   }
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
           </BrowserRouter>
         </AuthProvider>
       </LanguageProvider>

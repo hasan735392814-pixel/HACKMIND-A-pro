@@ -489,4 +489,57 @@ describe('Judge Dashboard Finalization', () => {
     );
     expect(screen.queryByText('Secret Organizer Studio')).toBeNull();
   });
+
+  it('skips /targets queries for declined or conflictDeclared v2 assignments and passes judgeId filter for readable ones', async () => {
+    const aAcceptedV2 = makeAssignment({
+      id: 'hack_a_judge_1',
+      hackathonId: 'hack_a',
+      status: 'accepted',
+      assignmentVersion: 'v2_targets',
+      conflictDeclared: false
+    });
+    const aDeclinedV2 = makeAssignment({
+      id: 'hack_b_judge_1',
+      hackathonId: 'hack_b',
+      status: 'declined',
+      assignmentVersion: 'v2_targets',
+      conflictDeclared: false
+    });
+    const aCoiV2 = makeAssignment({
+      id: 'hack_c_judge_1',
+      hackathonId: 'hack_c',
+      status: 'accepted',
+      assignmentVersion: 'v2_targets',
+      conflictDeclared: true,
+      conflictNotes: 'Co-author on project'
+    });
+
+    mockFirestore.listJudgeAssignmentsByJudge.mockResolvedValue([
+      aAcceptedV2,
+      aDeclinedV2,
+      aCoiV2
+    ]);
+    mockFirestore.listJudgeAssignmentTargets.mockResolvedValue([
+      makeTarget({ id: 'sub_a1', assignmentId: 'hack_a_judge_1', hackathonId: 'hack_a', submissionId: 'sub_a1' })
+    ]);
+
+    renderJudgeDashboard();
+
+    await waitFor(() => {
+      expect(mockFirestore.listJudgeAssignmentTargets).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockFirestore.listJudgeAssignmentTargets).toHaveBeenCalledWith('hack_a_judge_1', {
+      judgeId: 'judge_1'
+    });
+    expect(mockFirestore.listJudgeAssignmentTargets).not.toHaveBeenCalledWith(
+      'hack_b_judge_1',
+      expect.anything()
+    );
+    expect(mockFirestore.listJudgeAssignmentTargets).not.toHaveBeenCalledWith(
+      'hack_c_judge_1',
+      expect.anything()
+    );
+    expect(screen.queryByText(/Failed to load target roster/i)).toBeNull();
+  });
 });

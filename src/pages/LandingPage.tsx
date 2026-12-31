@@ -66,7 +66,7 @@ export function LandingPage() {
     let active = true;
     void (async () => {
       try {
-        const list = await listPublishedHackathons();
+        const list = await listPublishedHackathons(6);
         if (!active) return;
         setHackathons(list.slice(0, 6));
         setHackathonsLoadError('');
@@ -84,7 +84,7 @@ export function LandingPage() {
     return () => {
       active = false;
     };
-  }, [locale]);
+  }, []);
 
   const faqs =
     locale === 'ar'

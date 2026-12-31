@@ -37,13 +37,22 @@ import { formatAccountRole } from '../i18n/statusLabels';
 import { getWorkspaceNavCapabilities } from '../services/auth/rbac';
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
-  const { user, profile, isAdmin, emailVerified, resendVerification, reloadUserAndProfile, logout } = useAuth();
+  const { user, profile, isAdmin, emailVerified, signingOut, resendVerification, reloadUserAndProfile, logout } = useAuth();
   const { locale, t, toggleLocale } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
+  const signingOutRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
@@ -176,9 +185,18 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   const handleSignOut = async () => {
+    if (signingOutRef.current || signingOut) return;
+    signingOutRef.current = true;
     setAvatarMenuOpen(false);
-    await logout();
-    navigate('/');
+    try {
+      await logout();
+      // Only navigate home if ProtectedRoute has not already unmounted this layout to redirect to /auth.
+      if (isMountedRef.current) {
+        navigate('/');
+      }
+    } finally {
+      signingOutRef.current = false;
+    }
   };
 
   const handleQuickSearch = (e: FormEvent) => {
@@ -350,10 +368,11 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       </Link>
       <button
         type="button"
+        disabled={Boolean(signingOut)}
         onClick={() => void handleSignOut()}
         className={`flex w-full items-center gap-2 rounded-2xl px-3 ${
           mobile ? 'py-2.5 min-h-[44px] text-sm' : 'py-2 text-xs'
-        } font-semibold text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A] transition`}
+        } font-semibold text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#0F172A] disabled:opacity-50 transition`}
       >
         <LogOut className="h-4 w-4 shrink-0 text-[#64748B]" />
         <span>{t.nav.signOut}</span>
@@ -628,8 +647,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={Boolean(signingOut)}
                     onClick={() => void handleSignOut()}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition-colors"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{t.nav.signOut}</span>

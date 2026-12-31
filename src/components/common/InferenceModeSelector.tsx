@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { InferenceMode } from 'firebase/ai';
 import { ShieldAlert } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { formatActionableError } from '../../utils/registrationResolution';
 
 interface Props {
   mode: InferenceMode;
@@ -19,7 +21,29 @@ export function InferenceModeSelector({
   locked = false,
   lockedNotice
 }: Props) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentError, setConsentError] = useState('');
+
+  const handleGrantConsent = async () => {
+    if (!onGrantConsent || consentBusy) return;
+    setConsentBusy(true);
+    setConsentError('');
+    try {
+      await onGrantConsent();
+    } catch (err) {
+      setConsentError(
+        formatActionableError(
+          err,
+          locale === 'ar'
+            ? 'تعذر حفظ موافقة الذكاء الاصطناعي السحابي. تحقق من بريدك الإلكتروني وحاول مرة أخرى.'
+            : 'Unable to save Cloud AI consent. Please verify your email and try again.'
+        )
+      );
+    } finally {
+      setConsentBusy(false);
+    }
+  };
 
   const modes: { value: InferenceMode; label: string }[] = [
     { value: InferenceMode.PREFER_ON_DEVICE, label: t.ai.preferOnDevice },
@@ -73,19 +97,30 @@ export function InferenceModeSelector({
       </div>
 
       {needsConsentWarning && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 backdrop-blur-md p-3.5 text-xs text-[#0F172A]">
-          <div className="flex items-start gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#7C3AED]" />
-            <span>{t.ai.consentNotice}</span>
+        <div className="space-y-2 rounded-2xl border border-[#7C3AED]/30 bg-[#EDE9FE]/70 backdrop-blur-md p-3.5 text-xs text-[#0F172A]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#7C3AED]" />
+              <span>{t.ai.consentNotice}</span>
+            </div>
+            {onGrantConsent && (
+              <button
+                type="button"
+                disabled={consentBusy}
+                onClick={() => void handleGrantConsent()}
+                className="rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap shrink-0 shadow-[0_8px_18px_-4px_rgba(37,99,235,0.45)]"
+              >
+                {consentBusy ? t.common.loading : t.ai.consentGrantBtn}
+              </button>
+            )}
           </div>
-          {onGrantConsent && (
-            <button
-              type="button"
-              onClick={() => void onGrantConsent()}
-              className="rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#7C3AED] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:brightness-105 whitespace-nowrap shrink-0 shadow-[0_8px_18px_-4px_rgba(37,99,235,0.45)]"
+          {consentError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-xs font-medium text-rose-700"
             >
-              {t.ai.consentGrantBtn}
-            </button>
+              {consentError}
+            </p>
           )}
         </div>
       )}

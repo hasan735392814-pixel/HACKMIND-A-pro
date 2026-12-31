@@ -3440,12 +3440,25 @@ export async function listOrganizerSubmissions(
 }
 
 export async function listJudgeAssignmentTargets(
-  assignmentId: string
+  assignmentId: string,
+  options?: { judgeId?: string; organizerId?: string }
 ): Promise<JudgeAssignmentTarget[]> {
   if (!auth?.currentUser || !assignmentId) return [];
   const path = `judgeAssignments/${assignmentId}/targets`;
   try {
-    const snap = await getDocs(collection(db, 'judgeAssignments', assignmentId, 'targets'));
+    const colRef = collection(db, 'judgeAssignments', assignmentId, 'targets');
+    const currentUid = auth.currentUser.uid;
+    const judgeFilterId =
+      options?.judgeId ||
+      (!options?.organizerId && currentUid && assignmentId.endsWith(`_${currentUid}`)
+        ? currentUid
+        : '');
+    const targetQuery = judgeFilterId
+      ? query(colRef, where('judgeId', '==', judgeFilterId))
+      : options?.organizerId
+        ? query(colRef, where('organizerId', '==', options.organizerId))
+        : colRef;
+    const snap = await getDocs(targetQuery);
     return snap.docs.map((d) => d.data() as JudgeAssignmentTarget);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
@@ -3466,7 +3479,7 @@ export async function listJudgeAssignedSubmissions(judgeId: string): Promise<Pro
     if (eligibleAssignments.length === 0) return [];
 
     const targetsPerAssignment = await Promise.all(
-      eligibleAssignments.map((a) => listJudgeAssignmentTargets(a.id))
+      eligibleAssignments.map((a) => listJudgeAssignmentTargets(a.id, { judgeId }))
     );
     const submissionIds = Array.from(
       new Set(
@@ -3951,9 +3964,17 @@ export async function updateJudgeAssignmentResponse(params: {
       throw new Error('Conflict of interest notes are required when declaring a conflict.');
     }
 
-    if (params.conflictDeclared || params.status === 'declined') {
+    if (
+      (params.conflictDeclared || params.status === 'declined') &&
+      assignData.assignmentVersion === 'v2_targets' &&
+      !assignData.conflictDeclared &&
+      assignData.status !== 'declined'
+    ) {
+      const targetsColRef = collection(db, 'judgeAssignments', params.assignmentId, 'targets');
       const targetsSnap = await getDocs(
-        collection(db, 'judgeAssignments', params.assignmentId, 'targets')
+        assignData.judgeId
+          ? query(targetsColRef, where('judgeId', '==', assignData.judgeId))
+          : targetsColRef
       );
       const mutableTargets = targetsSnap.docs.filter((tDoc) => {
         const t = tDoc.data() as Partial<JudgeAssignmentTarget>;
@@ -5206,6 +5227,7 @@ export function subscribeUserNotifications(
   const q = query(
     collection(db, 'notifications'),
     where('userId', '==', userId),
+    orderBy('createdAt', 'desc'),
     limit(normalizeQueryLimit(maxResults))
   );
   return onSnapshot(
