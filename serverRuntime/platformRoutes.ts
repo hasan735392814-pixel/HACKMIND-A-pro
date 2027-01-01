@@ -26,7 +26,11 @@ import type {
   JudgeAssignmentTarget,
   ProjectSubmission
 } from '../src/types/domain.ts';
-import { getServerAdminFirestore } from './rankingsServerAdmin.ts';
+import {
+  buildNormalizedEntryForServer,
+  buildTopRankingSummaryForServer,
+  getServerAdminFirestore
+} from './rankingsServerAdmin.ts';
 import {
   dispatchCrossUserNotification,
   exportUserDataArchive,
@@ -66,6 +70,27 @@ function defaultGetDb(): Firestore | null {
   } catch {
     return null;
   }
+}
+
+function safeAsync(
+  handler: (req: Request, res: Response) => Promise<void>
+): RequestHandler {
+  return (req, res, next) => {
+    void Promise.resolve(handler(req, res)).catch((err) => {
+      platformMonitor.recordError('platform_route_unhandled_error', err, {
+        route: req.path,
+        statusCode: 500
+      });
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      res.status(500).json({
+        ok: false,
+        error: 'Service temporarily unavailable. Please try again.'
+      });
+    });
+  };
 }
 
 export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): void {
@@ -110,7 +135,7 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
   });
 
   // 1. Server-side Hackathon Date, Policy & Lifecycle Validation
-  app.post('/api/hackathons/validate', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/hackathons/validate', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -162,10 +187,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       errors,
       warnings: datesCheck.warnings
     });
-  });
+  }));
 
   // 2. Server-side Submission URL & Deadline Validation
-  app.post('/api/submissions/validate', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/submissions/validate', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -215,10 +240,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       errors,
       deadlineStatus
     });
-  });
+  }));
 
   // 3. Trusted Cross-User Notification Dispatch
-  app.post('/api/notifications/dispatch', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/notifications/dispatch', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -297,10 +322,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       platformMonitor.recordError('notification_dispatch_error', err, { route: req.path, statusCode: 500 });
       res.status(500).json({ ok: false, error: redactSensitiveText(err) });
     }
-  });
+  }));
 
   // 4. Concurrency-Safe Registration with Capacity, Waitlist & Terms Acceptance
-  app.post('/api/registrations/register', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/registrations/register', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -345,10 +370,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       platformMonitor.recordError('registration_tx_error', err, { route: req.path, statusCode: 500 });
       res.status(500).json({ ok: false, error: 'Registration transaction failed.' });
     }
-  });
+  }));
 
   // 5. Promote Next Waitlisted Participant
-  app.post('/api/registrations/promote-waitlist', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/registrations/promote-waitlist', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -394,10 +419,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       return;
     }
     res.status(200).json(outcome);
-  });
+  }));
 
   // 6. Participant Attendance Check-In
-  app.post('/api/registrations/check-in', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/registrations/check-in', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -497,10 +522,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       platformMonitor.recordError('registration_checkin_error', err, { route: req.path, statusCode: 500 });
       res.status(500).json({ ok: false, error: 'Failed to update attendance status.' });
     }
-  });
+  }));
 
   // 7. Certificate Issuance, Revocation, Reissuance & Public QR Verification
-  app.post('/api/certificates/issue', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/certificates/issue', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -546,9 +571,9 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       return;
     }
     res.status(200).json({ ok: true, certificate: outcome.certificate });
-  });
+  }));
 
-  app.post('/api/certificates/revoke', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/certificates/revoke', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -592,8 +617,9 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       revokedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
-    await db.collection('auditLogs').doc(`aud_crev_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`).set({
-      id: `aud_crev_${Date.now().toString(36)}`,
+    const auditId = `aud_crev_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
+    await db.collection('auditLogs').doc(auditId).set({
+      id: auditId,
       actorId: auth.uid,
       actorName: 'Authorized Issuer',
       action: 'certificate_revoked',
@@ -604,9 +630,9 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       createdAt: FieldValue.serverTimestamp()
     });
     res.status(200).json({ ok: true, certificateId, status: 'revoked' });
-  });
+  }));
 
-  app.get('/api/certificates/verify/:certificateId', async (req, res) => {
+  app.get('/api/certificates/verify/:certificateId', safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const certificateId = String(req.params.certificateId || '').trim();
     if (!/^[a-zA-Z0-9_-]{4,128}$/.test(certificateId)) {
@@ -643,10 +669,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
         revokedReason: cert.status === 'revoked' ? cert.revokedReason || null : null
       }
     });
-  });
+  }));
 
   // 8. Controlled Results Correction & Safe Republication (Preserves Prior Revisions + Audit Trail)
-  app.post('/api/rankings/correct-and-republish', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/rankings/correct-and-republish', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res, strictLimiter))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -676,13 +702,17 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
     }
 
     try {
-      const [hackSnap, prevResultsSnap, subsSnap, evalsSnap, assignsSnap] = await Promise.all([
-        db.collection('hackathons').doc(hackathonId).get(),
-        db.collection('hackathonResults').doc(hackathonId).get(),
-        db.collection('submissions').where('hackathonId', '==', hackathonId).get(),
-        db.collection('evaluations').where('hackathonId', '==', hackathonId).get(),
-        db.collection('judgeAssignments').where('hackathonId', '==', hackathonId).get()
-      ]);
+      const resultsDocRef = db.collection('hackathonResults').doc(hackathonId);
+      const entriesCol = resultsDocRef.collection('entries');
+      const [hackSnap, prevResultsSnap, existingEntriesSnap, subsSnap, evalsSnap, assignsSnap] =
+        await Promise.all([
+          db.collection('hackathons').doc(hackathonId).get(),
+          resultsDocRef.get(),
+          entriesCol.get(),
+          db.collection('submissions').where('hackathonId', '==', hackathonId).get(),
+          db.collection('evaluations').where('hackathonId', '==', hackathonId).get(),
+          db.collection('judgeAssignments').where('hackathonId', '==', hackathonId).get()
+        ]);
 
       if (!hackSnap.exists || !prevResultsSnap.exists) {
         res.status(404).json({ ok: false, error: 'Published hackathon results not found.' });
@@ -690,22 +720,42 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       }
       const hack = hackSnap.data() as Hackathon;
       if (auth.approvedRole !== 'admin' && hack.organizerId !== auth.uid) {
-        res.status(403).json({ ok: false, error: 'Forbidden: only the owning organizer or admin may issue a correction.' });
+        res.status(403).json({
+          ok: false,
+          error: 'Forbidden: only the owning organizer or admin may issue a correction.'
+        });
         return;
       }
 
       const prevResults = prevResultsSnap.data() as Record<string, unknown>;
-      const prevRev = Number(prevResults.revisionNumber ?? 1);
+      if (!hack.resultsPublished || prevResults.published !== true) {
+        res.status(409).json({
+          ok: false,
+          error: 'Results correction requires official results to be published first.'
+        });
+        return;
+      }
+
+      const prevRev = Number(prevResults.revisionNumber ?? hack.resultsRevision ?? 1);
       const nextRev = prevRev + 1;
       const expectedJudges =
         typeof req.body.expectedJudgesPerSubmission === 'number'
           ? Math.max(1, Math.min(20, Math.floor(req.body.expectedJudgesPerSubmission)))
           : 1;
 
+      const targetSnaps = await Promise.all(
+        assignsSnap.docs.map((assignDoc) => assignDoc.ref.collection('targets').get())
+      );
+      const targets: JudgeAssignmentTarget[] = [];
+      for (const snap of targetSnaps) {
+        for (const docSnap of snap.docs) {
+          targets.push(docSnap.data() as JudgeAssignmentTarget);
+        }
+      }
+
       const submissions = subsSnap.docs.map((d) => d.data() as ProjectSubmission);
       const evaluations = evalsSnap.docs.map((d) => d.data() as Evaluation);
       const assignments = assignsSnap.docs.map((d) => d.data() as JudgeAssignment);
-      const targets: JudgeAssignmentTarget[] = [];
 
       const rankings = computeFairRankings({
         submissions,
@@ -715,6 +765,13 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
         assignments,
         targets
       });
+      if (rankings.length === 0) {
+        res.status(409).json({
+          ok: false,
+          error: 'Cannot republish empty rankings. Ensure at least one eligible evaluated submission exists.'
+        });
+        return;
+      }
 
       const computationMethod = 'fair_judging_v2_z_panel';
       const rubricVersion = Number(hack.rubricVersion ?? 1);
@@ -725,23 +782,69 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
         computationMethod
       });
       const integrityHash = createHash('sha256').update(digestInput, 'utf8').digest('hex');
+      const topRankings = rankings.slice(0, 10).map(buildTopRankingSummaryForServer);
+
+      const seenSubmissionIds = new Set(rankings.map((r) => r.submissionId));
+      const staleEntryIds = existingEntriesSnap.docs
+        .map((d) => d.id)
+        .filter((entryId) => !seenSubmissionIds.has(entryId));
+
+      // Upsert normalized /entries docs in bounded chunks when needed before committing metadata & audit log
+      const totalWriteOps = 4 + rankings.length + staleEntryIds.length;
+      if (totalWriteOps > 400) {
+        for (let i = 0; i < rankings.length; i += 400) {
+          const chunkBatch = db.batch();
+          for (const entry of rankings.slice(i, i + 400)) {
+            chunkBatch.set(
+              entriesCol.doc(entry.submissionId),
+              buildNormalizedEntryForServer(
+                hackathonId,
+                hack.organizerId,
+                entry,
+                FieldValue.serverTimestamp()
+              )
+            );
+          }
+          await chunkBatch.commit();
+        }
+        for (let i = 0; i < staleEntryIds.length; i += 400) {
+          const delBatch = db.batch();
+          for (const staleId of staleEntryIds.slice(i, i + 400)) {
+            delBatch.delete(entriesCol.doc(staleId));
+          }
+          await delBatch.commit();
+        }
+      }
 
       const auditId = `aud_rcorr_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
       const batch = db.batch();
-      batch.set(
-        db.collection('hackathonResults').doc(hackathonId).collection('revisions').doc(`rev_${prevRev}`),
-        {
-          ...prevResults,
-          archivedRevision: prevRev,
-          supersededByRevision: nextRev,
-          supersededReason: errataNote.slice(0, 600),
-          archivedAt: FieldValue.serverTimestamp(),
-          archivedBy: auth.uid
+      batch.set(resultsDocRef.collection('revisions').doc(`rev_${prevRev}`), {
+        ...prevResults,
+        archivedRevision: prevRev,
+        supersededByRevision: nextRev,
+        supersededReason: errataNote.slice(0, 600),
+        archivedAt: FieldValue.serverTimestamp(),
+        archivedBy: auth.uid
+      });
+      if (totalWriteOps <= 400) {
+        for (const staleId of staleEntryIds) {
+          batch.delete(entriesCol.doc(staleId));
         }
-      );
-      batch.update(db.collection('hackathonResults').doc(hackathonId), {
-        rankings,
-        topRankings: rankings.slice(0, 10),
+        for (const entry of rankings) {
+          batch.set(
+            entriesCol.doc(entry.submissionId),
+            buildNormalizedEntryForServer(
+              hackathonId,
+              hack.organizerId,
+              entry,
+              FieldValue.serverTimestamp()
+            )
+          );
+        }
+      }
+      batch.update(resultsDocRef, {
+        rankings: [],
+        topRankings,
         totalEntries: rankings.length,
         revisionNumber: nextRev,
         errataNote: errataNote.slice(0, 600),
@@ -784,10 +887,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       platformMonitor.recordError('rankings_correction_error', err, { route: req.path, statusCode: 500 });
       res.status(500).json({ ok: false, error: 'Failed to republish corrected results.' });
     }
-  });
+  }));
 
   // 9. Scheduled Deadline Reminders Job (Admin or CRON_SECRET)
-  app.post('/api/jobs/deadline-reminders', async (req, res) => {
+  app.post('/api/jobs/deadline-reminders', safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res, strictLimiter))) return;
     const cronSecret = (process.env.CRON_SECRET || '').trim();
     const authHeader = String(req.headers.authorization || '');
@@ -819,10 +922,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
         : 24;
     const summary = await runDeadlineRemindersJob({ db, windowHours });
     res.status(200).json({ ok: true, ...summary });
-  });
+  }));
 
   // 10. Privacy: Export My Data (GDPR)
-  app.get('/api/privacy/export-my-data', deps.requireAppCheck, async (req, res) => {
+  app.get('/api/privacy/export-my-data', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res, strictLimiter))) return;
     const auth = await verifyAuth(req.headers.authorization);
     if (!auth.ok || !auth.uid) {
@@ -837,10 +940,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
     const archive = await exportUserDataArchive({ db, userId: auth.uid });
     res.setHeader('Content-Disposition', 'attachment; filename="hackmind-my-data-export.json"');
     res.status(200).json({ ok: true, archive });
-  });
+  }));
 
   // 11. Privacy: Request Account Deletion (Preserves Judging/Audit Integrity)
-  app.post('/api/privacy/request-account-deletion', deps.requireAppCheck, async (req, res) => {
+  app.post('/api/privacy/request-account-deletion', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res, strictLimiter))) return;
     const auth = await verifyAuth(req.headers.authorization);
     if (!auth.ok || !auth.uid) {
@@ -875,10 +978,10 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       status: 'pending',
       message: 'Account deletion request recorded for administrator review. Audit and judging records are retained per integrity policy.'
     });
-  });
+  }));
 
   // 12. Admin Monitoring Summary (Redacted, Zero Paid APM Required)
-  app.get('/api/admin/monitoring/summary', deps.requireAppCheck, async (req, res) => {
+  app.get('/api/admin/monitoring/summary', deps.requireAppCheck, safeAsync(async (req, res) => {
     if (!(await enforceLimit(req, res))) return;
     const auth = await verifyAuth(req.headers.authorization, {
       requireAuthorizedRole: true,
@@ -898,5 +1001,5 @@ export function registerPlatformRoutes(app: Express, deps: PlatformRoutesDeps): 
       emailProviderConfigured: Boolean((process.env.EMAIL_WEBHOOK_URL || '').trim()),
       monitoring: platformMonitor.getSummary()
     });
-  });
+  }));
 }

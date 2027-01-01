@@ -21,10 +21,10 @@ import type {
 } from '../types/domain';
 import {
   generateFirestoreId,
-  isDeadlinePassed,
   isValidGitHubRepoUrl,
   isValidHttpUrl
 } from '../utils/validation';
+import { checkSubmissionDeadlineWindow } from '../utils/registrationCapacity';
 import { formatActionableError } from '../utils/registrationResolution';
 import {
   clearLegacyUnscopedDrafts,
@@ -470,11 +470,12 @@ function SubmissionsPageInner() {
       return;
     }
 
-    if (isDeadlinePassed(hackathon.submissionDeadline)) {
+    const deadlineCheck = checkSubmissionDeadlineWindow({ hackathon });
+    if (!deadlineCheck.allowed) {
       setErrorMsg(
         locale === 'ar'
-          ? `انتهى الموعد النهائي للتسليم (${hackathon.submissionDeadline}).`
-          : `Submission deadline (${hackathon.submissionDeadline}) has passed.`
+          ? `انتهى الموعد النهائي للتسليم (${hackathon.submissionDeadline || 'غير محدد'}).`
+          : deadlineCheck.reason || `Submission deadline (${hackathon.submissionDeadline}) has passed.`
       );
       return;
     }

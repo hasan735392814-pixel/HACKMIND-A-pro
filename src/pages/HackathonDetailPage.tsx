@@ -51,6 +51,7 @@ import {
   StatusChip
 } from '../components/common/SaaSUi';
 import { resolveEffectiveRole } from '../services/auth/rbac';
+import { formatHackathonStatus } from '../i18n/statusLabels';
 
 const LEADERBOARD_PAGE_SIZE = 15;
 
@@ -469,14 +470,7 @@ export function HackathonDetailPage() {
       : hackathon.mode === 'in_person'
         ? t.common.inPerson
         : t.common.hybrid;
-  const localizedStatus =
-    hackathon.status === 'published'
-      ? t.common.published
-      : hackathon.status === 'judging'
-        ? t.common.judging
-        : hackathon.status === 'completed'
-          ? t.common.completed
-          : t.common.draft;
+  const localizedStatus = formatHackathonStatus(hackathon.status, locale);
 
   const isOwnOrganizer = Boolean(user && hackathon.organizerId === user.uid);
   const canSelfRegister = effectiveRole === 'participant' && !isOwnOrganizer;

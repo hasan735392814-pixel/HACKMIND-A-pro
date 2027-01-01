@@ -425,17 +425,49 @@ export async function issueVerifiedCertificate(params: {
         error: 'Winner certificates can only be issued after official results are published.'
       };
     }
-    const resultsSnap = await params.db.collection('hackathonResults').doc(params.hackathonId).get();
-    const results = resultsSnap.exists ? (resultsSnap.data() as { rankings?: RankedSubmissionResult[] }) : null;
-    const rankings = results?.rankings || [];
-    const teamsSnap = await params.db
-      .collection('teams')
-      .where('hackathonId', '==', params.hackathonId)
-      .where('memberIds', 'array-contains', params.recipientUid)
-      .limit(5)
-      .get();
-    const teamIds = new Set(teamsSnap.docs.map((d) => d.id));
-    const winningRow = rankings.find((r) => teamIds.has(r.teamId));
+    const resultsRef = params.db.collection('hackathonResults').doc(params.hackathonId);
+    const [resultsSnap, entriesSnap, teamsSnap, subsSnap] = await Promise.all([
+      resultsRef.get(),
+      resultsRef.collection('entries').get(),
+      params.db
+        .collection('teams')
+        .where('memberIds', 'array-contains', params.recipientUid)
+        .limit(50)
+        .get(),
+      params.db
+        .collection('submissions')
+        .where('memberIds', 'array-contains', params.recipientUid)
+        .limit(50)
+        .get()
+    ]);
+    const results = resultsSnap.exists
+      ? (resultsSnap.data() as {
+          rankings?: RankedSubmissionResult[];
+          topRankings?: RankedSubmissionResult[];
+        })
+      : null;
+    const rankings: RankedSubmissionResult[] =
+      !entriesSnap.empty
+        ? entriesSnap.docs.map((d) => d.data() as RankedSubmissionResult)
+        : Array.isArray(results?.rankings) && results.rankings.length > 0
+          ? results.rankings
+          : Array.isArray(results?.topRankings)
+            ? results.topRankings
+            : [];
+
+    const teamIds = new Set(
+      teamsSnap.docs
+        .filter((d) => d.data()?.hackathonId === params.hackathonId)
+        .map((d) => d.id)
+    );
+    const subIds = new Set(
+      subsSnap.docs
+        .filter((d) => d.data()?.hackathonId === params.hackathonId)
+        .map((d) => d.id)
+    );
+    const winningRow = rankings.find(
+      (r) => (r.teamId && teamIds.has(r.teamId)) || subIds.has(r.submissionId)
+    );
     if (!winningRow) {
       return {
         ok: false,
@@ -524,8 +556,9 @@ export async function issueVerifiedCertificate(params: {
     updatedAt: FieldValue.serverTimestamp()
   });
 
-  await params.db.collection('auditLogs').doc(shortId('aud_cert')).set({
-    id: shortId('aud_cert'),
+  const auditId = shortId('aud_cert');
+  await params.db.collection('auditLogs').doc(auditId).set({
+    id: auditId,
     actorId: params.actorUid,
     actorName: params.actorName.slice(0, 100),
     action: params.reissuedFromId ? 'certificate_reissued' : 'certificate_issued',

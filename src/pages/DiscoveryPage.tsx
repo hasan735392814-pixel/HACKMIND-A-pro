@@ -38,7 +38,7 @@ import {
   StatusAlert,
   StatusChip
 } from '../components/common/SaaSUi';
-import { formatRegistrationStatus } from '../i18n/statusLabels';
+import { formatHackathonStatus, formatRegistrationStatus } from '../i18n/statusLabels';
 
 const getBookmarkKey = (uid?: string | null): string =>
   uid ? `hackmind_bookmarked_hackathons_${uid}` : 'hackmind_bookmarked_hackathons_guest';
@@ -225,12 +225,7 @@ export function DiscoveryPage() {
     return t.common.hybrid;
   };
 
-  const formatStatus = (s: Hackathon['status']) => {
-    if (s === 'draft') return t.common.draft;
-    if (s === 'published') return t.common.published;
-    if (s === 'judging') return t.common.judging;
-    return t.common.completed;
-  };
+  const formatStatus = (s: Hackathon['status']) => formatHackathonStatus(s, locale);
 
   const formatRegStatus = (s: HackathonRegistration['status']) => {
     if (locale === 'ar') {

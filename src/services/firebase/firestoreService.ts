@@ -195,11 +195,14 @@ async function fetchAllDocs(
   return res.docs;
 }
 
-function buildAtomicAuditLogData(entry: Omit<AuditLogEntry, 'id' | 'createdAt'>): {
+function buildAtomicAuditLogData(
+  entry: Omit<AuditLogEntry, 'id' | 'createdAt'>,
+  customId?: string
+): {
   id: string;
   data: Record<string, unknown>;
 } {
-  const id = generateFirestoreId('aud');
+  const id = customId ? sanitizeString(customId, 200) : generateFirestoreId('aud');
   return {
     id,
     data: {
@@ -727,6 +730,8 @@ export function normalizeHackathonDoc(docId: string, raw: Partial<Hackathon>): H
     raw.status === 'published' ||
     raw.status === 'judging' ||
     raw.status === 'completed' ||
+    raw.status === 'cancelled' ||
+    raw.status === 'archived' ||
     raw.status === 'draft'
       ? raw.status
       : 'draft';
@@ -752,6 +757,46 @@ export function normalizeHackathonDoc(docId: string, raw: Partial<Hackathon>): H
       : {}),
     ...(raw.submissionDeadlineAt !== undefined
       ? { submissionDeadlineAt: raw.submissionDeadlineAt }
+      : {}),
+    ...(typeof raw.allowLateSubmissions === 'boolean'
+      ? { allowLateSubmissions: raw.allowLateSubmissions }
+      : {}),
+    ...(typeof raw.lateSubmissionDeadline === 'string' && raw.lateSubmissionDeadline
+      ? { lateSubmissionDeadline: raw.lateSubmissionDeadline }
+      : {}),
+    ...(raw.lateSubmissionDeadlineAt !== undefined
+      ? { lateSubmissionDeadlineAt: raw.lateSubmissionDeadlineAt }
+      : {}),
+    ...(typeof raw.latePenaltyPercent === 'number' && Number.isFinite(raw.latePenaltyPercent)
+      ? { latePenaltyPercent: raw.latePenaltyPercent }
+      : {}),
+    ...(typeof raw.appealDeadline === 'string' && raw.appealDeadline
+      ? { appealDeadline: raw.appealDeadline }
+      : {}),
+    ...(raw.appealDeadlineAt !== undefined
+      ? { appealDeadlineAt: raw.appealDeadlineAt }
+      : {}),
+    ...(typeof raw.maxParticipants === 'number' && Number.isFinite(raw.maxParticipants)
+      ? { maxParticipants: raw.maxParticipants }
+      : {}),
+    ...(typeof raw.waitlistEnabled === 'boolean'
+      ? { waitlistEnabled: raw.waitlistEnabled }
+      : {}),
+    ...(typeof raw.approvedParticipantCount === 'number' && Number.isFinite(raw.approvedParticipantCount)
+      ? { approvedParticipantCount: raw.approvedParticipantCount }
+      : {}),
+    ...(typeof raw.waitlistCount === 'number' && Number.isFinite(raw.waitlistCount)
+      ? { waitlistCount: raw.waitlistCount }
+      : {}),
+    ...(typeof raw.termsVersion === 'string' && raw.termsVersion
+      ? { termsVersion: raw.termsVersion }
+      : {}),
+    ...(typeof raw.cancellationReason === 'string' && raw.cancellationReason
+      ? { cancellationReason: raw.cancellationReason }
+      : {}),
+    ...(raw.archivedAt !== undefined ? { archivedAt: raw.archivedAt } : {}),
+    ...(typeof raw.resultsRevision === 'number' && Number.isFinite(raw.resultsRevision)
+      ? { resultsRevision: raw.resultsRevision }
       : {}),
     mode: validMode,
     location: typeof raw.location === 'string' ? raw.location : '',
@@ -978,37 +1023,125 @@ export async function adminUpdateHackathonStatus(
         throw new Error(`Hackathon "${hackathonId}" does not exist.`);
       }
       const hackData = hackSnap.data() as Hackathon;
+      const isPublishedArchive =
+        hackData.status === 'completed' &&
+        hackData.resultsPublished === true &&
+        status === 'archived';
+
       enforceSyncActorAuthorization(actor, 'hackathon:moderate_status', {
         hackathonStatus: hackData.status,
-        resultsPublished: hackData.resultsPublished
+        resultsPublished: hackData.resultsPublished,
+        nextStatus: status
       });
-      if (isHackathonJudgingLocked(hackData)) {
+      if (isHackathonJudgingLocked(hackData) && !isPublishedArchive) {
         throw new Error(
           'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.'
         );
+      }
+      if (hackData.status === 'archived' && status !== 'archived') {
+        throw new Error('Archived hackathons cannot transition back to an active status.');
       }
       if ((hackData.status === 'judging' || hackData.status === 'completed') && status === 'draft') {
         throw new Error(
           `Cannot revert a "${hackData.status}" hackathon directly back to "draft".`
         );
       }
-      tx.update(hackRef, {
+      const hackUpdatePayload: Record<string, unknown> = {
         status,
         updatedAt: serverTimestamp()
-      });
+      };
+      if (status === 'archived' && !hackData.archivedAt) {
+        hackUpdatePayload.archivedAt = serverTimestamp();
+      }
+      tx.update(hackRef, hackUpdatePayload);
 
       if (actor.actorUid) {
-        const audit = buildAtomicAuditLogData({
+        const audit = buildAtomicAuditLogData(
+          {
+            actorId: actor.actorUid,
+            actorName: options?.actorName || 'Platform Admin',
+            action: `hackathon_updated_${status}`,
+            targetCollection: 'hackathons',
+            targetId: hackathonId,
+            hackathonId,
+            details: `Admin set status of hackathon "${hackData.title || hackathonId}" from ${hackData.status} to ${status}.`
+          },
+          isPublishedArchive ? `aud_arch_${hackathonId}` : undefined
+        );
+        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function archiveHackathon(
+  hackathonId: string,
+  options?: { actorName?: string }
+): Promise<void> {
+  const path = `hackathons/${hackathonId}`;
+  try {
+    const actor = await assertAuthorizedMutation('hackathon:mutate', {
+      nextStatus: 'archived'
+    });
+    await runTransaction(db, async (tx) => {
+      const hackRef = doc(db, 'hackathons', hackathonId);
+      const hackSnap = await tx.get(hackRef);
+      if (!hackSnap.exists()) {
+        throw new Error(`Hackathon "${hackathonId}" does not exist.`);
+      }
+      const hackData = hackSnap.data() as Hackathon;
+      enforceSyncActorAuthorization(actor, 'hackathon:mutate', {
+        organizerId: hackData.organizerId,
+        hackathonStatus: hackData.status,
+        resultsPublished: hackData.resultsPublished,
+        nextStatus: 'archived'
+      });
+
+      if (hackData.status === 'archived') {
+        throw new Error('Hackathon is already archived.');
+      }
+      const trans = validateHackathonStatusTransition({
+        currentStatus: hackData.status,
+        nextStatus: 'archived',
+        isAdmin: actor.isAdmin,
+        resultsPublished: Boolean(hackData.resultsPublished)
+      });
+      if (!trans.allowed) {
+        throw new Error(trans.reason || 'Hackathon cannot be archived from its current state.');
+      }
+      if (hackData.resultsPublished === true && hackData.status !== 'completed') {
+        throw new Error('Only completed hackathons with published results can be archived.');
+      }
+
+      const isPublishedArchive =
+        hackData.status === 'completed' && hackData.resultsPublished === true;
+      const updatePayload: Record<string, unknown> = {
+        status: 'archived',
+        updatedAt: serverTimestamp()
+      };
+      if (!hackData.archivedAt) {
+        updatePayload.archivedAt = serverTimestamp();
+      }
+      tx.update(hackRef, updatePayload);
+
+      if (!actor.actorUid) {
+        throw new Error('Authentication required: missing actor UID for archive audit log.');
+      }
+      const audit = buildAtomicAuditLogData(
+        {
           actorId: actor.actorUid,
-          actorName: options?.actorName || 'Platform Admin',
-          action: `hackathon_updated_${status}`,
+          actorName: options?.actorName || (actor.isAdmin ? 'Platform Admin' : 'Organizer'),
+          action: 'hackathon_updated_archived',
           targetCollection: 'hackathons',
           targetId: hackathonId,
           hackathonId,
-          details: `Admin set status of hackathon "${hackData.title || hackathonId}" from ${hackData.status} to ${status}.`
-        });
-        tx.set(doc(db, 'auditLogs', audit.id), audit.data);
-      }
+          details: `Hackathon "${hackData.title || hackathonId}" archived from ${hackData.status}${isPublishedArchive ? ' with published results preserved immutable' : ''}.`
+        },
+        isPublishedArchive ? `aud_arch_${hackathonId}` : undefined
+      );
+      tx.set(doc(db, 'auditLogs', audit.id), audit.data);
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -1160,11 +1293,18 @@ export async function saveHackathon(
     }
 
     const existingData = existingSnap?.exists() ? (existingSnap.data() as Partial<Hackathon>) : null;
+    const isPublishedCompletedArchive =
+      Boolean(existingData) &&
+      existingData?.status === 'completed' &&
+      existingData?.resultsPublished === true &&
+      payload.status === 'archived';
+
     if (existingData) {
       enforceSyncActorAuthorization(actor, 'hackathon:mutate', {
         organizerId: existingData.organizerId || hackathon.organizerId,
         hackathonStatus: existingData.status,
-        resultsPublished: existingData.resultsPublished
+        resultsPublished: existingData.resultsPublished,
+        nextStatus: payload.status
       });
     }
     if (!effectiveIsNew && existingData) {
@@ -1192,12 +1332,46 @@ export async function saveHackathon(
       const lockedForRubricEdit =
         Boolean(existingData.rubricLocked) ||
         existingData.status === 'judging' ||
-        existingData.status === 'completed';
+        existingData.status === 'completed' ||
+        existingData.status === 'archived';
 
       if (rubricChanged && lockedForRubricEdit) {
         throw new Error(
           'Rubric is locked once judging begins or results are published and cannot be modified.'
         );
+      }
+
+      if (isPublishedCompletedArchive) {
+        if (!payload.resultsPublished) {
+          throw new Error(
+            'Published results flag cannot be reverted when archiving a completed hackathon.'
+          );
+        }
+        const entry = options?.auditEntry;
+        if (
+          !entry ||
+          !actor.actorUid ||
+          entry.actorId !== actor.actorUid ||
+          entry.action !== 'hackathon_updated_archived' ||
+          entry.targetCollection !== 'hackathons' ||
+          entry.targetId !== hackathon.id ||
+          entry.hackathonId !== hackathon.id
+        ) {
+          throw new Error(
+            'Atomic hackathon_updated_archived audit log entry is required to archive a completed published hackathon.'
+          );
+        }
+        const archiveBody: Record<string, unknown> = {
+          status: 'archived',
+          updatedAt: serverTimestamp(),
+          ...(!existingData.archivedAt ? { archivedAt: serverTimestamp() } : {})
+        };
+        const audit = buildAtomicAuditLogData(entry, `aud_arch_${hackathon.id}`);
+        const batch = writeBatch(db);
+        batch.update(hackRef, archiveBody);
+        batch.set(doc(db, 'auditLogs', audit.id), audit.data);
+        await batch.commit();
+        return;
       }
 
       const prevVersion =
@@ -1216,6 +1390,9 @@ export async function saveHackathon(
         ...updatable,
         rubricVersion: nextRubricVersion,
         rubricLocked: nextRubricLocked,
+        ...(payload.status === 'archived' && !existingData.archivedAt
+          ? { archivedAt: serverTimestamp() }
+          : {}),
         updatedAt: serverTimestamp()
       };
       if (options?.auditEntry) {

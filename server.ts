@@ -1,4 +1,4 @@
-import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -670,7 +670,13 @@ export async function createServerApp(options?: {
     });
   });
 
-  app.post('/api/demo-probe', requireAppCheck, async (req, res) => {
+  const forwardAsync =
+    (handler: (req: Request, res: Response) => Promise<void>): RequestHandler =>
+    (req, res, next) => {
+      void Promise.resolve(handler(req, res)).catch(next);
+    };
+
+  app.post('/api/demo-probe', requireAppCheck, forwardAsync(async (req, res) => {
     const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
     if (!ipLimit.allowed) {
       res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
@@ -748,9 +754,9 @@ export async function createServerApp(options?: {
         probeMethod: 'server_http_probe'
       });
     }
-  });
+  }));
 
-  app.post('/api/rankings/compute', requireAppCheck, async (req, res) => {
+  app.post('/api/rankings/compute', requireAppCheck, forwardAsync(async (req, res) => {
     const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
     if (!ipLimit.allowed) {
       res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
@@ -891,9 +897,9 @@ export async function createServerApp(options?: {
         error: 'Unexpected error while computing authoritative rankings.'
       });
     }
-  });
+  }));
 
-  app.post('/api/rankings/verify', requireAppCheck, async (req, res) => {
+  app.post('/api/rankings/verify', requireAppCheck, forwardAsync(async (req, res) => {
     const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
     if (!ipLimit.allowed) {
       res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
@@ -1133,9 +1139,9 @@ export async function createServerApp(options?: {
         error: 'Unexpected error while verifying authoritative rankings.'
       });
     }
-  });
+  }));
 
-  app.post('/api/rankings/publish', requireAppCheck, async (req, res) => {
+  app.post('/api/rankings/publish', requireAppCheck, forwardAsync(async (req, res) => {
     const ipLimit = probeIpRateLimiter.check(resolveClientIpForRateLimit(req));
     if (!ipLimit.allowed) {
       res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
@@ -1449,7 +1455,7 @@ export async function createServerApp(options?: {
         error: 'Unexpected error while publishing authoritative rankings.'
       });
     }
-  });
+  }));
 
   registerPlatformRoutes(app, {
     requireAppCheck

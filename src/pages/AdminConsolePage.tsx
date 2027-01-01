@@ -381,11 +381,13 @@ export function AdminConsolePage() {
 
   const handleUpdateHackathonStatus = async (h: Hackathon, nextStatus: HackathonStatus) => {
     if (!user || !isAdmin) return;
-    if (isHackathonJudgingLocked(h)) {
+    const isPublishedArchive =
+      h.status === 'completed' && h.resultsPublished === true && nextStatus === 'archived';
+    if (isHackathonJudgingLocked(h) && !isPublishedArchive) {
       setErrorMsg(
         isRtl
-          ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ولا يمكن تغيير حالته.'
-          : 'This hackathon is completed with published results and is permanently locked against status changes.'
+          ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ولا يمكن تغيير حالته باستثناء الأرشفة.'
+          : 'This hackathon is completed with published results and is permanently locked against status changes except archiving.'
       );
       return;
     }
@@ -961,10 +963,12 @@ export function AdminConsolePage() {
                 className={SELECT_CLS}
               >
                 <option value="all">{isRtl ? 'جميع الحالات' : 'All Statuses'}</option>
-                <option value="draft">{t.common.draft}</option>
-                <option value="published">{t.common.published}</option>
-                <option value="judging">{t.common.judging}</option>
-                <option value="completed">{t.common.completed}</option>
+                <option value="draft">{formatHackathonStatus('draft', locale)}</option>
+                <option value="published">{formatHackathonStatus('published', locale)}</option>
+                <option value="judging">{formatHackathonStatus('judging', locale)}</option>
+                <option value="completed">{formatHackathonStatus('completed', locale)}</option>
+                <option value="cancelled">{formatHackathonStatus('cancelled', locale)}</option>
+                <option value="archived">{formatHackathonStatus('archived', locale)}</option>
               </select>
             </div>
 
@@ -1062,7 +1066,11 @@ export function AdminConsolePage() {
                             <select
                               aria-label={isRtl ? `تغيير حالة ${h.title}` : `Moderate status for ${h.title}`}
                               value={h.status}
-                              disabled={busy || hClosedLocked}
+                              disabled={
+                                busy ||
+                                h.status === 'archived' ||
+                                (hClosedLocked && !(h.status === 'completed' && h.resultsPublished === true))
+                              }
                               onChange={(e) =>
                                 void handleUpdateHackathonStatus(h, e.target.value as HackathonStatus)
                               }

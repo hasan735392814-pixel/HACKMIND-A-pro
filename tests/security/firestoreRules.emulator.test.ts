@@ -10369,6 +10369,379 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         await assertFails(deleteDoc(doc(orgDb, 'submissions', subId, 'versions', verId)));
         await assertFails(deleteDoc(doc(adminDb, 'submissions', subId, 'versions', verId)));
       });
+
+      it('DEF-06: allows organizer owner and admin to archive completed+published hackathons atomically with aud_arch_ audit log while keeping results, entries, evaluations, criteria, and immutable fields locked', async () => {
+        const prefix = 'def06_arch';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org2_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const partId = `part_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const adminDb = verifiedCtx(adminId).firestore();
+        const partDb = verifiedCtx(partId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const sponsorDb = verifiedCtx(sponsorId).firestore();
+        const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+        const orgHackId = `hack_${prefix}_org`;
+        const adminHackId = `hack_${prefix}_admin`;
+        const draftHackId = `hack_${prefix}_draft`;
+        const subId = `sub_${prefix}`;
+        const evalId = `${subId}_${judgeId}`;
+
+        // Seed two completed + resultsPublished=true hackathons (one for organizer test, one for admin test)
+        // plus published hackathonResults, normalized /entries, and evaluation + criterion docs
+        for (const hId of [orgHackId, adminHackId]) {
+          await seedHackathon({
+            id: hId,
+            organizerId: orgId,
+            status: 'completed',
+            resultsPublished: true
+          });
+          await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            const sdb = ctx.firestore();
+            await updateDoc(doc(sdb, 'hackathons', hId), {
+              rubricVersion: 1,
+              rubricLocked: true,
+              resultsRevision: 1
+            });
+            await setDoc(doc(sdb, 'submissions', `${subId}_${hId}`), {
+              id: `${subId}_${hId}`,
+              hackathonId: hId,
+              organizerId: orgId,
+              teamId: `team_${hId}`,
+              teamName: 'Finalists',
+              projectId: `proj_${hId}`,
+              ownerId: partId,
+              memberIds: [partId],
+              memberNames: ['Participant One'],
+              title: 'Locked Winning Project',
+              shortDescription: 'Official entry',
+              fullDescription: '',
+              problemStatement: '',
+              proposedSolution: '',
+              technologies: ['TypeScript'],
+              githubUrl: 'https://github.com/org/repo',
+              demoUrl: '',
+              videoUrl: '',
+              screenshotUrls: [],
+              track: 'Hybrid AI',
+              status: 'evaluated',
+              createdAt: Timestamp.now(),
+              updatedAt: Timestamp.now()
+            });
+            await setDoc(doc(sdb, 'evaluations', `${subId}_${hId}_${judgeId}`), {
+              id: `${subId}_${hId}_${judgeId}`,
+              hackathonId: hId,
+              organizerId: orgId,
+              submissionId: `${subId}_${hId}`,
+              judgeId,
+              judgeName: 'Judge One',
+              criteriaScores: [
+                {
+                  criterionId: 'innovation',
+                  criterionName: 'Innovation',
+                  weight: 100,
+                  score: 92,
+                  scoreScale: '0_to_100',
+                  comment: 'Great'
+                }
+              ],
+              weightedTotal: 92,
+              conflictOfInterest: false,
+              conflictReason: '',
+              humanFeedback: 'Excellent solution.',
+              aiReportSummary: '',
+              aiInferenceSource: 'CLOUD',
+              status: 'submitted',
+              rubricVersion: 1,
+              createdAt: Timestamp.now(),
+              updatedAt: Timestamp.now()
+            });
+            await setDoc(doc(sdb, 'evaluations', `${subId}_${hId}_${judgeId}`, 'criteria', 'innovation'), {
+              criterionId: 'innovation',
+              evaluationId: `${subId}_${hId}_${judgeId}`,
+              hackathonId: hId,
+              submissionId: `${subId}_${hId}`,
+              judgeId,
+              criterionName: 'Innovation',
+              weight: 100,
+              score: 92,
+              scoreScale: '0_to_100',
+              comment: 'Great',
+              updatedAt: Timestamp.now()
+            });
+            await setDoc(doc(sdb, 'hackathonResults', hId), {
+              hackathonId: hId,
+              organizerId: orgId,
+              published: true,
+              publishedAt: Timestamp.now(),
+              totalEntries: 1,
+              topRankings: [
+                {
+                  submissionId: `${subId}_${hId}`,
+                  projectTitle: 'Locked Winning Project',
+                  teamName: 'Finalists',
+                  finalScore: 92,
+                  rank: 1
+                }
+              ],
+              rankings: [],
+              updatedAt: Timestamp.now()
+            });
+            await setDoc(doc(sdb, 'hackathonResults', hId, 'entries', `${subId}_${hId}`), {
+              submissionId: `${subId}_${hId}`,
+              hackathonId: hId,
+              organizerId: orgId,
+              projectTitle: 'Locked Winning Project',
+              teamName: 'Finalists',
+              finalScore: 92,
+              rank: 1,
+              updatedAt: Timestamp.now()
+            });
+          });
+        }
+
+        const buildArchiveAudit = (logId: string, actorId: string, hackId: string, overrides: Record<string, unknown> = {}) => ({
+          id: logId,
+          actorId,
+          actorName: 'Archive Actor',
+          action: 'hackathon_updated_archived',
+          targetCollection: 'hackathons',
+          targetId: hackId,
+          hackathonId: hackId,
+          details: `Archived ${hackId}`,
+          createdAt: serverTimestamp(),
+          ...overrides
+        });
+
+        // 3 & 4. Unrelated users (participant, judge, sponsor, unauth) and other organizer CANNOT archive
+        for (const [label, badDb, badUid] of [
+          ['otherOrg', otherOrgDb, otherOrgId],
+          ['participant', partDb, partId],
+          ['judge', judgeDb, judgeId],
+          ['sponsor', sponsorDb, sponsorId],
+          ['unauth', unauthDb, 'anon']
+        ] as const) {
+          const badBatch = writeBatch(badDb);
+          badBatch.update(doc(badDb, 'hackathons', orgHackId), {
+            status: 'archived',
+            archivedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          badBatch.set(
+            doc(badDb, 'auditLogs', `aud_arch_${orgHackId}`),
+            buildArchiveAudit(`aud_arch_${orgHackId}`, badUid, orgHackId)
+          );
+          await assertFails(badBatch.commit());
+          expect(label).toBeTruthy();
+        }
+
+        // 8, 9, 12. Even owner organizer and admin CANNOT revert resultsPublished, mutate immutable fields, or edit completed+published hackathons
+        const revertFlagBatch = writeBatch(orgDb);
+        revertFlagBatch.update(doc(orgDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          resultsPublished: false,
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        revertFlagBatch.set(
+          doc(orgDb, 'auditLogs', `aud_arch_${orgHackId}`),
+          buildArchiveAudit(`aud_arch_${orgHackId}`, orgId, orgHackId)
+        );
+        await assertFails(revertFlagBatch.commit());
+
+        const adminMutateFieldBatch = writeBatch(adminDb);
+        adminMutateFieldBatch.update(doc(adminDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          title: 'Tampered Title',
+          resultsRevision: 2,
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        adminMutateFieldBatch.set(
+          doc(adminDb, 'auditLogs', `aud_arch_${orgHackId}`),
+          buildArchiveAudit(`aud_arch_${orgHackId}`, adminId, orgHackId)
+        );
+        await assertFails(adminMutateFieldBatch.commit());
+
+        // Other updates on completed+published hackathon remain blocked (owner & admin)
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathons', orgHackId), { title: 'Edited After Publish', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(adminDb, 'hackathons', orgHackId), { maxTeamSize: 6, updatedAt: serverTimestamp() })
+        );
+
+        // 10. Archiving without an atomic auditLog is rejected (organizer & admin)
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathons', orgHackId), {
+            status: 'archived',
+            archivedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(adminDb, 'hackathons', adminHackId), {
+            status: 'archived',
+            archivedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // 11. Archiving with invalid/non-deterministic/mismatched auditLog is rejected
+        const badIdBatch = writeBatch(orgDb);
+        badIdBatch.update(doc(orgDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        badIdBatch.set(
+          doc(orgDb, 'auditLogs', `aud_random_${orgHackId}`),
+          buildArchiveAudit(`aud_random_${orgHackId}`, orgId, orgHackId)
+        );
+        await assertFails(badIdBatch.commit());
+
+        const wrongActionBatch = writeBatch(orgDb);
+        wrongActionBatch.update(doc(orgDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        wrongActionBatch.set(
+          doc(orgDb, 'auditLogs', `aud_arch_${orgHackId}`),
+          buildArchiveAudit(`aud_arch_${orgHackId}`, orgId, orgHackId, { action: 'hackathon_updated_completed' })
+        );
+        await assertFails(wrongActionBatch.commit());
+
+        const mismatchTargetBatch = writeBatch(adminDb);
+        mismatchTargetBatch.update(doc(adminDb, 'hackathons', adminHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        mismatchTargetBatch.set(
+          doc(adminDb, 'auditLogs', `aud_arch_${adminHackId}`),
+          buildArchiveAudit(`aud_arch_${adminHackId}`, adminId, adminHackId, { hackathonId: orgHackId })
+        );
+        await assertFails(mismatchTargetBatch.commit());
+
+        // 5. Mutating hackathonResults or entries inside same archive batch is rejected
+        const tamperResBatch = writeBatch(adminDb);
+        tamperResBatch.update(doc(adminDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        tamperResBatch.set(
+          doc(adminDb, 'auditLogs', `aud_arch_${orgHackId}`),
+          buildArchiveAudit(`aud_arch_${orgHackId}`, adminId, orgHackId)
+        );
+        tamperResBatch.update(doc(adminDb, 'hackathonResults', orgHackId), {
+          totalEntries: 99,
+          updatedAt: serverTimestamp()
+        });
+        await assertFails(tamperResBatch.commit());
+
+        // 1. Organizer archives own completed+published hackathon atomically -> SUCCEEDS
+        const okOrgBatch = writeBatch(orgDb);
+        okOrgBatch.update(doc(orgDb, 'hackathons', orgHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        okOrgBatch.set(
+          doc(orgDb, 'auditLogs', `aud_arch_${orgHackId}`),
+          buildArchiveAudit(`aud_arch_${orgHackId}`, orgId, orgHackId)
+        );
+        await assertSucceeds(okOrgBatch.commit());
+
+        // 2. Admin archives completed+published hackathon atomically -> SUCCEEDS
+        const okAdminBatch = writeBatch(adminDb);
+        okAdminBatch.update(doc(adminDb, 'hackathons', adminHackId), {
+          status: 'archived',
+          archivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        okAdminBatch.set(
+          doc(adminDb, 'auditLogs', `aud_arch_${adminHackId}`),
+          buildArchiveAudit(`aud_arch_${adminHackId}`, adminId, adminHackId)
+        );
+        await assertSucceeds(okAdminBatch.commit());
+
+        // Verify archived state preserved resultsPublished: true and immutable fields
+        const archivedOrgSnap = await assertSucceeds(getDoc(doc(orgDb, 'hackathons', orgHackId)));
+        expect(archivedOrgSnap.data()?.status).toBe('archived');
+        expect(archivedOrgSnap.data()?.resultsPublished).toBe(true);
+        expect(archivedOrgSnap.data()?.resultsRevision).toBe(1);
+        expect(archivedOrgSnap.data()?.rubricLocked).toBe(true);
+
+        // 5, 6, 7, 8, 9, 12. Post-archive immutability: CANNOT modify hackathon, reopen status, revert resultsPublished,
+        // or modify hackathonResults, normalized /entries, evaluations, or criteria (neither organizer, judge, nor admin!)
+        await assertFails(
+          updateDoc(doc(adminDb, 'hackathons', orgHackId), { status: 'completed', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathons', orgHackId), { resultsPublished: false, updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(adminDb, 'hackathonResults', orgHackId), { published: false, updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(orgDb, 'hackathonResults', orgHackId), { totalEntries: 2, updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(adminDb, 'hackathonResults', orgHackId, 'entries', `${subId}_${orgHackId}`), {
+            finalScore: 100,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          deleteDoc(doc(adminDb, 'hackathonResults', orgHackId, 'entries', `${subId}_${orgHackId}`))
+        );
+        await assertFails(
+          updateDoc(doc(judgeDb, 'evaluations', `${subId}_${orgHackId}_${judgeId}`), {
+            weightedTotal: 50,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(adminDb, 'evaluations', `${subId}_${orgHackId}_${judgeId}`, 'criteria', 'innovation'), {
+            score: 50,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          deleteDoc(doc(adminDb, 'evaluations', `${subId}_${orgHackId}_${judgeId}`, 'criteria', 'innovation'))
+        );
+
+        // Standalone duplicate aud_arch_ log after already archived -> DENIED
+        await assertFails(
+          setDoc(
+            doc(orgDb, 'auditLogs', `aud_arch_${orgHackId}_dup`),
+            buildArchiveAudit(`aud_arch_${orgHackId}_dup`, orgId, orgHackId)
+          )
+        );
+
+        // 13. Existing draft -> published -> judging -> completed (unpublished) -> archived transitions continue working
+        await seedHackathon({ id: draftHackId, organizerId: orgId, status: 'draft', resultsPublished: false });
+        await assertSucceeds(updateDoc(doc(orgDb, 'hackathons', draftHackId), { status: 'published', updatedAt: serverTimestamp() }));
+        await assertSucceeds(updateDoc(doc(orgDb, 'hackathons', draftHackId), { status: 'judging', updatedAt: serverTimestamp() }));
+        await assertSucceeds(updateDoc(doc(orgDb, 'hackathons', draftHackId), { status: 'completed', updatedAt: serverTimestamp() }));
+        await assertSucceeds(updateDoc(doc(orgDb, 'hackathons', draftHackId), { status: 'archived', archivedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+        expect(evalId).toBeTruthy();
+      });
     });
   });
 });

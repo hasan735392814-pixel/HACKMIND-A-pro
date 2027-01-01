@@ -103,7 +103,7 @@ service cloud.firestore {
     }
 
     function isHackathonJudgingClosed(hack) {
-      return hack.status == 'completed' && hack.resultsPublished == true;
+      return hack.status in ['completed', 'archived'] && hack.resultsPublished == true;
     }
 
     function isHackathonOpenForJudging(hackathonId) {
@@ -1138,6 +1138,7 @@ service cloud.firestore {
         && data.action in [
           'hackathon_created_draft', 'hackathon_created_published', 'hackathon_created_judging', 'hackathon_created_completed',
           'hackathon_updated_draft', 'hackathon_updated_published', 'hackathon_updated_judging', 'hackathon_updated_completed',
+          'hackathon_updated_cancelled', 'hackathon_updated_archived',
           'results_published', 'registration_approved', 'registration_rejected', 'registration_withdrawn',
           'sponsor_approved', 'sponsor_rejected', 'role_approved', 'role_updated', 'role_revoked',
           'project_updated', 'project_deleted', 'team_updated', 'team_member_added',
@@ -1294,6 +1295,35 @@ service cloud.firestore {
           && data.updatedAt == request.time;
       }
 
+      function hasValidArchiveAuditLogAfter(auditData, hackId) {
+        return auditData.id == ('aud_arch_' + hackId)
+          && auditData.actorId == request.auth.uid
+          && auditData.action == 'hackathon_updated_archived'
+          && auditData.targetCollection == 'hackathons'
+          && auditData.targetId == hackId
+          && auditData.hackathonId == hackId
+          && auditData.createdAt == request.time;
+      }
+
+      function canArchivePublishedCompletedHackathon() {
+        let data = request.resource.data;
+        let old = resource.data;
+        let changed = data.diff(old).affectedKeys();
+        let auditPath = /databases/$(database)/documents/auditLogs/$('aud_arch_' + hackathonId);
+        return old.status == 'completed'
+          && old.resultsPublished == true
+          && data.status == 'archived'
+          && data.resultsPublished == true
+          && (
+            isAdmin() ||
+            (isApprovedOrganizerOrAdmin() && old.organizerId == request.auth.uid)
+          )
+          && changed.hasOnly(['status', 'archivedAt', 'updatedAt'])
+          && (!('archivedAt' in changed) || (!('archivedAt' in old) && data.archivedAt == request.time))
+          && existsAfter(auditPath)
+          && hasValidArchiveAuditLogAfter(getAfter(auditPath).data, hackathonId);
+      }
+
       allow get: if isValidId(hackathonId) && resource != null && (
         existing().status in ['published', 'judging', 'completed'] ||
         (isSignedIn() && (existing().organizerId == request.auth.uid || isAdmin()))
@@ -1308,38 +1338,42 @@ service cloud.firestore {
         && canCreateHackathon();
       allow update: if isValidId(hackathonId)
         && canUpdateHackathonCore()
-        && !isHackathonJudgingClosed(existing())
         && (
+          canArchivePublishedCompletedHackathon() ||
           (
-            isApprovedOrganizerOrAdmin() &&
-            existing().organizerId == request.auth.uid &&
-            existing().status != 'completed' &&
-            (
-              incoming().status == existing().status ||
-              (existing().status == 'draft' && incoming().status == 'published') ||
-              (existing().status in ['draft', 'published'] && incoming().status == 'judging') ||
-              (existing().status in ['published', 'judging'] && incoming().status == 'completed') ||
-              (existing().status in ['draft', 'published'] && incoming().status == 'cancelled') ||
-              (existing().status in ['completed', 'cancelled'] && incoming().status == 'archived')
-            ) &&
-            incoming().resultsPublished == false &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'organizerName', 'title', 'tagline', 'description', 'coverImageUrl',
-              'startDate', 'endDate', 'registrationDeadline', 'submissionDeadline',
-              'registrationDeadlineAt', 'submissionDeadlineAt',
-              'allowLateSubmissions', 'lateSubmissionDeadline', 'lateSubmissionDeadlineAt',
-              'latePenaltyPercent', 'appealDeadline', 'appealDeadlineAt',
-              'maxParticipants', 'waitlistEnabled', 'termsVersion', 'cancellationReason',
-              'mode', 'location', 'tracks', 'technologies', 'eligibility', 'rules',
-              'prizes', 'sponsors', 'rubric', 'rubricVersion', 'rubricLocked',
-              'maxTeamSize', 'registrationApprovalMode',
-              'status', 'updatedAt'
-            ])
-          ) ||
-          (
-            isAdmin() &&
-            incoming().resultsPublished == existing().resultsPublished &&
-            (!(existing().status in ['judging', 'completed']) || incoming().status != 'draft')
+            !isHackathonJudgingClosed(existing())
+            && (
+              (
+                isApprovedOrganizerOrAdmin() &&
+                existing().organizerId == request.auth.uid &&
+                (
+                  (existing().status != 'completed' && incoming().status == existing().status) ||
+                  (existing().status == 'draft' && incoming().status == 'published') ||
+                  (existing().status in ['draft', 'published'] && incoming().status == 'judging') ||
+                  (existing().status in ['published', 'judging'] && incoming().status == 'completed') ||
+                  (existing().status in ['draft', 'published'] && incoming().status == 'cancelled') ||
+                  (existing().status in ['completed', 'cancelled'] && incoming().status == 'archived')
+                ) &&
+                incoming().resultsPublished == false &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'organizerName', 'title', 'tagline', 'description', 'coverImageUrl',
+                  'startDate', 'endDate', 'registrationDeadline', 'submissionDeadline',
+                  'registrationDeadlineAt', 'submissionDeadlineAt',
+                  'allowLateSubmissions', 'lateSubmissionDeadline', 'lateSubmissionDeadlineAt',
+                  'latePenaltyPercent', 'appealDeadline', 'appealDeadlineAt',
+                  'maxParticipants', 'waitlistEnabled', 'termsVersion', 'cancellationReason', 'archivedAt',
+                  'mode', 'location', 'tracks', 'technologies', 'eligibility', 'rules',
+                  'prizes', 'sponsors', 'rubric', 'rubricVersion', 'rubricLocked',
+                  'maxTeamSize', 'registrationApprovalMode',
+                  'status', 'updatedAt'
+                ])
+              ) ||
+              (
+                isAdmin() &&
+                incoming().resultsPublished == existing().resultsPublished &&
+                (!(existing().status in ['judging', 'completed']) || incoming().status != 'draft')
+              )
+            )
           )
         );
       allow delete: if isValidId(hackathonId) && !isHackathonJudgingClosed(existing()) && (
@@ -3467,9 +3501,22 @@ service cloud.firestore {
         && canLogHackathonData(data, getAfter(targetPath).data);
     }
 
+    function canLogPublishedArchiveTransition(data) {
+      let pre = get(/databases/$(database)/documents/hackathons/$(data.targetId));
+      return data.action == 'hackathon_updated_archived'
+        && data.id == ('aud_arch_' + data.targetId)
+        && pre != null
+        && pre.data.status == 'completed'
+        && pre.data.resultsPublished == true;
+    }
+
     function canLogHackathonData(data, h) {
       return (h.organizerId == request.auth.uid || isAdmin())
-        && data.action.matches('hackathon_(created|updated)_' + h.status);
+        && data.action.matches('hackathon_(created|updated)_' + h.status)
+        && (
+          !(h.status == 'archived' && h.resultsPublished == true) ||
+          canLogPublishedArchiveTransition(data)
+        );
     }
 
     function canLogResultsTarget(data) {
@@ -3574,7 +3621,7 @@ service cloud.firestore {
       let act = data.action;
       return (
         col == 'hackathons' &&
-        act.matches('^hackathon_(created|updated)_(draft|published|judging|completed)$') &&
+        act.matches('^hackathon_(created|updated)_(draft|published|judging|completed|cancelled|archived)$') &&
         canLogHackathonTarget(data)
       ) ||
       (
@@ -3619,7 +3666,7 @@ service cloud.firestore {
 
     function canCreateAuditLog(logId) {
       let data = request.resource.data;
-      return isValidId(logId)
+      return isValidCompositeId(logId)
         && isVerifiedUser()
         && data.id == logId
         && data.actorId == request.auth.uid
@@ -3629,7 +3676,7 @@ service cloud.firestore {
     }
 
     match /auditLogs/{logId} {
-      allow get: if isValidId(logId) && resource != null && isSignedIn() && (existing().actorId == request.auth.uid || isAdmin());
+      allow get: if isValidCompositeId(logId) && resource != null && isSignedIn() && (existing().actorId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.actorId == request.auth.uid || isAdmin());
       allow create: if canCreateAuditLog(logId);
       allow update, delete: if false;

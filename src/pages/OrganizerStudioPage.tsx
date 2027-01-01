@@ -558,7 +558,14 @@ export function OrganizerStudioPage() {
   const editingHackathon = editingId ? hackathons.find((h) => h.id === editingId) : undefined;
   const isEditingStrictClosed = isHackathonJudgingLocked(editingHackathon);
   const isEditingLockedCompleted =
-    isEditingStrictClosed || (!isAdmin && editingHackathon?.status === 'completed');
+    isEditingStrictClosed ||
+    editingHackathon?.status === 'archived' ||
+    (!isAdmin && editingHackathon?.status === 'completed');
+  const canArchiveEditingCompleted = Boolean(
+    editingHackathon &&
+      editingHackathon.status === 'completed' &&
+      (isAdmin || editingHackathon.organizerId === user?.uid)
+  );
   const isEditingRubricLocked = Boolean(
     isEditingLockedCompleted ||
       editingHackathon?.rubricLocked ||
@@ -996,13 +1003,23 @@ export function OrganizerStudioPage() {
       return;
     }
 
+    const targetStatus = overrideStatus ?? status;
+    const isArchivingCompleted = Boolean(
+      editingHackathon &&
+        editingHackathon.status === 'completed' &&
+        targetStatus === 'archived'
+    );
+
     const resolvedOwnerId = editingId ? editingHackathon!.organizerId : user.uid;
     const mutateAuthz = authorizeResourceAction('hackathon:mutate', {
       actorUid: user.uid,
       isAdmin,
       approvedRole: profile?.approvedRole,
       emailVerified,
-      organizerId: resolvedOwnerId
+      organizerId: resolvedOwnerId,
+      hackathonStatus: editingHackathon?.status,
+      resultsPublished: editingHackathon?.resultsPublished,
+      nextStatus: targetStatus
     });
     if (!mutateAuthz.allowed) {
       setErrorMsg(
@@ -1011,7 +1028,7 @@ export function OrganizerStudioPage() {
       return;
     }
 
-    if (isEditingLockedCompleted) {
+    if (isEditingLockedCompleted && !isArchivingCompleted) {
       setErrorMsg(
         locale === 'ar'
           ? 'الهاكاثونات المكتملة مقفلة ضد التعديل.'
@@ -1020,7 +1037,6 @@ export function OrganizerStudioPage() {
       return;
     }
 
-    const targetStatus = overrideStatus ?? status;
     if (!editingId && targetStatus !== 'draft' && targetStatus !== 'published') {
       setErrorMsg(
         locale === 'ar'
@@ -1079,37 +1095,44 @@ export function OrganizerStudioPage() {
         );
         return;
       }
+      const sourceForArchive = isArchivingCompleted && editingHackathon ? editingHackathon : null;
       await saveHackathon(
-        {
-          id: targetId,
-          organizerId: resolvedOwnerId,
-          organizerName:
-            (editingHackathon?.organizerName || profile?.displayName || user.displayName || '').trim() ||
-            'Organizer',
-          title,
-          tagline,
-          description,
-          coverImageUrl: candidateCoverUrl,
-          startDate,
-          endDate,
-          registrationDeadline: regDeadline,
-          submissionDeadline: subDeadline,
-          mode,
-          location,
-          tracks: tracksText.split(',').map((s) => s.trim()).filter(Boolean),
-          technologies: techText.split(',').map((s) => s.trim()).filter(Boolean),
-          eligibility,
-          rules,
-          prizes: prizesText.split(',').map((s) => s.trim()).filter(Boolean),
-          sponsors: sponsorsText.split(',').map((s) => s.trim()).filter(Boolean),
-          rubric,
-          maxTeamSize,
-          registrationApprovalMode,
-          status: targetStatus,
-          resultsPublished: editingHackathon?.resultsPublished ?? false,
-          rubricVersion: editingHackathon?.rubricVersion,
-          rubricLocked: editingHackathon?.rubricLocked
-        },
+        sourceForArchive
+          ? {
+              ...sourceForArchive,
+              status: 'archived',
+              resultsPublished: Boolean(sourceForArchive.resultsPublished)
+            }
+          : {
+              id: targetId,
+              organizerId: resolvedOwnerId,
+              organizerName:
+                (editingHackathon?.organizerName || profile?.displayName || user.displayName || '').trim() ||
+                'Organizer',
+              title,
+              tagline,
+              description,
+              coverImageUrl: candidateCoverUrl,
+              startDate,
+              endDate,
+              registrationDeadline: regDeadline,
+              submissionDeadline: subDeadline,
+              mode,
+              location,
+              tracks: tracksText.split(',').map((s) => s.trim()).filter(Boolean),
+              technologies: techText.split(',').map((s) => s.trim()).filter(Boolean),
+              eligibility,
+              rules,
+              prizes: prizesText.split(',').map((s) => s.trim()).filter(Boolean),
+              sponsors: sponsorsText.split(',').map((s) => s.trim()).filter(Boolean),
+              rubric,
+              maxTeamSize,
+              registrationApprovalMode,
+              status: targetStatus,
+              resultsPublished: editingHackathon?.resultsPublished ?? false,
+              rubricVersion: editingHackathon?.rubricVersion,
+              rubricLocked: editingHackathon?.rubricLocked
+            },
         !editingId,
         {
           auditEntry: {
@@ -1119,7 +1142,7 @@ export function OrganizerStudioPage() {
             targetCollection: 'hackathons',
             targetId,
             hackathonId: targetId,
-            details: `Hackathon "${title}" saved with status ${targetStatus}`
+            details: `Hackathon "${sourceForArchive?.title || title}" saved with status ${targetStatus}`
           }
         }
       );
@@ -1128,13 +1151,17 @@ export function OrganizerStudioPage() {
       setEditingId(targetId);
       setStatus(targetStatus);
       setFeedback(
-        targetStatus === 'published'
+        targetStatus === 'archived'
           ? locale === 'ar'
-            ? 'تم حفظ الهاكاثون ونشره في دليل المنافسات.'
-            : 'Hackathon saved and published to Discovery directory.'
-          : locale === 'ar'
-            ? 'تم حفظ الهاكاثون.'
-            : 'Hackathon saved.'
+            ? 'تمت أرشفة الهاكاثون مع إبقاء النتائج والتقييمات المنشورة مقفلة بالكامل.'
+            : 'Hackathon archived while keeping published results and judging records immutable.'
+          : targetStatus === 'published'
+            ? locale === 'ar'
+              ? 'تم حفظ الهاكاثون ونشره في دليل المنافسات.'
+              : 'Hackathon saved and published to Discovery directory.'
+            : locale === 'ar'
+              ? 'تم حفظ الهاكاثون.'
+              : 'Hackathon saved.'
       );
     } catch (err) {
       setErrorMsg(formatActionableError(err, 'Failed to save hackathon'));
@@ -2169,13 +2196,31 @@ export function OrganizerStudioPage() {
 
               {isEditingLockedCompleted && (
                 <StatusAlert tone="warning">
-                  {isEditingStrictClosed
-                    ? locale === 'ar'
-                      ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ضد أي تعديل.'
-                      : 'This hackathon is completed with published results and is permanently locked against edits.'
-                    : locale === 'ar'
-                      ? 'هذا الهاكاثون مكتمل ومقفل ضد تعديل المنظّم.'
-                      : 'This hackathon is completed and locked against organizer edits.'}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      {editingHackathon?.status === 'archived'
+                        ? locale === 'ar'
+                          ? 'هذا الهاكاثون مؤرشف ومقفل نهائياً ضد التعديل.'
+                          : 'This hackathon is archived and permanently locked against edits.'
+                        : isEditingStrictClosed
+                          ? locale === 'ar'
+                            ? 'هذا الهاكاثون مكتمل وتم نشر نتائجه الرسمية، لذا فهو مقفل نهائياً ضد أي تعديل (يُسمح فقط بأرشفته).'
+                            : 'This hackathon is completed with published results and is permanently locked against edits (only archiving is permitted).'
+                          : locale === 'ar'
+                            ? 'هذا الهاكاثون مكتمل ومقفل ضد تعديل المنظّم (يُسمح فقط بأرشفته).'
+                            : 'This hackathon is completed and locked against organizer edits (only archiving is permitted).'}
+                    </span>
+                    {canArchiveEditingCompleted && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={(e) => void handleSaveHackathon(e, 'archived')}
+                        className={BTN_SECONDARY_CLS}
+                      >
+                        {locale === 'ar' ? 'أرشفة الهاكاثون' : 'Archive Hackathon'}
+                      </button>
+                    )}
+                  </div>
                 </StatusAlert>
               )}
 
@@ -2306,18 +2351,12 @@ export function OrganizerStudioPage() {
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as HackathonStatus)}
-                    disabled={isEditingLockedCompleted}
+                    disabled={isEditingLockedCompleted && !canArchiveEditingCompleted}
                     className={`${SELECT_CLS} w-full`}
                   >
                     {allowedStatusOptions.map((st) => (
                       <option key={st} value={st}>
-                        {st === 'draft'
-                          ? t.common.draft
-                          : st === 'published'
-                            ? t.common.published
-                            : st === 'judging'
-                              ? t.common.judging
-                              : t.common.completed}
+                        {formatHackathonStatus(st, locale)}
                       </option>
                     ))}
                   </select>
@@ -2618,7 +2657,10 @@ export function OrganizerStudioPage() {
               <div className="flex flex-wrap justify-end gap-3 pt-2">
                 <button
                   type="submit"
-                  disabled={busy || isEditingLockedCompleted}
+                  disabled={
+                    busy ||
+                    (isEditingLockedCompleted && !(canArchiveEditingCompleted && status === 'archived'))
+                  }
                   className={BTN_SECONDARY_CLS}
                 >
                   {locale === 'ar'

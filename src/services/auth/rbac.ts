@@ -56,6 +56,7 @@ export interface ResourceScopeContext {
   conflictDeclared?: boolean;
   hackathonStatus?: HackathonStatus;
   resultsPublished?: boolean;
+  nextStatus?: HackathonStatus;
 }
 
 export interface AuthorizationResult {
@@ -242,6 +243,10 @@ export function authorizeResourceAction(
     status: scope.hackathonStatus,
     resultsPublished: scope.resultsPublished
   });
+  const isPublishedCompletedArchiveTransition =
+    scope.hackathonStatus === 'completed' &&
+    scope.resultsPublished === true &&
+    scope.nextStatus === 'archived';
 
   if (
     action === 'admin:manage_projects' ||
@@ -274,7 +279,7 @@ export function authorizeResourceAction(
         reasonAr: 'تتطلب رقابة الفعاليات صلاحية مسؤول النظام.'
       };
     }
-    if (isClosedLocked) {
+    if (isClosedLocked && !isPublishedCompletedArchiveTransition) {
       return {
         allowed: false,
         reason: 'Final judging closure lock: completed hackathons with published results cannot be reopened or modified.',
@@ -318,7 +323,7 @@ export function authorizeResourceAction(
     }
     if (
       (action === 'judge:assign' ||
-        action === 'hackathon:mutate' ||
+        (action === 'hackathon:mutate' && !isPublishedCompletedArchiveTransition) ||
         action === 'results:publish') &&
       isClosedLocked
     ) {

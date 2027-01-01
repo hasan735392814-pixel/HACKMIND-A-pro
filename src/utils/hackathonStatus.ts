@@ -9,13 +9,22 @@ export function getAllowedHackathonStatusOptions(
   if (!existingStatus) {
     return ['draft', 'published'];
   }
-  // Strict final judging closure lock (no admin override once completed && resultsPublished == true)
+  if (existingStatus === 'archived') {
+    return ['archived'];
+  }
+  // Strict final judging closure lock: completed + published results can ONLY transition to 'archived'
+  if (existingStatus === 'completed' && resultsPublished === true) {
+    return ['completed', 'archived'];
+  }
   if (isHackathonJudgingLocked({ status: existingStatus, resultsPublished })) {
-    return ['completed'];
+    return ['archived'];
   }
   if (isAdmin) {
-    if (existingStatus === 'judging' || existingStatus === 'completed') {
+    if (existingStatus === 'judging') {
       return ['published', 'judging', 'completed'];
+    }
+    if (existingStatus === 'completed') {
+      return ['published', 'judging', 'completed', 'archived'];
     }
     return ['draft', 'published', 'judging', 'completed'];
   }
@@ -30,8 +39,6 @@ export function getAllowedHackathonStatusOptions(
       return ['completed', 'archived'];
     case 'cancelled':
       return ['cancelled', 'archived'];
-    case 'archived':
-      return ['archived'];
   }
 }
 
@@ -40,7 +47,7 @@ export function isHackathonJudgingLocked(
 ): boolean {
   return Boolean(
     hackathon &&
-      hackathon.status === 'completed' &&
+      (hackathon.status === 'completed' || hackathon.status === 'archived') &&
       hackathon.resultsPublished === true
   );
 }

@@ -249,9 +249,9 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
     expect(rulesText).toMatch(/function isValidTeamSubmissionLinkUpdate\(teamId, newData, oldData\)[\s\S]*existsAfter/);
   });
 
-  it('strictly locks judging, assignments, criteria, and organizer submission status mutations ONLY when hackathon.status == completed && hackathon.resultsPublished == true', () => {
+  it('strictly locks judging, assignments, criteria, and organizer submission status mutations ONLY when hackathon.status in [completed, archived] && hackathon.resultsPublished == true', () => {
     expect(rulesText).toMatch(
-      /function isHackathonJudgingClosed\(hack\)[\s\S]*hack\.status == 'completed' && hack\.resultsPublished == true/
+      /function isHackathonJudgingClosed\(hack\)[\s\S]*hack\.status in \['completed', 'archived'\] && hack\.resultsPublished == true/
     );
     expect(rulesText).toContain('function isHackathonOpenForJudging(hackathonId)');
     expect(rulesText).toContain('function isHackathonNotClosedIfExists(hackathonId)');
@@ -531,7 +531,25 @@ describe('Firestore Security Rules & Dirty Dozen Invariants', () => {
       /function canLogHackathonData\(data, h\)[\s\S]*\(h\.organizerId == request\.auth\.uid \|\| isAdmin\(\)\)[\s\S]*data\.action\.matches\('hackathon_\(created\|updated\)_' \+ h\.status\)/
     );
     expect(rulesText).toMatch(
-      /col == 'hackathons' &&[\s\S]*act\.matches\('\^hackathon_\(created\|updated\)_\(draft\|published\|judging\|completed\)\$'\)[\s\S]*canLogHackathonTarget\(data\)/
+      /col == 'hackathons' &&[\s\S]*act\.matches\('\^hackathon_\(created\|updated\)_\(draft\|published\|judging\|completed\|cancelled\|archived\)\$'\)[\s\S]*canLogHackathonTarget\(data\)/
+    );
+    expect(rulesText).toMatch(
+      /existing\(\)\.status in \['completed', 'cancelled'\] && incoming\(\)\.status == 'archived'/
+    );
+  });
+
+  it('DEF-06: allows organizer owner or admin to archive completed+published hackathons atomically with aud_arch_ audit log while keeping all judging/results/fields immutable', () => {
+    expect(rulesText).toMatch(
+      /function isHackathonJudgingClosed\(hack\)[\s\S]*hack\.status in \['completed', 'archived'\] && hack\.resultsPublished == true/
+    );
+    expect(rulesText).toMatch(
+      /function hasValidArchiveAuditLogAfter\(auditData, hackId\)[\s\S]*auditData\.id == \('aud_arch_' \+ hackId\)[\s\S]*auditData\.action == 'hackathon_updated_archived'[\s\S]*auditData\.targetCollection == 'hackathons'[\s\S]*auditData\.hackathonId == hackId/
+    );
+    expect(rulesText).toMatch(
+      /function canArchivePublishedCompletedHackathon\(\)[\s\S]*old\.status == 'completed'[\s\S]*old\.resultsPublished == true[\s\S]*data\.status == 'archived'[\s\S]*data\.resultsPublished == true[\s\S]*changed\.hasOnly\(\['status', 'archivedAt', 'updatedAt'\]\)[\s\S]*existsAfter\(auditPath\)[\s\S]*hasValidArchiveAuditLogAfter\(getAfter\(auditPath\)\.data, hackathonId\)/
+    );
+    expect(rulesText).toMatch(
+      /function canLogPublishedArchiveTransition\(data\)[\s\S]*data\.action == 'hackathon_updated_archived'[\s\S]*data\.id == \('aud_arch_' \+ data\.targetId\)[\s\S]*pre\.data\.status == 'completed'[\s\S]*pre\.data\.resultsPublished == true/
     );
   });
 });
