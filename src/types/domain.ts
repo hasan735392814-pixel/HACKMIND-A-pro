@@ -46,7 +46,13 @@ export interface RubricCriterion {
 }
 
 export type HackathonMode = 'online' | 'in_person' | 'hybrid';
-export type HackathonStatus = 'draft' | 'published' | 'judging' | 'completed';
+export type HackathonStatus =
+  | 'draft'
+  | 'published'
+  | 'judging'
+  | 'completed'
+  | 'cancelled'
+  | 'archived';
 export type RegistrationApprovalMode = 'auto' | 'manual';
 
 export interface Hackathon {
@@ -63,6 +69,19 @@ export interface Hackathon {
   submissionDeadline: string;
   registrationDeadlineAt?: unknown;
   submissionDeadlineAt?: unknown;
+  allowLateSubmissions?: boolean;
+  lateSubmissionDeadline?: string;
+  lateSubmissionDeadlineAt?: unknown;
+  latePenaltyPercent?: number;
+  appealDeadline?: string;
+  appealDeadlineAt?: unknown;
+  maxParticipants?: number;
+  waitlistEnabled?: boolean;
+  approvedParticipantCount?: number;
+  waitlistCount?: number;
+  termsVersion?: string;
+  cancellationReason?: string;
+  archivedAt?: unknown;
   mode: HackathonMode;
   location: string;
   tracks: string[];
@@ -78,11 +97,19 @@ export interface Hackathon {
   registrationApprovalMode?: RegistrationApprovalMode;
   status: HackathonStatus;
   resultsPublished: boolean;
+  resultsRevision?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
-export type RegistrationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
+export type RegistrationStatus =
+  | 'pending'
+  | 'approved'
+  | 'waitlisted'
+  | 'rejected'
+  | 'withdrawn';
+
+export type AttendanceStatus = 'not_checked_in' | 'checked_in' | 'no_show';
 
 export interface HackathonRegistration {
   id: string;
@@ -94,6 +121,14 @@ export interface HackathonRegistration {
   preferredTrack: string;
   motivation: string;
   status: RegistrationStatus;
+  waitlistPosition?: number;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: unknown;
+  termsVersion?: string;
+  attendanceStatus?: AttendanceStatus;
+  checkedInAt?: unknown;
+  checkedInBy?: string;
+  promotedFromWaitlistAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -177,6 +212,37 @@ export interface Project {
 
 export type SubmissionStatus = 'draft' | 'submitted' | 'under_review' | 'evaluated';
 
+export interface SubmissionAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  storagePath: string;
+  downloadUrl: string;
+  uploadedBy: string;
+  uploadedAt?: unknown;
+}
+
+export interface SubmissionVersion {
+  id: string;
+  submissionId: string;
+  version: number;
+  title: string;
+  shortDescription?: string;
+  githubUrl?: string;
+  demoUrl?: string;
+  videoUrl?: string;
+  track?: string;
+  status: SubmissionStatus;
+  savedByUid?: string;
+  savedAt?: unknown;
+  editedBy?: string;
+  isLateSubmission?: boolean;
+  lateByMinutes?: number;
+  summary?: string;
+  createdAt?: unknown;
+}
+
 export interface ProjectSubmission {
   id: string;
   hackathonId: string;
@@ -197,9 +263,14 @@ export interface ProjectSubmission {
   demoUrl: string;
   videoUrl: string;
   screenshotUrls: string[];
+  attachments?: SubmissionAttachment[];
   track: string;
   assignedJudgeIds?: string[];
   status: SubmissionStatus;
+  version?: number;
+  isLateSubmission?: boolean;
+  lateByMinutes?: number;
+  appliedLatePenaltyPercent?: number;
   submittedAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -341,6 +412,10 @@ export interface HackathonResults {
   topRankings?: RankedSubmissionResult[];
   totalEntries?: number;
   rubricVersion?: number;
+  revisionNumber?: number;
+  errataNote?: string;
+  lastCorrectedAt?: unknown;
+  lastCorrectedBy?: string;
   computationMethod?: string;
   integrityHash?: string;
   serverVerificationToken?: string;
@@ -359,11 +434,17 @@ export interface AppNotification {
     | 'submission'
     | 'judge_assignment'
     | 'evaluation'
-    | 'results';
+    | 'results'
+    | 'certificate'
+    | 'prize'
+    | 'appeal'
+    | 'security'
+    | 'account';
   title: string;
   message: string;
   link: string;
   read: boolean;
+  essential?: boolean;
   createdAt?: unknown;
 }
 
@@ -405,5 +486,141 @@ export interface SponsorRecord {
   websiteUrl: string;
   notes: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type CertificateType = 'participant' | 'winner' | 'judge' | 'organizer';
+export type CertificateStatus = 'issued' | 'revoked' | 'reissued';
+
+export interface Certificate {
+  id: string;
+  hackathonId: string;
+  hackathonTitle: string;
+  organizerId: string;
+  recipientUid: string;
+  recipientName: string;
+  type: CertificateType;
+  rank?: number;
+  track?: string;
+  projectTitle?: string;
+  status: CertificateStatus;
+  revision: number;
+  verificationDigest: string;
+  issuedByUid: string;
+  issuedByName: string;
+  issuedAt?: unknown;
+  issuedAtIso: string;
+  revokedAt?: unknown;
+  revokedReason?: string;
+  reissuedFromId?: string;
+  updatedAt?: unknown;
+}
+
+export type PrizeType = 'cash' | 'non_cash' | 'credits' | 'mentorship';
+export type PrizeFulfillmentStatus =
+  | 'pending'
+  | 'contacted'
+  | 'in_progress'
+  | 'delivered'
+  | 'received'
+  | 'unclaimed';
+
+export interface Prize {
+  id: string;
+  hackathonId: string;
+  organizerId: string;
+  title: string;
+  description: string;
+  type: PrizeType;
+  valueDisplay: string;
+  cashAmount?: number;
+  currency?: string;
+  track?: string;
+  rankTarget?: number;
+  sponsorId?: string;
+  sponsorName?: string;
+  quantity: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PrizeAward {
+  id: string;
+  prizeId: string;
+  prizeTitle: string;
+  hackathonId: string;
+  organizerId: string;
+  sponsorId?: string;
+  sponsorUserId?: string;
+  submissionId: string;
+  teamId: string;
+  teamName: string;
+  recipientLeadUid: string;
+  recipientLeadName: string;
+  rank?: number;
+  status: PrizeFulfillmentStatus;
+  evidenceUrl?: string;
+  notes: string;
+  updatedByUid: string;
+  history: Array<{
+    status: PrizeFulfillmentStatus;
+    note: string;
+    actorUid: string;
+    atIso: string;
+  }>;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type AppealCategory =
+  | 'scoring'
+  | 'eligibility'
+  | 'coi'
+  | 'technical'
+  | 'rules'
+  | 'other';
+
+export type AppealStatus =
+  | 'submitted'
+  | 'assigned'
+  | 'under_review'
+  | 'resolved_upheld'
+  | 'resolved_dismissed'
+  | 'withdrawn';
+
+export interface Appeal {
+  id: string;
+  hackathonId: string;
+  organizerId: string;
+  submissionId?: string;
+  appellantUid: string;
+  appellantName: string;
+  category: AppealCategory;
+  title: string;
+  description: string;
+  evidenceUrls: string[];
+  status: AppealStatus;
+  reviewerUid?: string;
+  reviewerName?: string;
+  decisionSummary?: string;
+  decidedAtIso?: string;
+  history: Array<{
+    status: AppealStatus;
+    note: string;
+    actorUid: string;
+    atIso: string;
+  }>;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AccountDeletionRequest {
+  id: string;
+  userId: string;
+  userDisplayName: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'completed';
+  adminNotes?: string;
+  requestedAt?: unknown;
   updatedAt?: unknown;
 }

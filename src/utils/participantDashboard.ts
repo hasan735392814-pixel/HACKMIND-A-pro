@@ -11,6 +11,7 @@ export type FeaturedEventRegistrationState =
   | 'none'
   | 'pending'
   | 'approved'
+  | 'waitlisted'
   | 'rejected'
   | 'withdrawn'
   | 'unknown';

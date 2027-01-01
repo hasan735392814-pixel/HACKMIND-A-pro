@@ -35,6 +35,7 @@ import {
   revokeTeamJoinCode,
   rotateTeamJoinCode,
   saveProject,
+  transferTeamLeadership,
   updateTeamDetails,
   withdrawParticipantRegistration
 } from '../services/firebase/firestoreService';
@@ -531,6 +532,25 @@ function BuilderWorkspacePageInner() {
       setFeedback(locale === 'ar' ? 'تمت إزالة العضو من الفريق.' : 'Member removed from team.');
     } catch (err) {
       setErrorMsg(formatActionableError(err, 'Failed to remove team member'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTransferLeadership = async (tm: Team, newLeaderUid: string, newLeaderName: string) => {
+    if (!user || !emailVerified || tm.leaderId !== user.uid || newLeaderUid === tm.leaderId) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      await transferTeamLeadership(tm.id, newLeaderUid);
+      await loadWorkspace();
+      setFeedback(
+        locale === 'ar'
+          ? `تم نقل قيادة الفريق إلى ${newLeaderName}.`
+          : `Team leadership transferred to ${newLeaderName}.`
+      );
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to transfer team leadership'));
     } finally {
       setBusy(false);
     }
@@ -1241,22 +1261,33 @@ function BuilderWorkspacePageInner() {
                                 </span>
                                 <span className="text-[10px] text-[#64748B]">({m.roleInTeam})</span>
                                 {isLeader && m.uid !== tm.leaderId && (
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      setConfirmDeleteTarget({
-                                        type: 'remove_member',
-                                        team: tm,
-                                        memberUid: m.uid,
-                                        memberName: m.displayName
-                                      })
-                                    }
-                                    title={locale === 'ar' ? 'إزالة العضو' : 'Remove member'}
-                                    className="p-1 text-rose-600 hover:text-rose-500"
-                                  >
-                                    <UserMinus className="h-3.5 w-3.5" />
-                                  </button>
+                                  <div className="flex items-center gap-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleTransferLeadership(tm, m.uid, m.displayName)}
+                                      title={locale === 'ar' ? 'نقل القيادة' : 'Transfer leadership'}
+                                      className="p-1 text-[#2563EB] hover:text-[#1D4ED8]"
+                                    >
+                                      <Crown className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        setConfirmDeleteTarget({
+                                          type: 'remove_member',
+                                          team: tm,
+                                          memberUid: m.uid,
+                                          memberName: m.displayName
+                                        })
+                                      }
+                                      title={locale === 'ar' ? 'إزالة العضو' : 'Remove member'}
+                                      className="p-1 text-rose-600 hover:text-rose-500"
+                                    >
+                                      <UserMinus className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             ))

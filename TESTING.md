@@ -13,8 +13,9 @@ The project uses Vitest and includes:
 - `tests/integration/unifiedJudgingRemediation.test.tsx`: judging workflow integration and alignment of the organizer's canonical default rubric with V2 criteria.
 - `tests/unit/firestoreWorkflowFirstTimeGet.test.ts`: Firestore workflow behavior including normalized evaluation criterion subcollection writes and evaluation state transitions.
 - `tests/unit/judgingClosureLock.test.ts`: strict `AND` (`status === 'completed' && resultsPublished === true`) judging & assignment closure lock across all 7 hackathon states.
+- `tests/unit/registrationCapacityAndHistory.test.tsx`: authoritative server registration/capacity/waitlist outcomes and error mapping on `HackathonDetailPage`, read-only chronological version history (safe HTTPS links, empty/error states, no restore control, no internal UID exposure) on `SubmissionsPage`, and waitlist promotion + attendance check-in controls on `OrganizerStudioPage`.
 - `tests/security/firestoreRulesSpec.test.ts`: static/specification checks for rule coverage and security invariants, including normalized evaluation subcollection rules and judging closure locks.
-- `tests/security/firestoreRules.emulator.test.ts`: Firestore Emulator security/workflow tests. The suite imports shared/legacy judging helpers for score and migration-related assertions; this does not mean V2 writes use the legacy inline storage format.
+- `tests/security/firestoreRules.emulator.test.ts`: Firestore Emulator security/workflow tests across all 5 roles (`participant`, `organizer`, `judge`, `sponsor`, `admin`), including extended coverage for `certificates`, `prizes`, `prizeAwards`, `appeals`, `accountDeletionRequests`, and `submissions/{submissionId}/versions`. The suite imports shared/legacy judging helpers for score and migration-related assertions; this does not mean V2 writes use the legacy inline storage format.
 
 ## Verification commands
 

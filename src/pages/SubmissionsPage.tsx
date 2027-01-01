@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { FolderGit2, Plus, Send } from 'lucide-react';
+import { ExternalLink, FolderGit2, History, Plus, Send } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   createNotification,
   listPublishedHackathons,
+  listSubmissionVersions,
   listUserProjects,
   listUserSubmissions,
   listUserTeams,
   saveSubmission
 } from '../services/firebase/firestoreService';
-import type { Hackathon, Project, ProjectSubmission, Team } from '../types/domain';
+import type {
+  Hackathon,
+  Project,
+  ProjectSubmission,
+  SubmissionVersion,
+  Team
+} from '../types/domain';
 import {
   generateFirestoreId,
   isDeadlinePassed,
@@ -53,6 +60,38 @@ function getSubmissionDraftKey(projectId: string): string {
   return projectId ? `submission_form_${projectId}` : 'submission_form_unselected';
 }
 
+function getSafeExternalUrl(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatVersionTimestamp(value: unknown, locale: 'en' | 'ar'): string {
+  if (!value) return locale === 'ar' ? 'غير متاح' : 'Unavailable';
+  let date: Date | null = null;
+  if (typeof value === 'object' && value !== null && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+    date = (value as { toDate: () => Date }).toDate();
+  } else if (typeof value === 'object' && value !== null && 'seconds' in value && typeof (value as { seconds: number }).seconds === 'number') {
+    date = new Date((value as { seconds: number }).seconds * 1000);
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) date = parsed;
+  }
+  if (!date || Number.isNaN(date.getTime())) {
+    return locale === 'ar' ? 'غير متاح' : 'Unavailable';
+  }
+  return date.toLocaleString(locale === 'ar' ? 'ar' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+}
+
 export function SubmissionsPage() {
   const { user } = useAuth();
   return <SubmissionsPageInner key={user?.uid || 'anon'} />;
@@ -90,6 +129,12 @@ function SubmissionsPageInner() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [versionHistory, setVersionHistory] = useState<SubmissionVersion[]>([]);
+  const [historyForSubId, setHistoryForSubId] = useState<string | null>(null);
 
   const selectedProjectIdRef = useRef('');
   const hydratedDraftScopeRef = useRef<string | null>(null);
@@ -274,12 +319,51 @@ function SubmissionsPageInner() {
     setTrack(sub.track);
     setErrorMsg('');
     setFeedback('');
+    if (historyForSubId !== sub.id) {
+      setHistoryOpen(false);
+      setHistoryError('');
+      setVersionHistory([]);
+      setHistoryForSubId(null);
+    }
+  };
+
+  const handleToggleVersionHistory = async (submissionId: string) => {
+    if (!user || !submissionId) return;
+    if (historyOpen && historyForSubId === submissionId) {
+      setHistoryOpen(false);
+      return;
+    }
+    setHistoryOpen(true);
+    setHistoryForSubId(submissionId);
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const items = await listSubmissionVersions(submissionId);
+      const sorted = [...items].sort((a, b) => (b.version || 0) - (a.version || 0));
+      setVersionHistory(sorted);
+    } catch (err) {
+      setVersionHistory([]);
+      setHistoryError(
+        formatActionableError(
+          err,
+          locale === 'ar'
+            ? 'تعذر تحميل سجل الإصدارات لهذا التسليم.'
+            : 'Unable to load version history for this submission.'
+        )
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const resetForNewSubmission = () => {
     setEditingSub(null);
     setErrorMsg('');
     setFeedback('');
+    setHistoryOpen(false);
+    setHistoryError('');
+    setVersionHistory([]);
+    setHistoryForSubId(null);
     const p = projects.find((x) => x.id === selectedProjectId) || projects[0];
     if (p) {
       selectedProjectIdRef.current = p.id;
@@ -845,6 +929,149 @@ function SubmissionsPageInner() {
             </button>
           </div>
         </form>
+
+        {editingSub && (
+          <section
+            aria-label={locale === 'ar' ? 'سجل إصدارات التسليم' : 'Submission version history'}
+            className={`lg:col-span-12 ${CARD_CLS} p-5 sm:p-6 space-y-4`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2 className="font-display text-base font-semibold text-[#0F172A] flex items-center gap-2">
+                  <History className="h-4 w-4 text-[#2563EB]" />
+                  <span>{locale === 'ar' ? 'سجل الإصدارات (للقراءة فقط)' : 'Version History (Read-Only)'}</span>
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  {locale === 'ar'
+                    ? 'عرض زمني من الأحدث إلى الأقدم للنسخ المحفوظة من هذا التسليم.'
+                    : 'Chronological snapshots (newest first) saved for this submission.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleToggleVersionHistory(editingSub.id)}
+                disabled={historyLoading}
+                className={BTN_SECONDARY_CLS}
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>
+                  {historyOpen && historyForSubId === editingSub.id
+                    ? locale === 'ar'
+                      ? 'إخفاء السجل'
+                      : 'Hide Version History'
+                    : locale === 'ar'
+                      ? 'عرض سجل الإصدارات'
+                      : 'View Version History'}
+                </span>
+              </button>
+            </div>
+
+            {historyOpen && historyForSubId === editingSub.id && (
+              <>
+                {historyLoading ? (
+                  <p className="text-xs text-[#64748B]">
+                    {locale === 'ar' ? 'جارٍ تحميل سجل الإصدارات...' : 'Loading version history...'}
+                  </p>
+                ) : historyError ? (
+                  <StatusAlert tone="error">{historyError}</StatusAlert>
+                ) : versionHistory.length === 0 ? (
+                  <EmptyStateCard
+                    icon={<History className="h-5 w-5" />}
+                    title={locale === 'ar' ? 'لا توجد إصدارات محفوظة بعد' : 'No saved versions yet'}
+                    description={
+                      locale === 'ar'
+                        ? 'ستظهر اللقطات الزمنية هنا بعد حفظ مسودة أو تسليم المشروع.'
+                        : 'Read-only version snapshots will appear here after saving a draft or submitting.'
+                    }
+                  />
+                ) : (
+                  <ol className="space-y-3">
+                    {versionHistory.map((ver) => {
+                      const safeGithub = getSafeExternalUrl(ver.githubUrl);
+                      const safeDemo = getSafeExternalUrl(ver.demoUrl);
+                      const safeVideo = getSafeExternalUrl(ver.videoUrl);
+                      return (
+                        <li
+                          key={ver.id || `${ver.submissionId}_v${ver.version}`}
+                          className="rounded-2xl border border-[#DBEAFE] bg-[#F8FAFC]/80 p-4 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-[#2563EB]">
+                                v{ver.version}
+                              </span>
+                              <span className="text-sm font-semibold text-[#0F172A]">
+                                {ver.title}
+                              </span>
+                              <StatusChip tone={ver.status === 'submitted' ? 'accent' : 'neutral'}>
+                                {formatSubmissionStatus(ver.status, locale)}
+                              </StatusChip>
+                              {ver.isLateSubmission && (
+                                <StatusChip tone="warning">
+                                  {locale === 'ar' ? 'تسليم متأخر' : 'Late'}
+                                </StatusChip>
+                              )}
+                            </div>
+                            <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
+                              {formatVersionTimestamp(ver.savedAt, locale)}
+                            </span>
+                          </div>
+                          {ver.track && (
+                            <div className="text-[11px] text-[#475569]">
+                              {locale === 'ar' ? 'المسار:' : 'Track:'} {ver.track}
+                            </div>
+                          )}
+                          {ver.shortDescription && (
+                            <p className="text-xs text-[#334155] leading-relaxed">
+                              {ver.shortDescription}
+                            </p>
+                          )}
+                          {(safeGithub || safeDemo || safeVideo) && (
+                            <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
+                              {safeGithub && (
+                                <a
+                                  href={safeGithub}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-[#2563EB] hover:underline"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>GitHub</span>
+                                </a>
+                              )}
+                              {safeDemo && (
+                                <a
+                                  href={safeDemo}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-[#2563EB] hover:underline"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>{locale === 'ar' ? 'العرض المباشر' : 'Live Demo'}</span>
+                                </a>
+                              )}
+                              {safeVideo && (
+                                <a
+                                  href={safeVideo}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-[#2563EB] hover:underline"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>{locale === 'ar' ? 'فيديو العرض' : 'Video'}</span>
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

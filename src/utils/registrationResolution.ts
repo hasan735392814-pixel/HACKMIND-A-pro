@@ -1,8 +1,9 @@
 import type { AuditLogEntry, HackathonRegistration, RegistrationStatus } from '../types/domain';
 
 const STATUS_PRIORITY: Record<RegistrationStatus, number> = {
-  approved: 4,
-  pending: 3,
+  approved: 5,
+  pending: 4,
+  waitlisted: 3,
   rejected: 2,
   withdrawn: 1
 };
@@ -10,6 +11,7 @@ const STATUS_PRIORITY: Record<RegistrationStatus, number> = {
 const VALID_REGISTRATION_STATUSES = new Set<RegistrationStatus>([
   'pending',
   'approved',
+  'waitlisted',
   'rejected',
   'withdrawn'
 ]);

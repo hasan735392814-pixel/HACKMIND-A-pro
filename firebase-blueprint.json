@@ -83,7 +83,7 @@
         "rubricLocked": { "type": "boolean" },
         "maxTeamSize": { "type": "integer" },
         "registrationApprovalMode": { "type": "string", "enum": ["auto", "manual"] },
-        "status": { "type": "string", "enum": ["draft", "published", "judging", "completed"] },
+        "status": { "type": "string", "enum": ["draft", "published", "judging", "completed", "cancelled", "archived"] },
         "resultsPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -103,7 +103,7 @@
         "userTitle": { "type": "string", "maxLength": 100 },
         "preferredTrack": { "type": "string", "maxLength": 100 },
         "motivation": { "type": "string", "maxLength": 1500 },
-        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "withdrawn"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "waitlisted", "rejected", "withdrawn"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -483,6 +483,75 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "hackathonId", "organizerId", "sponsorUserId", "organizationName", "tier", "status", "createdAt", "updatedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Server-issued verifiable digital certificate with SHA-256 integrity digest.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["participant", "winner", "judge", "organizer"] },
+        "status": { "type": "string", "enum": ["issued", "revoked", "reissued"] },
+        "verificationDigest": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["id", "hackathonId", "organizerId", "recipientUid", "recipientName", "type", "status", "verificationDigest"]
+    },
+    "Prize": {
+      "title": "Prize",
+      "description": "Hackathon prize definition configured by organizer or admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["cash", "non_cash", "credits", "mentorship"] },
+        "valueLabel": { "type": "string", "minLength": 1, "maxLength": 80 }
+      },
+      "required": ["id", "hackathonId", "organizerId", "title", "type", "valueLabel"]
+    },
+    "PrizeAward": {
+      "title": "PrizeAward",
+      "description": "Winner assignment and fulfillment lifecycle tracking record for a prize.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "prizeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "contacted", "in_progress", "delivered", "received", "unclaimed"] }
+      },
+      "required": ["id", "prizeId", "hackathonId", "organizerId", "recipientUid", "status"]
+    },
+    "Appeal": {
+      "title": "Appeal",
+      "description": "Participant dispute or appeal record reviewed independently.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hackathonId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appellantUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["scoring", "eligibility", "coi", "technical", "rules", "other"] },
+        "status": { "type": "string", "enum": ["submitted", "assigned", "under_review", "resolved_upheld", "resolved_dismissed", "withdrawn"] }
+      },
+      "required": ["id", "hackathonId", "organizerId", "appellantUid", "category", "status"]
+    },
+    "AccountDeletionRequest": {
+      "title": "AccountDeletionRequest",
+      "description": "Auditable user account deletion request preserving judging/audit integrity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed", "cancelled"] }
+      },
+      "required": ["id", "userId", "status"]
     }
   },
   "firestore": {
@@ -581,6 +650,26 @@
     "/sponsors/{sponsorId}": {
       "schema": { "$ref": "#/entities/Sponsor" },
       "description": "Sponsor partnerships linked to hackathons."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Server-issued verifiable digital certificates."
+    },
+    "/prizes/{prizeId}": {
+      "schema": { "$ref": "#/entities/Prize" },
+      "description": "Hackathon prize definitions."
+    },
+    "/prizeAwards/{awardId}": {
+      "schema": { "$ref": "#/entities/PrizeAward" },
+      "description": "Winner prize assignments and fulfillment tracking."
+    },
+    "/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/Appeal" },
+      "description": "Independent participant appeals and dispute records."
+    },
+    "/accountDeletionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccountDeletionRequest" },
+      "description": "Auditable user account deletion requests."
     }
   }
 }

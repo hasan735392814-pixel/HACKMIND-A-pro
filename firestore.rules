@@ -618,6 +618,10 @@ service cloud.firestore {
           'id', 'organizerId', 'organizerName', 'title', 'tagline', 'description',
           'coverImageUrl', 'startDate', 'endDate', 'registrationDeadline',
           'submissionDeadline', 'registrationDeadlineAt', 'submissionDeadlineAt',
+          'allowLateSubmissions', 'lateSubmissionDeadline', 'lateSubmissionDeadlineAt',
+          'latePenaltyPercent', 'appealDeadline', 'appealDeadlineAt',
+          'maxParticipants', 'waitlistEnabled', 'approvedParticipantCount', 'waitlistCount',
+          'termsVersion', 'cancellationReason', 'archivedAt', 'resultsRevision',
           'mode', 'location', 'tracks', 'technologies',
           'eligibility', 'rules', 'prizes', 'sponsors', 'rubric',
           'rubricVersion', 'rubricLocked',
@@ -634,6 +638,20 @@ service cloud.firestore {
         && (!('submissionDeadline' in data) || isStrMaxLen(data.submissionDeadline, 40))
         && (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp)
         && (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp)
+        && (!('allowLateSubmissions' in data) || data.allowLateSubmissions is bool)
+        && (!('lateSubmissionDeadline' in data) || isStrMaxLen(data.lateSubmissionDeadline, 40))
+        && (!('lateSubmissionDeadlineAt' in data) || data.lateSubmissionDeadlineAt is timestamp)
+        && (!('latePenaltyPercent' in data) || isNumRange(data.latePenaltyPercent, 0, 100))
+        && (!('appealDeadline' in data) || isStrMaxLen(data.appealDeadline, 40))
+        && (!('appealDeadlineAt' in data) || data.appealDeadlineAt is timestamp)
+        && (!('maxParticipants' in data) || isNumRange(data.maxParticipants, 0, 100000))
+        && (!('waitlistEnabled' in data) || data.waitlistEnabled is bool)
+        && (!('approvedParticipantCount' in data) || isNumRange(data.approvedParticipantCount, 0, 100000))
+        && (!('waitlistCount' in data) || isNumRange(data.waitlistCount, 0, 100000))
+        && (!('termsVersion' in data) || isStrMaxLen(data.termsVersion, 40))
+        && (!('cancellationReason' in data) || isStrMaxLen(data.cancellationReason, 1000))
+        && (!('archivedAt' in data) || data.archivedAt is timestamp)
+        && (!('resultsRevision' in data) || isNumRange(data.resultsRevision, 0, 1000))
         && data.mode in ['online', 'in_person', 'hybrid']
         && (!('location' in data) || isStrMaxLen(data.location, 200))
         && (!('tracks' in data) || isValidStringList15(data.tracks, 80))
@@ -646,7 +664,7 @@ service cloud.firestore {
         && (!('rubricLocked' in data) || data.rubricLocked is bool)
         && data.maxTeamSize is number && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
         && (!('registrationApprovalMode' in data) || data.registrationApprovalMode in ['auto', 'manual'])
-        && data.status in ['draft', 'published', 'judging', 'completed']
+        && data.status in ['draft', 'published', 'judging', 'completed', 'cancelled', 'archived']
         && data.resultsPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -660,7 +678,10 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'hackathonId', 'organizerId', 'userId', 'userName', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'hackathonId', 'organizerId', 'userId', 'userName',
-          'userTitle', 'preferredTrack', 'motivation', 'status', 'createdAt', 'updatedAt'
+          'userTitle', 'preferredTrack', 'motivation', 'status',
+          'waitlistPosition', 'termsAccepted', 'termsAcceptedAt', 'termsVersion',
+          'attendanceStatus', 'checkedInAt', 'checkedInBy', 'promotedFromWaitlistAt',
+          'createdAt', 'updatedAt'
         ])
         && isValidCompositeId(data.id)
         && isValidId(data.hackathonId)
@@ -670,7 +691,15 @@ service cloud.firestore {
         && isStrMaxLen(data.get('userTitle', ''), 100)
         && isStrMaxLen(data.get('preferredTrack', ''), 100)
         && isStrMaxLen(data.get('motivation', ''), 1500)
-        && data.status in ['pending', 'approved', 'rejected', 'withdrawn']
+        && data.status in ['pending', 'approved', 'waitlisted', 'rejected', 'withdrawn']
+        && (!('waitlistPosition' in data) || isNumRange(data.waitlistPosition, 1, 100000))
+        && (!('termsAccepted' in data) || data.termsAccepted is bool)
+        && (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp)
+        && (!('termsVersion' in data) || isStrMaxLen(data.termsVersion, 40))
+        && (!('attendanceStatus' in data) || data.attendanceStatus in ['not_checked_in', 'checked_in', 'no_show'])
+        && (!('checkedInAt' in data) || data.checkedInAt is timestamp)
+        && (!('checkedInBy' in data) || isValidId(data.checkedInBy))
+        && (!('promotedFromWaitlistAt' in data) || data.promotedFromWaitlistAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -757,6 +786,7 @@ service cloud.firestore {
           'ownerId', 'memberIds', 'memberNames', 'title', 'shortDescription',
           'fullDescription', 'problemStatement', 'proposedSolution', 'technologies',
           'githubUrl', 'demoUrl', 'videoUrl', 'screenshotUrls', 'track',
+          'attachments', 'version', 'isLateSubmission', 'lateByMinutes', 'appliedLatePenaltyPercent',
           'assignedJudgeIds', 'status', 'submittedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -779,6 +809,11 @@ service cloud.firestore {
         && isValidHttpUrlMaxLen(data.get('videoUrl', ''), 300)
         && (!('screenshotUrls' in data) || isValidHttpUrlListValue(data.screenshotUrls))
         && (data.get('track', '') + '').size() <= 100
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 10))
+        && (!('version' in data) || isNumRange(data.version, 1, 1000))
+        && (!('isLateSubmission' in data) || data.isLateSubmission is bool)
+        && (!('lateByMinutes' in data) || isNumRange(data.lateByMinutes, 0, 100000))
+        && (!('appliedLatePenaltyPercent' in data) || isNumRange(data.appliedLatePenaltyPercent, 0, 100))
         && (!('assignedJudgeIds' in data) || isValidIdList20(data.assignedJudgeIds))
         && data.status in ['draft', 'submitted', 'under_review', 'evaluated']
         && (!('submittedAt' in data) || data.submittedAt is timestamp)
@@ -1041,14 +1076,18 @@ service cloud.firestore {
 
     function isValidNotification(data) {
       return data.keys().hasAll(['id', 'userId', 'type', 'title', 'message', 'read', 'createdAt'])
-        && data.keys().hasOnly(['id', 'userId', 'type', 'title', 'message', 'link', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'type', 'title', 'message', 'link', 'read', 'essential', 'createdAt'])
         && isValidId(data.id)
         && isValidId(data.userId)
-        && data.type in ['registration', 'team_invitation', 'team_accepted', 'deadline', 'submission', 'judge_assignment', 'evaluation', 'results']
+        && data.type in [
+          'registration', 'team_invitation', 'team_accepted', 'deadline', 'submission',
+          'judge_assignment', 'evaluation', 'results', 'certificate', 'prize', 'appeal', 'security', 'account'
+        ]
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
         && (!('link' in data) || isValidInternalLink(data.link))
         && data.read is bool
+        && (!('essential' in data) || data.essential is bool)
         && data.createdAt is timestamp;
     }
 
@@ -1240,13 +1279,18 @@ service cloud.firestore {
               incoming().status == existing().status ||
               (existing().status == 'draft' && incoming().status == 'published') ||
               (existing().status in ['draft', 'published'] && incoming().status == 'judging') ||
-              (existing().status in ['published', 'judging'] && incoming().status == 'completed')
+              (existing().status in ['published', 'judging'] && incoming().status == 'completed') ||
+              (existing().status in ['draft', 'published'] && incoming().status == 'cancelled') ||
+              (existing().status in ['completed', 'cancelled'] && incoming().status == 'archived')
             ) &&
             incoming().resultsPublished == false &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'tagline', 'description', 'coverImageUrl',
               'startDate', 'endDate', 'registrationDeadline', 'submissionDeadline',
               'registrationDeadlineAt', 'submissionDeadlineAt',
+              'allowLateSubmissions', 'lateSubmissionDeadline', 'lateSubmissionDeadlineAt',
+              'latePenaltyPercent', 'appealDeadline', 'appealDeadlineAt',
+              'maxParticipants', 'waitlistEnabled', 'termsVersion', 'cancellationReason',
               'mode', 'location', 'tracks', 'technologies', 'eligibility', 'rules',
               'prizes', 'sponsors', 'rubric', 'rubricVersion', 'rubricLocked',
               'maxTeamSize', 'registrationApprovalMode',
@@ -1614,7 +1658,15 @@ service cloud.firestore {
         && newData.id == oldData.id
         && newData.hackathonId == oldData.hackathonId
         && newData.organizerId == oldData.organizerId
-        && newData.leaderId == oldData.leaderId
+        && (
+          newData.leaderId == oldData.leaderId ||
+          (
+            changed.hasOnly(['leaderId', 'updatedAt']) &&
+            oldData.leaderId == request.auth.uid &&
+            newData.leaderId in oldData.memberIds &&
+            newData.memberIds == oldData.memberIds
+          )
+        )
         && newData.createdAt == oldData.createdAt
         && newData.updatedAt == request.time
         && isHackathonNotClosedIfExists(oldData.hackathonId)
@@ -1631,7 +1683,10 @@ service cloud.firestore {
               canAdminUpdateTeam(teamId, newData, oldData, changed) ||
               (
                 oldData.leaderId == request.auth.uid && (
-                  changed.hasOnly(['name', 'description', 'lookingForRoles', 'track', 'status', 'updatedAt']) ? (
+                  changed.hasOnly(['leaderId', 'updatedAt']) ? (
+                    newData.leaderId in oldData.memberIds &&
+                    newData.leaderId != oldData.leaderId
+                  ) : changed.hasOnly(['name', 'description', 'lookingForRoles', 'track', 'status', 'updatedAt']) ? (
                     newData.status == oldData.status ||
                     (oldData.status == 'forming' && newData.status in ['locked', 'submitted']) ||
                     (oldData.status == 'locked' && newData.status == 'submitted')
@@ -2403,11 +2458,17 @@ service cloud.firestore {
       }
 
       function isSubmissionHackathonOpenData(hackId, data) {
-        return data.status == 'published' &&
+        return data.status == 'published' && (
           (
-            !('submissionDeadlineAt' in data) ||
+            ('submissionDeadlineAt' in data) &&
             request.time <= get(/databases/$(database)/documents/hackathons/$(hackId)).data.submissionDeadlineAt
-          );
+          ) ||
+          (
+            data.get('allowLateSubmissions', false) == true &&
+            ('lateSubmissionDeadlineAt' in data) &&
+            request.time <= get(/databases/$(database)/documents/hackathons/$(hackId)).data.lateSubmissionDeadlineAt
+          )
+        );
       }
 
       function isSubmissionHackathonOpen(hackId) {
@@ -2552,7 +2613,9 @@ service cloud.firestore {
               changed.hasOnly([
                 'title', 'shortDescription', 'fullDescription', 'problemStatement',
                 'proposedSolution', 'technologies', 'githubUrl', 'demoUrl',
-                'videoUrl', 'screenshotUrls', 'track', 'status', 'submittedAt', 'updatedAt'
+                'videoUrl', 'screenshotUrls', 'track', 'attachments',
+                'version', 'isLateSubmission', 'lateByMinutes', 'appliedLatePenaltyPercent',
+                'status', 'submittedAt', 'updatedAt'
               ]) &&
               isValidSubmission(newData) &&
               isDocMember(/databases/$(database)/documents/teams/$(oldData.teamId), uid) &&
@@ -2603,6 +2666,45 @@ service cloud.firestore {
           !existsAfter(/databases/$(database)/documents/teams/$(existing().teamId)) ||
           !(submissionId in getAfter(/databases/$(database)/documents/teams/$(existing().teamId)).data.get('linkedSubmissionIds', []))
         );
+
+      match /versions/{versionId} {
+        allow get, list: if isValidId(submissionId) && isValidId(versionId) && isSignedIn() && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
+              request.auth.uid in get(/databases/$(database)/documents/submissions/$(submissionId)).data.memberIds ||
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.organizerId == request.auth.uid
+            )
+          )
+        );
+        allow create: if isValidId(submissionId)
+          && isValidId(versionId)
+          && isVerifiedUser()
+          && incoming().keys().hasAll([
+            'id', 'submissionId', 'version', 'title', 'status', 'savedByUid', 'savedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'submissionId', 'version', 'title', 'shortDescription',
+            'githubUrl', 'demoUrl', 'videoUrl', 'track', 'status',
+            'isLateSubmission', 'savedByUid', 'savedAt'
+          ])
+          && incoming().id == versionId
+          && incoming().savedByUid == request.auth.uid
+          && incoming().submissionId == submissionId
+          && isNumRange(incoming().version, 1, 10000)
+          && isStrMaxLen(incoming().title, 140)
+          && isStrMaxLen(incoming().get('shortDescription', ''), 500)
+          && isStrMaxLen(incoming().get('githubUrl', ''), 400)
+          && isStrMaxLen(incoming().get('demoUrl', ''), 400)
+          && isStrMaxLen(incoming().get('videoUrl', ''), 400)
+          && isStrMaxLen(incoming().get('track', ''), 100)
+          && incoming().status in ['draft', 'submitted']
+          && (!('isLateSubmission' in incoming()) || incoming().isLateSubmission is bool)
+          && incoming().savedAt == request.time
+          && existsAfter(/databases/$(database)/documents/submissions/$(submissionId))
+          && request.auth.uid in getAfter(/databases/$(database)/documents/submissions/$(submissionId)).data.memberIds;
+        allow update, delete: if false;
+      }
     }
 
     // 9. Judge Assignments & Per-Submission Targets (/targets/{submissionId})
@@ -3583,6 +3685,233 @@ service cloud.firestore {
           isHackathonNotClosedIfExists(existing().hackathonId)
         )
       );
+    }
+
+    // 16. Certificates (Server-issued immutable records with verification digests; client read-only scoped)
+    match /certificates/{certificateId} {
+      allow get, list: if isSignedIn() && (
+        resource.data.recipientUid == request.auth.uid ||
+        resource.data.organizerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update, delete: if false;
+    }
+
+    // 17. Prizes (Organizer/Admin managed prize definitions)
+    match /prizes/{prizeId} {
+      function isValidPrize(data) {
+        return data.keys().hasAll([
+            'id', 'hackathonId', 'organizerId', 'title', 'type', 'valueDisplay', 'quantity', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'hackathonId', 'organizerId', 'sponsorId', 'sponsorName',
+            'title', 'description', 'type', 'valueDisplay', 'cashAmount', 'currency',
+            'rankTarget', 'track', 'quantity', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.hackathonId)
+          && isValidId(data.organizerId)
+          && (!('sponsorId' in data) || isValidId(data.sponsorId))
+          && isStrMaxLen(data.get('sponsorName', ''), 120)
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+          && isStrMaxLen(data.get('description', ''), 1500)
+          && data.type in ['cash', 'non_cash', 'credits', 'mentorship']
+          && data.valueDisplay is string && data.valueDisplay.size() >= 1 && data.valueDisplay.size() <= 80
+          && (!('cashAmount' in data) || isNumRange(data.cashAmount, 0, 100000000))
+          && isStrMaxLen(data.get('currency', ''), 10)
+          && (!('rankTarget' in data) || isNumRange(data.rankTarget, 1, 1000))
+          && isStrMaxLen(data.get('track', ''), 100)
+          && isNumRange(data.quantity, 1, 100)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(prizeId)
+        && isApprovedOrganizerOrAdmin()
+        && isValidPrize(incoming())
+        && incoming().id == prizeId
+        && (incoming().organizerId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(prizeId)
+        && isApprovedOrganizerOrAdmin()
+        && (existing().organizerId == request.auth.uid || isAdmin())
+        && isValidPrize(incoming())
+        && incoming().id == existing().id
+        && incoming().hackathonId == existing().hackathonId
+        && incoming().organizerId == existing().organizerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(prizeId)
+        && isApprovedOrganizerOrAdmin()
+        && (existing().organizerId == request.auth.uid || isAdmin());
+    }
+
+    // 18. Prize Awards & Fulfillment Tracking
+    match /prizeAwards/{awardId} {
+      function isValidPrizeAward(data) {
+        return data.keys().hasAll([
+            'id', 'prizeId', 'prizeTitle', 'hackathonId', 'organizerId',
+            'recipientLeadUid', 'recipientLeadName', 'status', 'history',
+            'updatedByUid', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'prizeId', 'prizeTitle', 'hackathonId', 'organizerId',
+            'sponsorId', 'sponsorUserId', 'submissionId', 'teamId', 'teamName',
+            'recipientLeadUid', 'recipientLeadName', 'rank', 'status',
+            'notes', 'evidenceUrl', 'updatedByUid', 'history', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.prizeId)
+          && isStrMaxLen(data.prizeTitle, 140)
+          && isValidId(data.hackathonId)
+          && isValidId(data.organizerId)
+          && (!('sponsorId' in data) || isValidId(data.sponsorId))
+          && (!('sponsorUserId' in data) || isValidId(data.sponsorUserId))
+          && isStrMaxLen(data.get('submissionId', ''), 128)
+          && isStrMaxLen(data.get('teamId', ''), 128)
+          && isStrMaxLen(data.get('teamName', ''), 100)
+          && isValidId(data.recipientLeadUid)
+          && data.recipientLeadName is string && data.recipientLeadName.size() >= 1 && data.recipientLeadName.size() <= 120
+          && (!('rank' in data) || isNumRange(data.rank, 1, 5000))
+          && data.status in ['pending', 'contacted', 'in_progress', 'delivered', 'received', 'unclaimed']
+          && isStrMaxLen(data.get('notes', ''), 1000)
+          && isValidHttpUrlMaxLen(data.get('evidenceUrl', ''), 400)
+          && isValidId(data.updatedByUid)
+          && data.history is list && data.history.size() <= 25
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isSignedIn() && (
+        resource.data.recipientLeadUid == request.auth.uid ||
+        resource.data.organizerId == request.auth.uid ||
+        resource.data.get('sponsorUserId', '') == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(awardId)
+        && isApprovedOrganizerOrAdmin()
+        && isValidPrizeAward(incoming())
+        && incoming().id == awardId
+        && (incoming().organizerId == request.auth.uid || isAdmin())
+        && incoming().status == 'pending'
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(awardId)
+        && isVerifiedUser()
+        && isValidPrizeAward(incoming())
+        && incoming().id == existing().id
+        && incoming().prizeId == existing().prizeId
+        && incoming().hackathonId == existing().hackathonId
+        && incoming().organizerId == existing().organizerId
+        && incoming().recipientLeadUid == existing().recipientLeadUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'notes', 'evidenceUrl', 'history', 'updatedByUid', 'updatedAt'
+        ])
+        && (
+          isAdmin() ||
+          (isApprovedOrganizerOrAdmin() && existing().organizerId == request.auth.uid) ||
+          (existing().get('sponsorUserId', '') == request.auth.uid && incoming().status in ['contacted', 'in_progress', 'delivered']) ||
+          (existing().recipientLeadUid == request.auth.uid && incoming().status == 'received')
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 19. Appeals & Disputes (Independent reviewer COI guard; never mutates results directly)
+    match /appeals/{appealId} {
+      function isValidAppealBase(data) {
+        return data.keys().hasAll([
+            'id', 'hackathonId', 'organizerId', 'appellantUid', 'appellantName',
+            'category', 'title', 'description', 'evidenceUrls', 'status', 'history',
+            'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'hackathonId', 'organizerId', 'submissionId',
+            'appellantUid', 'appellantName', 'category', 'title', 'description',
+            'evidenceUrls', 'status', 'reviewerUid', 'reviewerName',
+            'decisionSummary', 'decidedAtIso', 'history', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.hackathonId)
+          && isValidId(data.organizerId)
+          && (!('submissionId' in data) || isValidId(data.submissionId))
+          && isValidId(data.appellantUid)
+          && data.appellantName is string && data.appellantName.size() >= 1 && data.appellantName.size() <= 100
+          && data.category in ['scoring', 'eligibility', 'coi', 'technical', 'rules', 'other']
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+          && data.description is string && data.description.size() >= 1 && data.description.size() <= 4000
+          && data.evidenceUrls is list && data.evidenceUrls.size() <= 6
+          && data.status in ['submitted', 'assigned', 'under_review', 'resolved_upheld', 'resolved_dismissed', 'withdrawn']
+          && (!('reviewerUid' in data) || isValidId(data.reviewerUid))
+          && isStrMaxLen(data.get('reviewerName', ''), 100)
+          && isStrMaxLen(data.get('decisionSummary', ''), 2000)
+          && isStrMaxLen(data.get('decidedAtIso', ''), 40)
+          && data.history is list && data.history.size() <= 25
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isSignedIn() && (
+        resource.data.appellantUid == request.auth.uid ||
+        resource.data.organizerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(appealId)
+        && isVerifiedUser()
+        && isValidAppealBase(incoming())
+        && incoming().id == appealId
+        && incoming().appellantUid == request.auth.uid
+        && incoming().status == 'submitted'
+        && !('reviewerUid' in incoming())
+        && !('reviewerName' in incoming())
+        && !('decisionSummary' in incoming())
+        && !('decidedAtIso' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(appealId)
+        && isVerifiedUser()
+        && isValidAppealBase(incoming())
+        && incoming().id == existing().id
+        && incoming().hackathonId == existing().hackathonId
+        && incoming().organizerId == existing().organizerId
+        && incoming().appellantUid == existing().appellantUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin() &&
+            existing().appellantUid != request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewerUid', 'reviewerName', 'decisionSummary', 'decidedAtIso', 'history', 'updatedAt'
+            ])
+          ) ||
+          (
+            isApprovedOrganizerOrAdmin() &&
+            existing().organizerId == request.auth.uid &&
+            existing().appellantUid != request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewerUid', 'reviewerName', 'decisionSummary', 'decidedAtIso', 'history', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().appellantUid == request.auth.uid &&
+            existing().status in ['submitted', 'assigned', 'under_review'] &&
+            incoming().status == 'withdrawn' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'history', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 20. Account Deletion Requests (Server-created privacy workflow, admin read/review)
+    match /accountDeletionRequests/{requestId} {
+      allow get, list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update, delete: if false;
     }
   }
 }

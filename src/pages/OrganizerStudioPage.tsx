@@ -36,6 +36,7 @@ import {
   updateRegistrationStatus
 } from '../services/firebase/firestoreService';
 import { getAppCheckHeaderToken } from '../services/firebase/config';
+import { apiCheckInRegistration, apiPromoteWaitlist } from '../services/platform/platformApi';
 import { executeHybridInference } from '../services/hybridAI/inferenceManager';
 import { buildTaskPrompt } from '../services/hybridAI/promptRegistry';
 import type { HybridExecutionResult } from '../services/hybridAI/types';
@@ -96,6 +97,7 @@ import {
 import {
   formatAccountRole,
   formatAssignmentStatus,
+  formatAttendanceStatus,
   formatHackathonMode,
   formatHackathonStatus,
   formatRegistrationStatus,
@@ -1621,6 +1623,122 @@ export function OrganizerStudioPage() {
     }
   };
 
+  const handlePromoteWaitlist = async (targetHackathonId: string) => {
+    if (!user || !targetHackathonId || busy) return;
+    const targetHack = hackathons.find((h) => h.id === targetHackathonId);
+    if (!isAdmin && !targetHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون.'
+          : 'Unable to verify ownership of the selected hackathon.'
+      );
+      return;
+    }
+    const authz = authorizeResourceAction('registration:review', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: targetHack?.organizerId || '',
+      hackathonStatus: targetHack?.status,
+      resultsPublished: targetHack?.resultsPublished
+    });
+    if (!authz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? authz.reasonAr || 'غير مصرح.' : authz.reason || 'Unauthorized.'
+      );
+      return;
+    }
+    setBusy(true);
+    setErrorMsg('');
+    setFeedback('');
+    try {
+      const outcome = await apiPromoteWaitlist(targetHackathonId);
+      await loadAll();
+      if (outcome.promoted) {
+        setFeedback(
+          locale === 'ar'
+            ? 'تمت ترقية المشارك التالي من قائمة الانتظار إلى مقبول.'
+            : 'Promoted the next waitlisted participant to approved.'
+        );
+      } else {
+        setFeedback(
+          locale === 'ar'
+            ? 'لا يوجد مشاركون في قائمة الانتظار للترقية حالياً.'
+            : 'No waitlisted participants are currently eligible for promotion.'
+        );
+      }
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to promote waitlisted participant'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAttendanceUpdate = async (
+    reg: HackathonRegistration,
+    attendanceStatus: 'checked_in' | 'no_show' | 'not_checked_in'
+  ) => {
+    if (!user || busy) return;
+    if (reg.status !== 'approved') {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'يمكن تحديث الحضور للمشاركين المقبولين فقط.'
+          : 'Attendance can only be updated for approved participants.'
+      );
+      return;
+    }
+    const currentAttendance = reg.attendanceStatus || 'not_checked_in';
+    if (attendanceStatus === 'checked_in' && currentAttendance === 'checked_in') {
+      setFeedback(
+        locale === 'ar'
+          ? `${reg.userName} مسجَّل حضوره بالفعل.`
+          : `${reg.userName} is already checked in.`
+      );
+      return;
+    }
+    const regHack = hackathons.find((h) => h.id === reg.hackathonId);
+    if (!isAdmin && !regHack) {
+      setErrorMsg(
+        locale === 'ar'
+          ? 'تعذر التحقق من ملكية الهاكاثون المرتبط بهذا التسجيل.'
+          : 'Unable to verify ownership of the hackathon for this registration.'
+      );
+      return;
+    }
+    const authz = authorizeResourceAction('registration:review', {
+      actorUid: user.uid,
+      isAdmin,
+      approvedRole: profile?.approvedRole,
+      emailVerified,
+      organizerId: regHack?.organizerId || reg.organizerId,
+      hackathonStatus: regHack?.status,
+      resultsPublished: regHack?.resultsPublished
+    });
+    if (!authz.allowed) {
+      setErrorMsg(
+        locale === 'ar' ? authz.reasonAr || 'غير مصرح.' : authz.reason || 'Unauthorized.'
+      );
+      return;
+    }
+    setBusy(true);
+    setErrorMsg('');
+    setFeedback('');
+    try {
+      await apiCheckInRegistration({ registrationId: reg.id, attendanceStatus });
+      await loadAll();
+      setFeedback(
+        locale === 'ar'
+          ? `تم تحديث حالة حضور ${reg.userName} إلى "${formatAttendanceStatus(attendanceStatus, 'ar')}".`
+          : `Updated attendance for ${reg.userName} to "${formatAttendanceStatus(attendanceStatus, 'en')}".`
+      );
+    } catch (err) {
+      setErrorMsg(formatActionableError(err, 'Failed to update attendance status'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSponsorReview = async (
     sp: SponsorRecord,
     nextStatus: 'approved' | 'rejected'
@@ -2548,6 +2666,52 @@ export function OrganizerStudioPage() {
                 </select>
               )}
             </div>
+            {(() => {
+              const waitlistedByHack = new Map<string, number>();
+              for (const r of visibleRegistrations) {
+                if (r.status === 'waitlisted') {
+                  waitlistedByHack.set(r.hackathonId, (waitlistedByHack.get(r.hackathonId) || 0) + 1);
+                }
+              }
+              const targetPromoteHackId =
+                activeScopeHackathonId && (waitlistedByHack.get(activeScopeHackathonId) || 0) > 0
+                  ? activeScopeHackathonId
+                  : waitlistedByHack.size === 1
+                    ? Array.from(waitlistedByHack.keys())[0]
+                    : '';
+              const totalWaitlisted = Array.from(waitlistedByHack.values()).reduce((sum, n) => sum + n, 0);
+              if (totalWaitlisted === 0) return null;
+              const targetHackObj = targetPromoteHackId
+                ? hackathons.find((h) => h.id === targetPromoteHackId)
+                : undefined;
+              const targetClosed = isHackathonJudgingLocked(targetHackObj);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/70 px-4 py-3 text-xs">
+                  <div className="text-[#1E3A8A]">
+                    <span className="font-semibold">
+                      {locale === 'ar'
+                        ? `قائمة الانتظار: ${totalWaitlisted} مشارك`
+                        : `Waitlist Queue: ${totalWaitlisted} participant${totalWaitlisted === 1 ? '' : 's'}`}
+                    </span>
+                    {!targetPromoteHackId && (
+                      <span className="ms-2 text-[#475569]">
+                        {locale === 'ar'
+                          ? 'اختر هاكاثوناً محدداً من القائمة أعلاه للترقية.'
+                          : 'Select a specific hackathon above to promote from its waitlist.'}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !targetPromoteHackId || targetClosed || !isApprovedOrganizerOrAdmin}
+                    onClick={() => void handlePromoteWaitlist(targetPromoteHackId)}
+                    className="inline-flex min-h-[36px] items-center rounded-full border border-[#38BDF8]/50 bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE]/60 disabled:opacity-40 transition-colors"
+                  >
+                    {locale === 'ar' ? 'ترقية التالي من قائمة الانتظار' : 'Promote Next Waitlisted'}
+                  </button>
+                </div>
+              );
+            })()}
             {visibleRegistrations.length === 0 ? (
               <EmptyStateCard
                 icon={<Users className="h-5 w-5" />}
@@ -2567,6 +2731,7 @@ export function OrganizerStudioPage() {
                       <th className="py-2.5 text-start hidden md:table-cell">{locale === 'ar' ? 'الهاكاثون' : 'Hackathon'}</th>
                       <th className="py-2.5 text-start hidden lg:table-cell">{locale === 'ar' ? 'المسار' : 'Track'}</th>
                       <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-start hidden sm:table-cell">{locale === 'ar' ? 'الحضور' : 'Attendance'}</th>
                       <th className="py-2.5 text-end">{locale === 'ar' ? 'الإجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
@@ -2583,7 +2748,16 @@ export function OrganizerStudioPage() {
                             ? 'danger'
                             : reg.status === 'withdrawn'
                               ? 'neutral'
-                              : 'warning';
+                              : reg.status === 'waitlisted'
+                                ? 'accent'
+                                : 'warning';
+                      const attendance = reg.attendanceStatus || 'not_checked_in';
+                      const attendanceTone =
+                        attendance === 'checked_in'
+                          ? 'success'
+                          : attendance === 'no_show'
+                            ? 'danger'
+                            : 'neutral';
                       return (
                         <tr key={reg.id} className="border-b border-[#DBEAFE] last:border-b-0">
                           <td className="py-3">
@@ -2599,8 +2773,18 @@ export function OrganizerStudioPage() {
                             <div className="md:hidden text-[11px] text-[#64748B] mt-0.5">
                               {hackathonTitleById.get(reg.hackathonId) || reg.hackathonId} · {reg.preferredTrack}
                             </div>
-                            <div className="sm:hidden mt-1">
-                              <StatusChip tone={regTone}>{formatRegistrationStatus(reg.status, locale)}</StatusChip>
+                            <div className="sm:hidden mt-1 flex flex-wrap gap-1.5">
+                              <StatusChip tone={regTone}>
+                                {formatRegistrationStatus(reg.status, locale)}
+                                {reg.status === 'waitlisted' && reg.waitlistPosition
+                                  ? ` #${reg.waitlistPosition}`
+                                  : ''}
+                              </StatusChip>
+                              {reg.status === 'approved' && (
+                                <StatusChip tone={attendanceTone}>
+                                  {formatAttendanceStatus(attendance, locale)}
+                                </StatusChip>
+                              )}
                             </div>
                           </td>
                           <td className="py-3 hidden md:table-cell text-[#64748B]">
@@ -2608,10 +2792,54 @@ export function OrganizerStudioPage() {
                           </td>
                           <td className="py-3 hidden lg:table-cell text-[#64748B]">{reg.preferredTrack}</td>
                           <td className="py-3 hidden sm:table-cell">
-                            <StatusChip tone={regTone}>{formatRegistrationStatus(reg.status, locale)}</StatusChip>
+                            <StatusChip tone={regTone}>
+                              {formatRegistrationStatus(reg.status, locale)}
+                              {reg.status === 'waitlisted' && reg.waitlistPosition
+                                ? ` #${reg.waitlistPosition}`
+                                : ''}
+                            </StatusChip>
+                          </td>
+                          <td className="py-3 hidden sm:table-cell">
+                            {reg.status === 'approved' ? (
+                              <StatusChip tone={attendanceTone}>
+                                {formatAttendanceStatus(attendance, locale)}
+                              </StatusChip>
+                            ) : (
+                              <span className="text-[#94A3B8]">—</span>
+                            )}
                           </td>
                           <td className="py-3 text-end">
                             <div className="inline-flex flex-wrap justify-end gap-2">
+                              {reg.status === 'approved' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busy ||
+                                      regHackClosed ||
+                                      attendance === 'checked_in' ||
+                                      !isApprovedOrganizerOrAdmin
+                                    }
+                                    onClick={() => void handleAttendanceUpdate(reg, 'checked_in')}
+                                    className="inline-flex min-h-[36px] items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 transition-colors"
+                                  >
+                                    {locale === 'ar' ? 'تسجيل حضور' : 'Check In'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busy ||
+                                      regHackClosed ||
+                                      attendance === 'no_show' ||
+                                      !isApprovedOrganizerOrAdmin
+                                    }
+                                    onClick={() => void handleAttendanceUpdate(reg, 'no_show')}
+                                    className="inline-flex min-h-[36px] items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                                  >
+                                    {locale === 'ar' ? 'لم يحضر' : 'No Show'}
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
                                 disabled={busy || reg.status === 'withdrawn' || regHackClosed}

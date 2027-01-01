@@ -104,6 +104,25 @@ vi.mock('../../src/services/firebase/firestoreService', () => ({
   adminLoadPrivateEmailsByUids: vi.fn(async () => ({}))
 }));
 
+const mockPlatformApi = vi.hoisted(() => ({
+  apiRegisterWithCapacity: vi.fn()
+}));
+
+vi.mock('../../src/services/platform/platformApi', () => {
+  class PlatformApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+      super(message);
+      this.name = 'PlatformApiError';
+      this.status = status;
+    }
+  }
+  return {
+    PlatformApiError,
+    apiRegisterWithCapacity: mockPlatformApi.apiRegisterWithCapacity
+  };
+});
+
 import { RoleGuard } from '../../src/components/auth/RoleGuard';
 import { DashboardLayout } from '../../src/layouts/DashboardLayout';
 import { AdminConsolePage } from '../../src/pages/AdminConsolePage';
@@ -298,6 +317,13 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
       </MemoryRouter>
     );
 
+    mockPlatformApi.apiRegisterWithCapacity.mockResolvedValue({
+      ok: true,
+      registrationId: 'hack_detail_1_user_1',
+      status: 'approved',
+      remainingSlots: 10
+    });
+
     await waitFor(() => {
       const enabledBtn = screen.getByRole('button', {
         name: /Register for Hackathon/i
@@ -306,14 +332,14 @@ describe('RoleGuard, AdminConsolePage, and HackathonDetailPage workflows', () =>
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Register for Hackathon/i }));
+    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Confirm Registration/i }));
 
     await waitFor(() => {
-      expect(mockFirestore.registerForHackathon).toHaveBeenCalledWith(
+      expect(mockPlatformApi.apiRegisterWithCapacity).toHaveBeenCalledWith(
         expect.objectContaining({
           hackathonId: 'hack_detail_1',
-          organizerId: 'org_99',
-          userId: 'user_1'
+          termsAccepted: true
         })
       );
     });

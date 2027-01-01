@@ -58,6 +58,13 @@ import {
   type ResourceAction,
   type ResourceScopeContext
 } from '../auth/rbac';
+import {
+  parseStrictBoundaryDate,
+  validateHackathonDatesAndPolicy,
+  validateHackathonStatusTransition
+} from '../../utils/hackathonLifecycleValidation';
+import { checkSubmissionDeadlineWindow } from '../../utils/registrationCapacity';
+import { validateSubmissionLinks } from '../../utils/submissionSecurity';
 
 export { isHackathonJudgingLocked, setActorAuthorizationContext };
 
@@ -84,10 +91,13 @@ function normalizePageSize(pageSize?: number, maxLimit = ADMIN_QUERY_LIMIT): num
   return Math.min(maxLimit, Math.floor(pageSize));
 }
 import type {
+  AccountDeletionRequest,
   AccountRole,
   AIUsageRecord,
+  Appeal,
   AppNotification,
   AuditLogEntry,
+  Certificate,
   CriterionScore,
   Evaluation,
   Hackathon,
@@ -97,6 +107,8 @@ import type {
   JudgeAssignmentTarget,
   NormalizedEvaluationCriterionDoc,
   NormalizedHackathonResultEntry,
+  Prize,
+  PrizeAward,
   Project,
   ProjectSubmission,
   RankedSubmissionResult,
@@ -105,6 +117,7 @@ import type {
   SponsorRecord,
   SponsorStatus,
   SubmissionStatus,
+  SubmissionVersion,
   Team,
   TeamInvitation,
   TeamMemberRecord,
@@ -1015,10 +1028,8 @@ export async function getHackathonById(hackathonId: string): Promise<Hackathon |
 }
 
 function parseOptionalDeadlineTimestamp(isoDateOrDatetime: string): Timestamp | null {
-  const trimmed = isoDateOrDatetime.trim();
-  if (!trimmed) return null;
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) return null;
+  const parsed = parseStrictBoundaryDate(isoDateOrDatetime, 'end');
+  if (!parsed) return null;
   return Timestamp.fromDate(parsed);
 }
 
@@ -1030,6 +1041,23 @@ export async function saveHackathon(
   const path = `hackathons/${hackathon.id}`;
   const regAt = parseOptionalDeadlineTimestamp(hackathon.registrationDeadline || '');
   const subAt = parseOptionalDeadlineTimestamp(hackathon.submissionDeadline || '');
+  const lateSubAt = parseOptionalDeadlineTimestamp(hackathon.lateSubmissionDeadline || '');
+  const appealAt = parseOptionalDeadlineTimestamp(hackathon.appealDeadline || '');
+
+  const dateValidation = validateHackathonDatesAndPolicy({
+    status: hackathon.status,
+    startDate: hackathon.startDate,
+    endDate: hackathon.endDate,
+    registrationDeadline: hackathon.registrationDeadline,
+    submissionDeadline: hackathon.submissionDeadline,
+    allowLateSubmissions: hackathon.allowLateSubmissions,
+    lateSubmissionDeadline: hackathon.lateSubmissionDeadline,
+    latePenaltyPercent: hackathon.latePenaltyPercent,
+    appealDeadline: hackathon.appealDeadline
+  });
+  if (!dateValidation.valid) {
+    throw new Error(dateValidation.errors[0] || 'Invalid hackathon dates or policy configuration.');
+  }
 
   const rawRubric = Array.isArray(hackathon.rubric) ? hackathon.rubric : [];
   if (rawRubric.length > MAX_RUBRIC_CRITERIA) {
@@ -1078,6 +1106,30 @@ export async function saveHackathon(
     submissionDeadline: sanitizeString(hackathon.submissionDeadline || '', 40),
     ...(regAt ? { registrationDeadlineAt: regAt } : {}),
     ...(subAt ? { submissionDeadlineAt: subAt } : {}),
+    ...(typeof hackathon.allowLateSubmissions === 'boolean'
+      ? { allowLateSubmissions: hackathon.allowLateSubmissions }
+      : {}),
+    ...(hackathon.lateSubmissionDeadline
+      ? { lateSubmissionDeadline: sanitizeString(hackathon.lateSubmissionDeadline, 40) }
+      : {}),
+    ...(lateSubAt ? { lateSubmissionDeadlineAt: lateSubAt } : {}),
+    ...(typeof hackathon.latePenaltyPercent === 'number' && Number.isFinite(hackathon.latePenaltyPercent)
+      ? { latePenaltyPercent: Math.min(100, Math.max(0, Math.round(hackathon.latePenaltyPercent))) }
+      : {}),
+    ...(hackathon.appealDeadline
+      ? { appealDeadline: sanitizeString(hackathon.appealDeadline, 40) }
+      : {}),
+    ...(appealAt ? { appealDeadlineAt: appealAt } : {}),
+    ...(typeof hackathon.maxParticipants === 'number' && Number.isFinite(hackathon.maxParticipants)
+      ? { maxParticipants: Math.max(0, Math.floor(hackathon.maxParticipants)) }
+      : {}),
+    ...(typeof hackathon.waitlistEnabled === 'boolean'
+      ? { waitlistEnabled: hackathon.waitlistEnabled }
+      : {}),
+    ...(hackathon.termsVersion ? { termsVersion: sanitizeString(hackathon.termsVersion, 40) } : {}),
+    ...(hackathon.cancellationReason
+      ? { cancellationReason: sanitizeString(hackathon.cancellationReason, 1000) }
+      : {}),
     mode: hackathon.mode,
     location: sanitizeString(hackathon.location || '', 200),
     tracks: sanitizeStringArray(hackathon.tracks || [], 12, 80),
@@ -1116,6 +1168,17 @@ export async function saveHackathon(
       });
     }
     if (!effectiveIsNew && existingData) {
+      if (existingData.status && existingData.status !== payload.status) {
+        const trans = validateHackathonStatusTransition({
+          currentStatus: existingData.status,
+          nextStatus: payload.status,
+          isAdmin: actor.isAdmin,
+          resultsPublished: Boolean(existingData.resultsPublished)
+        });
+        if (!trans.allowed) {
+          throw new Error(trans.reason || 'Invalid hackathon status transition.');
+        }
+      }
       const existingRubricJson = JSON.stringify(
         (existingData.rubric || []).map((c) => ({
           id: c.id || '',
@@ -2188,6 +2251,7 @@ export async function createTeamWithLeader(
   if (!verification.approved || !verification.registrationId) {
     throw new Error(verification.reason);
   }
+  await assertUserNotInAnotherHackathonTeam(team.leaderId, team.hackathonId);
 
   const canonicalCompositeRegId = `${team.hackathonId}_${team.leaderId}`;
   const nonCompositeRegistrationField =
@@ -2480,6 +2544,7 @@ export async function joinTeamByCode(
     if (!verification.approved || !verification.registrationId) {
       throw new Error(verification.reason);
     }
+    await assertUserNotInAnotherHackathonTeam(userId, hackathonId, teamId);
 
     const canonicalCompositeRegId = `${hackathonId}_${userId}`;
     const nonCompositeRegistrationField =
@@ -2818,37 +2883,99 @@ export async function removeTeamMember(teamId: string, targetUid: string): Promi
       }))
     ];
 
-    const firstChunk = resourceUpdates.slice(0, 440);
-    const firstBatch = writeBatch(db);
-    firstBatch.update(doc(db, 'teams', teamId), {
+    if (resourceUpdates.length > 440) {
+      throw new Error(
+        `This team has ${resourceUpdates.length} linked projects/submissions, exceeding the safe single-batch atomic limit (440). Archive unused drafts or contact an administrator.`
+      );
+    }
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'teams', teamId), {
       memberIds: nextMemberIds,
       memberNames: nextMemberNames,
       updatedAt: serverTimestamp()
     });
-    firstBatch.delete(doc(db, 'teams', teamId, 'members', targetUid));
-    for (const u of firstChunk) {
-      firstBatch.update(doc(db, u.col, u.id), {
+    batch.delete(doc(db, 'teams', teamId, 'members', targetUid));
+    for (const u of resourceUpdates) {
+      batch.update(doc(db, u.col, u.id), {
         memberIds: nextMemberIds,
         memberNames: nextMemberNames,
         ownerId: u.ownerId,
         updatedAt: serverTimestamp()
       });
     }
-    await firstBatch.commit();
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
 
-    for (let i = 440; i < resourceUpdates.length; i += 440) {
-      const chunk = resourceUpdates.slice(i, i + 440);
-      const nextBatch = writeBatch(db);
-      for (const u of chunk) {
-        nextBatch.update(doc(db, u.col, u.id), {
-          memberIds: nextMemberIds,
-          memberNames: nextMemberNames,
-          ownerId: u.ownerId,
-          updatedAt: serverTimestamp()
-        });
-      }
-      await nextBatch.commit();
+async function assertUserNotInAnotherHackathonTeam(
+  userId: string,
+  hackathonId: string,
+  allowedTeamId?: string
+): Promise<void> {
+  if (!userId || !hackathonId) return;
+  const q = query(
+    collection(db, 'teams'),
+    where('memberIds', 'array-contains', userId),
+    limit(50)
+  );
+  let snap: Awaited<ReturnType<typeof getDocs>> | null;
+  try {
+    snap = (await getDocs(q)) ?? null;
+  } catch {
+    snap = null;
+  }
+  if (!snap || !Array.isArray(snap.docs)) return;
+  const conflict = snap.docs
+    .map((d) => d.data() as Partial<Team>)
+    .find(
+      (t) =>
+        t.hackathonId === hackathonId &&
+        (!allowedTeamId || t.id !== allowedTeamId)
+    );
+  if (conflict) {
+    throw new Error(
+      `You already belong to team "${conflict.name || conflict.id}" in this hackathon. Leave your existing team before joining or creating another one.`
+    );
+  }
+}
+
+export async function transferTeamLeadership(
+  teamId: string,
+  newLeaderId: string
+): Promise<void> {
+  const path = `teams/${teamId}`;
+  try {
+    const actor = await resolveActorRoleContext();
+    if (!actor.actorUid) {
+      throw new Error('Authentication required: sign in before transferring team leadership.');
     }
+    if (!newLeaderId || !newLeaderId.trim()) {
+      throw new Error('Please choose a valid team member to receive leadership.');
+    }
+    const teamRef = doc(db, 'teams', teamId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(teamRef);
+      if (!snap.exists()) {
+        throw new Error('Team not found.');
+      }
+      const team = snap.data() as Team;
+      if (!actor.isAdmin && team.leaderId !== actor.actorUid) {
+        throw new Error('Forbidden: only the current team leader can transfer leadership.');
+      }
+      if (newLeaderId === team.leaderId) {
+        throw new Error('This member is already the team leader.');
+      }
+      if (!Array.isArray(team.memberIds) || !team.memberIds.includes(newLeaderId)) {
+        throw new Error('Leadership can only be transferred to an existing member of this team.');
+      }
+      tx.update(teamRef, {
+        leaderId: newLeaderId,
+        updatedAt: serverTimestamp()
+      });
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -3089,6 +3216,48 @@ export async function sendTeamInvitation(
     expectedActorUid: inv.fromUserId,
     requireSelfWhenNonAdmin: inv.fromUserId
   });
+  if (!inv.toUserId || inv.toUserId === inv.fromUserId) {
+    throw new Error('You cannot send a team invitation to yourself.');
+  }
+
+  const [teamSnap, hackSnap, existingInvSnap] = await Promise.all([
+    getDoc(doc(db, 'teams', inv.teamId)),
+    inv.hackathonId ? getDoc(doc(db, 'hackathons', inv.hackathonId)) : Promise.resolve(null),
+    getDocs(
+      query(
+        collection(db, 'teamInvitations'),
+        where('fromUserId', '==', inv.fromUserId),
+        limit(100)
+      )
+    )
+  ]);
+
+  if (!teamSnap.exists()) {
+    throw new Error('Team not found.');
+  }
+  const team = teamSnap.data() as Team;
+  if (Array.isArray(team.memberIds) && team.memberIds.includes(inv.toUserId)) {
+    throw new Error('This participant is already a member of the team.');
+  }
+  if (hackSnap?.exists()) {
+    const hack = hackSnap.data() as Partial<Hackathon>;
+    const maxTeamSize = Math.max(1, Number(hack.maxTeamSize ?? 4));
+    if ((team.memberIds || []).length >= maxTeamSize) {
+      throw new Error(`This team has reached the maximum team size (${maxTeamSize}).`);
+    }
+  }
+  const duplicatePending = existingInvSnap.docs
+    .map((d) => d.data() as Partial<TeamInvitation>)
+    .find(
+      (i) =>
+        i.teamId === inv.teamId &&
+        i.toUserId === inv.toUserId &&
+        i.status === 'pending'
+    );
+  if (duplicatePending) {
+    throw new Error('A pending invitation already exists for this participant.');
+  }
+
   const id = generateFirestoreId('inv');
   const path = `teamInvitations/${id}`;
   try {
@@ -3166,6 +3335,11 @@ export async function respondToTeamInvitation(
       if (!verification.approved || !verification.registrationId) {
         throw new Error(verification.reason);
       }
+      await assertUserNotInAnotherHackathonTeam(
+        invitation.toUserId,
+        invitation.hackathonId,
+        invitation.teamId
+      );
 
       const canonicalCompositeRegId = `${invitation.hackathonId}_${invitation.toUserId}`;
       const nonCompositeRegistrationField =
@@ -3511,6 +3685,52 @@ export async function saveSubmission(
   isNew: boolean
 ): Promise<void> {
   const path = `submissions/${submission.id}`;
+
+  const linkValidation = validateSubmissionLinks({
+    githubUrl: submission.githubUrl,
+    demoUrl: submission.demoUrl,
+    videoUrl: submission.videoUrl,
+    requireGitHubUrl: submission.status === 'submitted'
+  });
+  if (!linkValidation.valid) {
+    throw new Error(linkValidation.errors[0] || 'Please fix invalid project URLs before saving.');
+  }
+
+  let isLateSubmission = Boolean(submission.isLateSubmission);
+  let lateByMinutes = Number(submission.lateByMinutes ?? 0);
+  let appliedLatePenaltyPercent = Number(submission.appliedLatePenaltyPercent ?? 0);
+
+  if (submission.status === 'submitted' && submission.hackathonId) {
+    const hackSnap = await getDoc(doc(db, 'hackathons', submission.hackathonId)).catch(() => null);
+    if (hackSnap?.exists()) {
+      const hackData = hackSnap.data() as Partial<Hackathon>;
+      const windowCheck = checkSubmissionDeadlineWindow({
+        hackathon: {
+          status: hackData.status ?? 'published',
+          submissionDeadline: hackData.submissionDeadline ?? '',
+          allowLateSubmissions: hackData.allowLateSubmissions,
+          lateSubmissionDeadline: hackData.lateSubmissionDeadline,
+          latePenaltyPercent: hackData.latePenaltyPercent
+        }
+      });
+      if (!windowCheck.allowed) {
+        throw new Error(windowCheck.reason || 'Submissions are closed for this hackathon.');
+      }
+      isLateSubmission = windowCheck.isLate;
+      lateByMinutes = windowCheck.lateByMinutes;
+      appliedLatePenaltyPercent = windowCheck.appliedPenaltyPercent;
+    }
+  }
+
+  let nextVersion = Math.max(1, Number(submission.version ?? 1));
+  if (!isNew) {
+    const prevSnap = await getDoc(doc(db, 'submissions', submission.id)).catch(() => null);
+    if (prevSnap?.exists()) {
+      const prevData = prevSnap.data() as Partial<ProjectSubmission>;
+      nextVersion = Math.max(1, Number(prevData.version ?? 1)) + 1;
+    }
+  }
+
   const mutableFields = {
     title: sanitizeString(submission.title, 140),
     shortDescription: sanitizeString(submission.shortDescription, 300),
@@ -3523,6 +3743,9 @@ export async function saveSubmission(
     videoUrl: sanitizeString(submission.videoUrl || '', 300),
     screenshotUrls: sanitizeStringArray(submission.screenshotUrls || [], 6, 400),
     track: sanitizeString(submission.track || '', 100),
+    version: nextVersion,
+    isLateSubmission,
+    ...(isLateSubmission ? { lateByMinutes, appliedLatePenaltyPercent } : {}),
     status: submission.status === 'submitted' ? 'submitted' : 'draft',
     ...(submission.status === 'submitted' && !submission.submittedAt
       ? { submittedAt: serverTimestamp() }
@@ -3589,6 +3812,24 @@ export async function saveSubmission(
         updatedAt: serverTimestamp()
       });
     }
+
+    const versionId = `v${nextVersion}`;
+    batch.set(doc(db, 'submissions', submission.id, 'versions', versionId), {
+      id: versionId,
+      submissionId: submission.id,
+      version: nextVersion,
+      title: mutableFields.title,
+      shortDescription: mutableFields.shortDescription,
+      githubUrl: mutableFields.githubUrl,
+      demoUrl: mutableFields.demoUrl,
+      videoUrl: mutableFields.videoUrl,
+      track: mutableFields.track,
+      status: mutableFields.status,
+      isLateSubmission,
+      savedByUid: auth?.currentUser?.uid || submission.ownerId,
+      savedAt: serverTimestamp()
+    });
+
     if (submission.teamId) {
       if (isNew) {
         batch.update(doc(db, 'teams', submission.teamId), {
@@ -3607,6 +3848,21 @@ export async function saveSubmission(
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function listSubmissionVersions(submissionId: string): Promise<SubmissionVersion[]> {
+  if (!auth?.currentUser || !submissionId) return [];
+  const path = `submissions/${submissionId}/versions`;
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'submissions', submissionId, 'versions'), limit(50))
+    );
+    return snap.docs
+      .map((d) => d.data() as SubmissionVersion)
+      .sort((a, b) => (b.version || 0) - (a.version || 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
@@ -5052,6 +5308,22 @@ export async function createNotification(
   if (!actor.actorUid) {
     throw new Error('Authentication required: user must be signed in to create a notification.');
   }
+  const isEssential =
+    Boolean(notif.essential) ||
+    notif.type === 'security' ||
+    notif.type === 'account' ||
+    notif.type === 'appeal';
+
+  if (!isEssential && notif.userId === actor.actorUid) {
+    const privSnap = await getDoc(doc(db, 'users', actor.actorUid, 'private', 'info')).catch(() => null);
+    if (privSnap?.exists()) {
+      const enabled = (privSnap.data() as { notificationsEnabled?: boolean }).notificationsEnabled;
+      if (enabled === false) {
+        return;
+      }
+    }
+  }
+
   const id = generateFirestoreId('ntf');
   const path = `notifications/${id}`;
   const rawLink = sanitizeString(notif.link || '/app', 200);
@@ -5065,6 +5337,7 @@ export async function createNotification(
       message: sanitizeString(notif.message, 600),
       link: safeLink,
       read: false,
+      ...(isEssential ? { essential: true } : {}),
       createdAt: serverTimestamp()
     });
   } catch (err) {
@@ -6798,3 +7071,367 @@ export async function adminListAllJudgingTargets(
   return res.items;
 }
 
+// --- Certificates (read-only client helpers; issuance/revocation via server /api/certificates/*) ---
+export async function listVisibleHackathons(userId: string, isAdmin: boolean): Promise<Hackathon[]> {
+  if (isAdmin) return adminListAllHackathons();
+  const [published, own] = await Promise.all([
+    listPublishedHackathons(),
+    userId ? listOrganizerHackathons(userId).catch(() => [] as Hackathon[]) : Promise.resolve([] as Hackathon[])
+  ]);
+  const map = new Map<string, Hackathon>();
+  [...published, ...own].forEach((h) => map.set(h.id, h));
+  return Array.from(map.values());
+}
+
+export async function listCertificatesForUser(userId: string): Promise<Certificate[]> {
+  if (!auth?.currentUser || !userId) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'certificates'), where('recipientUid', '==', userId), limit(100))
+    );
+    return snap.docs.map((d) => d.data() as Certificate);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'certificates');
+  }
+}
+
+export async function listCertificatesByHackathon(
+  hackathonId: string,
+  organizerId?: string
+): Promise<Certificate[]> {
+  if (!auth?.currentUser || !hackathonId) return [];
+  try {
+    const constraints: QueryConstraint[] = [where('hackathonId', '==', hackathonId)];
+    if (organizerId) {
+      constraints.push(where('organizerId', '==', organizerId));
+    }
+    constraints.push(limit(250));
+    const snap = await getDocs(query(collection(db, 'certificates'), ...constraints));
+    return snap.docs.map((d) => d.data() as Certificate);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'certificates');
+  }
+}
+
+export async function listAllCertificatesAdmin(): Promise<Certificate[]> {
+  if (!auth?.currentUser) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'certificates'), limit(250)));
+    return snap.docs.map((d) => d.data() as Certificate);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'certificates');
+  }
+}
+
+// --- Prizes & Fulfillment ---
+export async function listPrizesByHackathon(hackathonId?: string): Promise<Prize[]> {
+  if (!auth?.currentUser) return [];
+  try {
+    const constraints: QueryConstraint[] = hackathonId
+      ? [where('hackathonId', '==', hackathonId), limit(100)]
+      : [limit(200)];
+    const snap = await getDocs(query(collection(db, 'prizes'), ...constraints));
+    return snap.docs.map((d) => d.data() as Prize);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'prizes');
+  }
+}
+
+export async function savePrize(
+  prize: Omit<Prize, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+): Promise<string> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid || (!actor.isAdmin && actor.approvedRole !== 'organizer')) {
+    throw new Error('Forbidden: only organizers or admins can configure prizes.');
+  }
+  const id = prize.id || generateFirestoreId('prize');
+  const ref = doc(db, 'prizes', id);
+  const existing = await getDoc(ref).catch(() => null);
+  const payload = {
+    id,
+    hackathonId: prize.hackathonId,
+    organizerId: prize.organizerId || actor.actorUid,
+    ...(prize.sponsorId ? { sponsorId: prize.sponsorId } : {}),
+    ...(prize.sponsorName ? { sponsorName: sanitizeString(prize.sponsorName, 120) } : {}),
+    title: sanitizeString(prize.title, 140),
+    description: sanitizeString(prize.description || '', 1500),
+    type: prize.type,
+    valueDisplay: sanitizeString(prize.valueDisplay, 80),
+    ...(typeof prize.cashAmount === 'number' && Number.isFinite(prize.cashAmount)
+      ? { cashAmount: Math.max(0, prize.cashAmount) }
+      : {}),
+    ...(prize.currency ? { currency: sanitizeString(prize.currency, 10) } : {}),
+    ...(typeof prize.rankTarget === 'number' && Number.isFinite(prize.rankTarget)
+      ? { rankTarget: Math.max(1, Math.floor(prize.rankTarget)) }
+      : {}),
+    ...(prize.track ? { track: sanitizeString(prize.track, 100) } : {}),
+    quantity: Math.max(1, Math.min(100, Math.floor(prize.quantity || 1))),
+    updatedAt: serverTimestamp()
+  };
+  try {
+    if (existing?.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existing?.exists() ? OperationType.UPDATE : OperationType.CREATE, `prizes/${id}`);
+  }
+}
+
+export async function deletePrize(prizeId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'prizes', prizeId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `prizes/${prizeId}`);
+  }
+}
+
+export async function listPrizeAwards(scope: {
+  hackathonId?: string;
+  organizerId?: string;
+  recipientLeadUid?: string;
+  sponsorUserId?: string;
+}): Promise<PrizeAward[]> {
+  if (!auth?.currentUser) return [];
+  try {
+    const constraints: QueryConstraint[] = [];
+    if (scope.hackathonId) constraints.push(where('hackathonId', '==', scope.hackathonId));
+    if (scope.organizerId) constraints.push(where('organizerId', '==', scope.organizerId));
+    if (scope.recipientLeadUid) constraints.push(where('recipientLeadUid', '==', scope.recipientLeadUid));
+    if (scope.sponsorUserId) constraints.push(where('sponsorUserId', '==', scope.sponsorUserId));
+    constraints.push(limit(200));
+    const snap = await getDocs(query(collection(db, 'prizeAwards'), ...constraints));
+    return snap.docs.map((d) => d.data() as PrizeAward);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'prizeAwards');
+  }
+}
+
+export async function createPrizeAward(
+  award: Omit<PrizeAward, 'id' | 'status' | 'history' | 'updatedByUid' | 'createdAt' | 'updatedAt'>
+): Promise<string> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid || (!actor.isAdmin && actor.approvedRole !== 'organizer')) {
+    throw new Error('Forbidden: only organizers or admins can assign prize awards.');
+  }
+  const id = generateFirestoreId('award');
+  const nowIso = new Date().toISOString();
+  try {
+    await setDoc(doc(db, 'prizeAwards', id), {
+      id,
+      prizeId: award.prizeId,
+      prizeTitle: sanitizeString(award.prizeTitle, 140),
+      hackathonId: award.hackathonId,
+      organizerId: award.organizerId || actor.actorUid,
+      ...(award.sponsorId ? { sponsorId: award.sponsorId } : {}),
+      ...(award.sponsorUserId ? { sponsorUserId: award.sponsorUserId } : {}),
+      submissionId: sanitizeString(award.submissionId || '', 128),
+      teamId: sanitizeString(award.teamId || '', 128),
+      teamName: sanitizeString(award.teamName || '', 100),
+      recipientLeadUid: award.recipientLeadUid,
+      recipientLeadName: sanitizeString(award.recipientLeadName, 120),
+      ...(typeof award.rank === 'number' ? { rank: award.rank } : {}),
+      status: 'pending',
+      notes: sanitizeString(award.notes || '', 1000),
+      updatedByUid: actor.actorUid,
+      history: [
+        {
+          status: 'pending',
+          note: 'Winner assigned to prize.',
+          actorUid: actor.actorUid,
+          atIso: nowIso
+        }
+      ],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `prizeAwards/${id}`);
+  }
+}
+
+export async function updatePrizeAwardFulfillment(params: {
+  awardId: string;
+  status: PrizeAward['status'];
+  note: string;
+  evidenceUrl?: string;
+}): Promise<void> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid) {
+    throw new Error('Authentication required.');
+  }
+  if (params.evidenceUrl && !params.evidenceUrl.startsWith('https://')) {
+    throw new Error('Delivery evidence URL must use HTTPS.');
+  }
+  const ref = doc(db, 'prizeAwards', params.awardId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Prize award record not found.');
+      }
+      const existing = snap.data() as PrizeAward;
+      const nextHistory = [
+        ...(Array.isArray(existing.history) ? existing.history : []),
+        {
+          status: params.status,
+          note: sanitizeString(params.note || '', 500),
+          actorUid: actor.actorUid!,
+          atIso: new Date().toISOString()
+        }
+      ].slice(-25);
+      tx.update(ref, {
+        status: params.status,
+        notes: sanitizeString(params.note || existing.notes || '', 1000),
+        updatedByUid: actor.actorUid,
+        ...(params.evidenceUrl ? { evidenceUrl: sanitizeOptionalHttpUrl(params.evidenceUrl, 400) } : {}),
+        history: nextHistory,
+        updatedAt: serverTimestamp()
+      });
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `prizeAwards/${params.awardId}`);
+  }
+}
+
+// --- Appeals & Disputes ---
+export async function listAppeals(scope: {
+  hackathonId?: string;
+  organizerId?: string;
+  appellantUid?: string;
+}): Promise<Appeal[]> {
+  if (!auth?.currentUser) return [];
+  try {
+    const constraints: QueryConstraint[] = [];
+    if (scope.hackathonId) constraints.push(where('hackathonId', '==', scope.hackathonId));
+    if (scope.organizerId) constraints.push(where('organizerId', '==', scope.organizerId));
+    if (scope.appellantUid) constraints.push(where('appellantUid', '==', scope.appellantUid));
+    constraints.push(limit(200));
+    const snap = await getDocs(query(collection(db, 'appeals'), ...constraints));
+    return snap.docs.map((d) => d.data() as Appeal);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'appeals');
+  }
+}
+
+export async function submitAppeal(input: {
+  hackathonId: string;
+  organizerId: string;
+  submissionId?: string;
+  category: Appeal['category'];
+  title: string;
+  description: string;
+  evidenceUrls: string[];
+}): Promise<string> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid) {
+    throw new Error('Authentication required to submit an appeal.');
+  }
+  const hackSnap = await getDoc(doc(db, 'hackathons', input.hackathonId)).catch(() => null);
+  if (hackSnap?.exists()) {
+    const hack = hackSnap.data() as Partial<Hackathon>;
+    if (hack.appealDeadline) {
+      const due = parseStrictBoundaryDate(hack.appealDeadline, 'end');
+      if (due && Date.now() > due.getTime()) {
+        throw new Error('The appeal submission deadline for this hackathon has passed.');
+      }
+    }
+  }
+
+  const safeUrls = (input.evidenceUrls || [])
+    .map((u) => sanitizeOptionalHttpUrl(u, 400))
+    .filter(Boolean)
+    .slice(0, 6);
+
+  const actorDisplayName = sanitizeString(auth?.currentUser?.displayName || 'Participant', 100);
+  const id = generateFirestoreId('apl');
+  const nowIso = new Date().toISOString();
+  try {
+    await setDoc(doc(db, 'appeals', id), {
+      id,
+      hackathonId: input.hackathonId,
+      organizerId: input.organizerId,
+      ...(input.submissionId ? { submissionId: input.submissionId } : {}),
+      appellantUid: actor.actorUid,
+      appellantName: actorDisplayName,
+      category: input.category,
+      title: sanitizeString(input.title, 140),
+      description: sanitizeString(input.description, 4000),
+      evidenceUrls: safeUrls,
+      status: 'submitted',
+      history: [
+        {
+          status: 'submitted',
+          note: 'Appeal submitted.',
+          actorUid: actor.actorUid,
+          atIso: nowIso
+        }
+      ],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `appeals/${id}`);
+  }
+}
+
+export async function decideAppeal(params: {
+  appealId: string;
+  status: Appeal['status'];
+  decisionSummary: string;
+}): Promise<void> {
+  const actor = await resolveActorRoleContext();
+  if (!actor.actorUid || (!actor.isAdmin && actor.approvedRole !== 'organizer')) {
+    throw new Error('Forbidden: only independent reviewers (admins or organizers) can decide appeals.');
+  }
+  const reviewerName = sanitizeString(auth?.currentUser?.displayName || 'Reviewer', 100);
+  const ref = doc(db, 'appeals', params.appealId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Appeal not found.');
+      }
+      const existing = snap.data() as Appeal;
+      if (existing.appellantUid === actor.actorUid) {
+        throw new Error('Conflict of interest: you cannot review or decide your own appeal.');
+      }
+      const nowIso = new Date().toISOString();
+      const nextHistory = [
+        ...(Array.isArray(existing.history) ? existing.history : []),
+        {
+          status: params.status,
+          note: sanitizeString(params.decisionSummary || '', 1000),
+          actorUid: actor.actorUid!,
+          atIso: nowIso
+        }
+      ].slice(-25);
+      tx.update(ref, {
+        status: params.status,
+        reviewerUid: actor.actorUid,
+        reviewerName,
+        decisionSummary: sanitizeString(params.decisionSummary || '', 2000),
+        decidedAtIso: nowIso,
+        history: nextHistory,
+        updatedAt: serverTimestamp()
+      });
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `appeals/${params.appealId}`);
+  }
+}
+
+// --- Account Deletion Requests (Privacy / GDPR Workflow) ---
+export async function listAccountDeletionRequestsAdmin(): Promise<AccountDeletionRequest[]> {
+  if (!auth?.currentUser) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'accountDeletionRequests'), limit(200)));
+    return snap.docs.map((d) => d.data() as AccountDeletionRequest);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'accountDeletionRequests');
+  }
+}

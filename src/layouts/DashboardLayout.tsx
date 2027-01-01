@@ -8,13 +8,16 @@ import {
   Bell,
   ChevronDown,
   Compass,
+  FileSpreadsheet,
   FolderGit2,
+  Gift,
   Globe,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
   Plus,
+  Scale,
   Search,
   Send,
   Settings,
@@ -164,6 +167,12 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       : []),
     ...(navCaps.showAIMentor ? [{ to: '/app/mentor', label: t.sidebar.mentor, icon: Sparkles }] : []),
     ...(navCaps.showSponsors ? [{ to: '/app/sponsors', label: t.sidebar.sponsors, icon: BarChart3 }] : []),
+    { to: '/app/certificates', label: locale === 'ar' ? 'الشهادات' : 'Certificates', icon: Award },
+    { to: '/app/prizes', label: locale === 'ar' ? 'الجوائز' : 'Prizes', icon: Gift },
+    { to: '/app/appeals', label: locale === 'ar' ? 'الاعتراضات' : 'Appeals', icon: Scale },
+    ...(isAdmin || approvedRole === 'organizer'
+      ? [{ to: '/app/reports', label: locale === 'ar' ? 'التقارير' : 'Reports', icon: FileSpreadsheet }]
+      : []),
     ...(navCaps.showDiagnostics
       ? [{ to: '/app/diagnostics', label: t.sidebar.diagnostics, icon: Activity }]
       : []),

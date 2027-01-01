@@ -16,6 +16,7 @@ import { isValidHttpUrl } from '../utils/validation';
 import { formatActionableError } from '../utils/registrationResolution';
 import {
   BTN_PRIMARY_CLS,
+  BTN_SECONDARY_CLS,
   CARD_CLS,
   INPUT_CLS,
   PageHeader,
@@ -24,6 +25,7 @@ import {
   StatusChip
 } from '../components/common/SaaSUi';
 import { formatAccountRole } from '../i18n/statusLabels';
+import { apiExportMyData, apiRequestAccountDeletion } from '../services/platform/platformApi';
 
 export function ProfilePage() {
   const { user, profile, privateInfo, emailVerified, isAdmin, reloadUserAndProfile } = useAuth();
@@ -47,8 +49,50 @@ export function ProfilePage() {
   const [aiCloudConsent, setAiCloudConsent] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleExportMyData = async () => {
+    setPrivacyBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const archive = await apiExportMyData();
+      const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hackmind-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatusMsg(locale === 'ar' ? 'تم تنزيل نسخة من بياناتك.' : 'Your data archive has been downloaded.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to export data.');
+    } finally {
+      setPrivacyBusy(false);
+    }
+  };
+
+  const handleRequestDeletion = async () => {
+    setPrivacyBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await apiRequestAccountDeletion('User requested account deletion from Profile Settings.');
+      setStatusMsg(
+        locale === 'ar'
+          ? `تم تسجيل طلب حذف الحساب (${res.requestId}) للمراجعة من قبل مسؤول المنصة.`
+          : `Account deletion request (${res.requestId}) logged for administrator review.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to request account deletion.');
+    } finally {
+      setPrivacyBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -525,6 +569,24 @@ export function ProfilePage() {
               ? 'يُمسح التخزين المحلي المؤقت للمسودات وبيانات الفحص تلقائياً عند تسجيل الخروج أو تبديل الحساب. ولحماية نزاهة سجلات التحكيم والتدقيق، يقتصر حذف سجلات الحسابات الدائمة على مسؤول المنصة بعد التحقق.'
               : 'Local offline drafts and repository inspection caches are cleared automatically on sign-out or account switch. To preserve competition audit and judging integrity, permanent user record deletion is restricted to platform administrators.'}
           </p>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <button
+              type="button"
+              disabled={privacyBusy}
+              onClick={() => void handleExportMyData()}
+              className={`${BTN_SECONDARY_CLS} !text-xs`}
+            >
+              {locale === 'ar' ? 'تصدير بياناتي (JSON)' : 'Export My Data (JSON)'}
+            </button>
+            <button
+              type="button"
+              disabled={privacyBusy}
+              onClick={() => void handleRequestDeletion()}
+              className="rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+            >
+              {locale === 'ar' ? 'طلب حذف الحساب' : 'Request Account Deletion'}
+            </button>
+          </div>
         </div>
 
         <div className="flex justify-end">

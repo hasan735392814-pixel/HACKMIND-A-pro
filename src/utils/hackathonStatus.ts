@@ -27,7 +27,11 @@ export function getAllowedHackathonStatusOptions(
     case 'judging':
       return ['judging', 'completed'];
     case 'completed':
-      return ['completed'];
+      return ['completed', 'archived'];
+    case 'cancelled':
+      return ['cancelled', 'archived'];
+    case 'archived':
+      return ['archived'];
   }
 }
 

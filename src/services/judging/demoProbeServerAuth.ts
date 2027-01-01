@@ -11,6 +11,7 @@ const CLOCK_SKEW_SECONDS = 60;
 const ALLOWED_DEMO_PROBE_ROLES = new Set(['judge', 'organizer', 'admin']);
 
 export type DemoProbeAllowedRole = 'judge' | 'organizer' | 'admin';
+export type VerifiedAccountRole = 'participant' | 'judge' | 'organizer' | 'sponsor' | 'admin';
 
 export interface VerifiedFirebaseTokenResult {
   ok: boolean;
@@ -25,7 +26,7 @@ export interface VerifiedFirebaseTokenResult {
   reason?: string;
   uid?: string;
   emailVerified?: boolean;
-  approvedRole?: DemoProbeAllowedRole;
+  approvedRole?: VerifiedAccountRole;
 }
 
 export interface VerifyFirebaseTokenOptions {
@@ -244,7 +245,7 @@ async function authorizeCallerRoleViaFirestore(params: {
   allowedRoles: Set<string>;
   fetchFn: typeof fetch;
 }): Promise<
-  | { ok: true; role: DemoProbeAllowedRole }
+  | { ok: true; role: VerifiedAccountRole }
   | {
       ok: false;
       httpStatus: 401 | 403 | 503;
@@ -340,7 +341,10 @@ async function authorizeCallerRoleViaFirestore(params: {
     if (
       approvedRole &&
       params.allowedRoles.has(approvedRole) &&
-      (approvedRole === 'judge' || approvedRole === 'organizer')
+      (approvedRole === 'participant' ||
+        approvedRole === 'judge' ||
+        approvedRole === 'organizer' ||
+        approvedRole === 'sponsor')
     ) {
       return { ok: true, role: approvedRole };
     }

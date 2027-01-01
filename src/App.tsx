@@ -55,6 +55,23 @@ const HackathonDetailPage = lazy(() =>
 const PublicWinnersPage = lazy(() =>
   import('./pages/PublicWinnersPage').then((m) => ({ default: m.PublicWinnersPage }))
 );
+const CertificatesPage = lazy(() =>
+  import('./pages/CertificatesPage').then((m) => ({ default: m.CertificatesPage }))
+);
+const PublicCertificateVerifyPage = lazy(() =>
+  import('./pages/PublicCertificateVerifyPage').then((m) => ({
+    default: m.PublicCertificateVerifyPage
+  }))
+);
+const PrizesPage = lazy(() =>
+  import('./pages/PrizesPage').then((m) => ({ default: m.PrizesPage }))
+);
+const AppealsPage = lazy(() =>
+  import('./pages/AppealsPage').then((m) => ({ default: m.AppealsPage }))
+);
+const ReportsPage = lazy(() =>
+  import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -94,6 +111,10 @@ export default function App() {
                 <Route
                   path="/hackathons/:hackathonId/winners"
                   element={<PublicWinnersPage />}
+                />
+                <Route
+                  path="/certificates/:certificateId"
+                  element={<PublicCertificateVerifyPage />}
                 />
                 <Route
                   path="/app"
@@ -215,6 +236,40 @@ export default function App() {
                   element={
                     <ProtectedRoute>
                       <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/certificates"
+                  element={
+                    <ProtectedRoute>
+                      <CertificatesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/prizes"
+                  element={
+                    <ProtectedRoute>
+                      <PrizesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/appeals"
+                  element={
+                    <ProtectedRoute>
+                      <AppealsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/app/reports"
+                  element={
+                    <ProtectedRoute>
+                      <RoleGuard requireOrganizerOrAdmin>
+                        <ReportsPage />
+                      </RoleGuard>
                     </ProtectedRoute>
                   }
                 />

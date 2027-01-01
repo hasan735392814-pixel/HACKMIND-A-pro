@@ -8,11 +8,10 @@ import {
   getHackathonById,
   getHackathonResults,
   listUserRegistrations,
-  registerForHackathon,
   withdrawParticipantRegistration,
-  reapplyForHackathon,
-  createNotification
+  reapplyForHackathon
 } from '../services/firebase/firestoreService';
+import { apiRegisterWithCapacity, PlatformApiError } from '../services/platform/platformApi';
 import type { Hackathon, HackathonRegistration, HackathonResults } from '../types/domain';
 import { isDeadlinePassed } from '../utils/validation';
 import { formatActionableError } from '../utils/registrationResolution';
@@ -98,6 +97,7 @@ export function HackathonDetailPage() {
   // Registration modal / form state
   const [preferredTrack, setPreferredTrack] = useState('');
   const [motivation, setMotivation] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showRegForm, setShowRegForm] = useState(false);
   useBackOverlay(showRegForm, () => setShowRegForm(false));
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
@@ -216,55 +216,107 @@ export function HackathonDetailPage() {
       );
       return;
     }
+    if (!termsAccepted) {
+      setErrorMsg(
+        isRtl
+          ? 'يجب الموافقة على شروط وقواعد الهاكاثون قبل التسجيل.'
+          : 'You must accept the hackathon rules and terms before registering.'
+      );
+      return;
+    }
     setSubmitting(true);
     setErrorMsg('');
+    setFeedback('');
     try {
       const parsedTrackList = parseCompetitionTracks(hackathon.tracks);
       const resolvedTrack = preferredTrack.trim() || parsedTrackList[0]?.title || 'General';
-      await registerForHackathon({
+      const outcome = await apiRegisterWithCapacity({
         hackathonId: hackathon.id,
-        organizerId: hackathon.organizerId,
-        userId: user.uid,
         userName: profile?.displayName || user.displayName || 'Participant',
         userTitle: profile?.title || 'Builder',
         preferredTrack: resolvedTrack,
-        motivation: motivation.trim()
+        motivation: motivation.trim(),
+        termsAccepted: true,
+        termsVersion: hackathon.termsVersion || 'v1'
       });
 
-      const isManual = hackathon.registrationApprovalMode === 'manual';
-      await createNotification({
-        userId: user.uid,
-        type: 'registration',
-        title: isManual
-          ? isRtl
-            ? 'تم استلام طلب التسجيل في الهاكاثون'
-            : 'Hackathon Registration Submitted'
-          : isRtl
-            ? 'تأكيد التسجيل في الهاكاثون'
-            : 'Hackathon Registration Confirmed',
-        message: isManual
-          ? isRtl
-            ? `تم استلام طلبك في ${hackathon.title} وهو بانتظار موافقة المنظّم.`
-            : `Your registration request for ${hackathon.title} is pending organizer review.`
-          : isRtl
-            ? `تم تسجيلك في ${hackathon.title}.`
-            : `You registered for ${hackathon.title}.`,
-        link: `/app/hackathons/${hackathon.id}`
-      }).catch(() => {});
-
-      setFeedback(
-        isManual
-          ? isRtl
+      if (outcome.status === 'waitlisted') {
+        const posLabel = outcome.waitlistPosition ? ` #${outcome.waitlistPosition}` : '';
+        setFeedback(
+          isRtl
+            ? `وصل الهاكاثون إلى السعة الكاملة. تمت إضافتك إلى قائمة الانتظار${posLabel}.`
+            : `Capacity is full. You have been added to the waitlist${posLabel}.`
+        );
+      } else if (outcome.status === 'pending') {
+        setFeedback(
+          isRtl
             ? 'تم إرسال طلب التسجيل! بانتظار مراجعة وموافقة المنظّم.'
             : 'Registration request submitted! Awaiting organizer approval.'
-          : isRtl
-            ? 'تم تسجيلك بنجاح في الهاكاثون!'
-            : 'Registered successfully for the hackathon!'
-      );
+        );
+      } else {
+        setFeedback(
+          isRtl
+            ? 'تم تأكيد تسجيلك بنجاح في الهاكاثون!'
+            : 'Registration confirmed for the hackathon!'
+        );
+      }
       setShowRegForm(false);
       await reloadData();
     } catch (err) {
-      setErrorMsg(formatActionableError(err, 'Registration failed'));
+      const rawMsg = err instanceof Error ? err.message : '';
+      const lower = rawMsg.toLowerCase();
+      const status = err instanceof PlatformApiError ? err.status : undefined;
+      if (status === 401 || lower.includes('unauthorized')) {
+        setErrorMsg(
+          isRtl
+            ? 'انتهت الجلسة أو يلزم تسجيل الدخول بحساب مشارك موثّق لإتمام التسجيل.'
+            : 'You must be signed in with a verified participant account to register.'
+        );
+      } else if (lower.includes('rejected')) {
+        setErrorMsg(
+          isRtl
+            ? 'تم رفض تسجيلك السابق في هذا الهاكاثون ولا يمكن إعادة تقديمه.'
+            : 'Your previous registration for this hackathon was rejected and cannot be resubmitted.'
+        );
+      } else if (status === 403 || lower.includes('organizer')) {
+        setErrorMsg(
+          isRtl
+            ? 'لا يملك هذا الحساب صلاحية التسجيل كمشارك في هذا الهاكاثون.'
+            : 'This account is not authorized to register as a participant for this hackathon.'
+        );
+      } else if (lower.includes('already have an active registration')) {
+        setErrorMsg(
+          isRtl
+            ? 'لديك تسجيل نشط بالفعل في هذا الهاكاثون.'
+            : 'You already have an active registration for this hackathon.'
+        );
+      } else if (lower.includes('maximum participant capacity') || lower.includes('capacity')) {
+        setErrorMsg(
+          isRtl
+            ? 'اكتملت السعة القصوى للمشاركين وقائمة الانتظار غير مفعّلة حالياً.'
+            : 'This hackathon has reached maximum participant capacity and the waitlist is disabled.'
+        );
+      } else if (lower.includes('deadline') || lower.includes('only open while')) {
+        setErrorMsg(
+          isRtl
+            ? 'التسجيل مغلق حالياً لهذا الهاكاثون.'
+            : 'Registration is currently closed for this hackathon.'
+        );
+      } else if (lower.includes('terms')) {
+        setErrorMsg(
+          isRtl
+            ? 'يجب الموافقة على شروط وقواعد الهاكاثون قبل التسجيل.'
+            : 'You must accept the hackathon rules and terms before registering.'
+        );
+      } else if (status !== undefined && status >= 500) {
+        setErrorMsg(
+          isRtl
+            ? 'خدمة التسجيل غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى بعد لحظات.'
+            : 'The registration service is temporarily unavailable. Please try again in a moment.'
+        );
+      } else {
+        setErrorMsg(formatActionableError(err, 'Registration failed'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -407,6 +459,7 @@ export function HackathonDetailPage() {
   const isSubClosed = isDeadlinePassed(hackathon.submissionDeadline || '');
   const isManualApproval = hackathon.registrationApprovalMode === 'manual';
   const isApproved = registration?.status === 'approved';
+  const isWaitlisted = registration?.status === 'waitlisted';
   const isPending = registration?.status === 'pending';
   const isRejected = registration?.status === 'rejected';
   const isWithdrawn = registration?.status === 'withdrawn';
@@ -631,6 +684,30 @@ export function HackathonDetailPage() {
                     className="w-full min-h-[36px] text-center text-[11px] text-[#64748B] hover:text-rose-600 disabled:opacity-50 transition pt-1"
                   >
                     {isRtl ? 'سحب التسجيل' : 'Withdraw Registration'}
+                  </button>
+                </div>
+              ) : isWaitlisted ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-[#4F46E5] font-bold text-sm">
+                    <Clock className="h-5 w-5" />
+                    <span>
+                      {isRtl
+                        ? `على قائمة الانتظار${registration?.waitlistPosition ? ` (#${registration.waitlistPosition})` : ''}`
+                        : `On Waitlist${registration?.waitlistPosition ? ` (#${registration.waitlistPosition})` : ''}`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#64748B]">
+                    {isRtl
+                      ? 'تم تسجيل طلبك في قائمة الانتظار نظراً لاكتمال السعة. سيتم إخطارك تلقائياً عند توفر مقعد.'
+                      : 'Capacity is currently full. You will be notified automatically if a spot opens and the organizer promotes you.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={submitting || !emailVerified}
+                    onClick={() => setShowWithdrawConfirm(true)}
+                    className="w-full min-h-[36px] text-center text-[11px] text-[#64748B] hover:text-rose-600 disabled:opacity-50 transition pt-1"
+                  >
+                    {isRtl ? 'مغادرة قائمة الانتظار' : 'Leave Waitlist'}
                   </button>
                 </div>
               ) : isPending ? (
@@ -876,6 +953,28 @@ export function HackathonDetailPage() {
                 />
               </div>
 
+              {hackathon.maxParticipants && hackathon.maxParticipants > 0 ? (
+                <p className="rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] px-3 py-2 text-[11px] text-[#1E40AF]">
+                  {isRtl
+                    ? `السعة: ${hackathon.approvedParticipantCount ?? 0} / ${hackathon.maxParticipants} مشارك${hackathon.waitlistEnabled ? ' · قائمة الانتظار مفعّلة' : ''}`
+                    : `Capacity: ${hackathon.approvedParticipantCount ?? 0} / ${hackathon.maxParticipants} participants${hackathon.waitlistEnabled ? ' · Waitlist enabled' : ''}`}
+                </p>
+              ) : null}
+
+              <label className="flex items-start gap-2.5 text-xs text-[#334155] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] accent-[#2563EB]"
+                />
+                <span>
+                  {isRtl
+                    ? 'أوافق على قواعد الهاكاثون وشروط المشاركة وسياسة النزاهة.'
+                    : 'I agree to the hackathon rules, eligibility terms, and fair-judging policy.'}
+                </span>
+              </label>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -886,7 +985,7 @@ export function HackathonDetailPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !termsAccepted}
                   className={BTN_PRIMARY_CLS}
                 >
                   {submitting

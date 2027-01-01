@@ -37,6 +37,7 @@ import {
   type AppCheckEnforcementMode,
   type AppCheckTokenVerifierFn
 } from './serverRuntime/appCheckServer.ts';
+import { registerPlatformRoutes } from './serverRuntime/platformRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1448,6 +1449,10 @@ export async function createServerApp(options?: {
         error: 'Unexpected error while publishing authoritative rankings.'
       });
     }
+  });
+
+  registerPlatformRoutes(app, {
+    requireAppCheck
   });
 
   app.use('/api', (_req, res) => {

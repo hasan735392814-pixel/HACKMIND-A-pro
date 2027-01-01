@@ -9761,6 +9761,615 @@ describe('HackMind AI — Firestore Security Rules Emulator Test Suite', () => {
         );
       });
     });
+
+    describe('Platform Lifecycle Security Extensions (certificates, prizes, prizeAwards, appeals, accountDeletionRequests, submission versions)', () => {
+      it('enforces server-only writes and recipient/organizer/admin read scoping on certificates', async () => {
+        const prefix = 'cert_sec';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org2_${prefix}`;
+        const recipientId = `part_${prefix}`;
+        const otherPartId = `part2_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const certId = `cert_${prefix}_1`;
+        const hackId = `hack_${prefix}`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: recipientId, approvedRole: 'participant' });
+        await seedUser({ uid: otherPartId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedHackathon({ id: hackId, organizerId: orgId });
+
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore(), 'certificates', certId), {
+            id: certId,
+            hackathonId: hackId,
+            organizerId: orgId,
+            recipientUid: recipientId,
+            recipientName: 'Winner Builder',
+            type: 'winner',
+            status: 'issued',
+            revision: 1,
+            verificationDigest: 'abc123digest',
+            issuedAtIso: new Date().toISOString(),
+            createdAt: Timestamp.now()
+          });
+        });
+
+        // Authorized reads: recipient, owning organizer, admin
+        await assertSucceeds(getDoc(doc(verifiedCtx(recipientId).firestore(), 'certificates', certId)));
+        await assertSucceeds(getDoc(doc(verifiedCtx(orgId).firestore(), 'certificates', certId)));
+        await assertSucceeds(getDoc(doc(verifiedCtx(adminId).firestore(), 'certificates', certId)));
+
+        // Unauthorized reads: unauth, other participant, other organizer, judge, sponsor
+        await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'certificates', certId)));
+        await assertFails(getDoc(doc(verifiedCtx(otherPartId).firestore(), 'certificates', certId)));
+        await assertFails(getDoc(doc(verifiedCtx(otherOrgId).firestore(), 'certificates', certId)));
+        await assertFails(getDoc(doc(verifiedCtx(judgeId).firestore(), 'certificates', certId)));
+        await assertFails(getDoc(doc(verifiedCtx(sponsorId).firestore(), 'certificates', certId)));
+
+        // Scoped list enforcement: unfiltered list denied for non-admin
+        await assertFails(getDocs(collection(verifiedCtx(recipientId).firestore(), 'certificates')));
+        await assertFails(getDocs(collection(verifiedCtx(orgId).firestore(), 'certificates')));
+        await assertSucceeds(
+          getDocs(
+            query(
+              collection(verifiedCtx(recipientId).firestore(), 'certificates'),
+              where('recipientUid', '==', recipientId)
+            )
+          )
+        );
+        await assertSucceeds(
+          getDocs(
+            query(
+              collection(verifiedCtx(orgId).firestore(), 'certificates'),
+              where('organizerId', '==', orgId)
+            )
+          )
+        );
+
+        // Client writes ALWAYS denied (even admin/organizer/recipient)
+        for (const uid of [recipientId, orgId, judgeId, sponsorId, adminId]) {
+          const db = verifiedCtx(uid).firestore();
+          await assertFails(
+            setDoc(doc(db, 'certificates', `forged_${uid}`), {
+              id: `forged_${uid}`,
+              hackathonId: hackId,
+              organizerId: orgId,
+              recipientUid: recipientId,
+              type: 'winner',
+              status: 'issued',
+              createdAt: serverTimestamp()
+            })
+          );
+          await assertFails(updateDoc(doc(db, 'certificates', certId), { status: 'revoked' }));
+          await assertFails(deleteDoc(doc(db, 'certificates', certId)));
+        }
+      });
+
+      it('enforces organizer/admin ownership, schema bounds, and immutable fields on prizes', async () => {
+        const prefix = 'prize_sec';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org2_${prefix}`;
+        const partId = `part_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const hackId = `hack_${prefix}`;
+        const prizeId = `prize_${prefix}_1`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedHackathon({ id: hackId, organizerId: orgId });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const partDb = verifiedCtx(partId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const sponsorDb = verifiedCtx(sponsorId).firestore();
+        const adminDb = verifiedCtx(adminId).firestore();
+
+        const validPrize = {
+          id: prizeId,
+          hackathonId: hackId,
+          organizerId: orgId,
+          title: 'First Place Grant',
+          description: 'Cash award for top team',
+          type: 'cash',
+          valueDisplay: '$5,000',
+          cashAmount: 5000,
+          currency: 'USD',
+          rankTarget: 1,
+          quantity: 1,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+
+        // Unauthorized create: participant, judge, sponsor, forged organizerId
+        await assertFails(setDoc(doc(partDb, 'prizes', prizeId), validPrize));
+        await assertFails(setDoc(doc(judgeDb, 'prizes', prizeId), validPrize));
+        await assertFails(setDoc(doc(sponsorDb, 'prizes', prizeId), validPrize));
+        await assertFails(setDoc(doc(otherOrgDb, 'prizes', prizeId), validPrize));
+        await assertFails(
+          setDoc(doc(testEnv.unauthenticatedContext().firestore(), 'prizes', prizeId), validPrize)
+        );
+
+        // Invalid schema: extra injected field, negative cashAmount, bad type
+        await assertFails(
+          setDoc(doc(orgDb, 'prizes', prizeId), { ...validPrize, unexpectedField: 'bad' })
+        );
+        await assertFails(
+          setDoc(doc(orgDb, 'prizes', prizeId), { ...validPrize, cashAmount: -10 })
+        );
+        await assertFails(
+          setDoc(doc(orgDb, 'prizes', prizeId), { ...validPrize, type: 'crypto' })
+        );
+
+        // Valid organizer create succeeds
+        await assertSucceeds(setDoc(doc(orgDb, 'prizes', prizeId), validPrize));
+
+        // Signed-in read allowed; unauthenticated denied
+        await assertSucceeds(getDoc(doc(partDb, 'prizes', prizeId)));
+        await assertSucceeds(getDoc(doc(sponsorDb, 'prizes', prizeId)));
+        await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'prizes', prizeId)));
+
+        // Cross-org / non-owner updates & deletes denied
+        await assertFails(
+          updateDoc(doc(otherOrgDb, 'prizes', prizeId), { title: 'Hijacked', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(partDb, 'prizes', prizeId), { title: 'Hijacked', updatedAt: serverTimestamp() })
+        );
+        await assertFails(deleteDoc(doc(otherOrgDb, 'prizes', prizeId)));
+        await assertFails(deleteDoc(doc(sponsorDb, 'prizes', prizeId)));
+
+        // Immutable field mutation denied (organizerId, hackathonId, createdAt)
+        await assertFails(
+          updateDoc(doc(orgDb, 'prizes', prizeId), { organizerId: otherOrgId, updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(orgDb, 'prizes', prizeId), { hackathonId: 'other_hack', updatedAt: serverTimestamp() })
+        );
+        await assertFails(
+          updateDoc(doc(orgDb, 'prizes', prizeId), { createdAt: Timestamp.fromMillis(1), updatedAt: serverTimestamp() })
+        );
+
+        // Owner & admin update valid fields succeeds; admin delete succeeds
+        await assertSucceeds(
+          updateDoc(doc(orgDb, 'prizes', prizeId), { title: 'Grand Prize', updatedAt: serverTimestamp() })
+        );
+        await assertSucceeds(
+          updateDoc(doc(adminDb, 'prizes', prizeId), { valueDisplay: '$7,500', updatedAt: serverTimestamp() })
+        );
+        await assertSucceeds(deleteDoc(doc(adminDb, 'prizes', prizeId)));
+      });
+
+      it('enforces role-based fulfillment transitions, field allowlist, and anti-forgery on prizeAwards', async () => {
+        const prefix = 'award_sec';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org2_${prefix}`;
+        const recipientId = `part_${prefix}`;
+        const otherPartId = `part2_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const otherSponsorId = `sponsor2_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const hackId = `hack_${prefix}`;
+        const awardId = `award_${prefix}_1`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: recipientId, approvedRole: 'participant' });
+        await seedUser({ uid: otherPartId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: otherSponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedHackathon({ id: hackId, organizerId: orgId });
+
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const recipientDb = verifiedCtx(recipientId).firestore();
+        const otherPartDb = verifiedCtx(otherPartId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const sponsorDb = verifiedCtx(sponsorId).firestore();
+        const otherSponsorDb = verifiedCtx(otherSponsorId).firestore();
+        const adminDb = verifiedCtx(adminId).firestore();
+
+        const baseAward = {
+          id: awardId,
+          prizeId: `prize_${prefix}`,
+          prizeTitle: 'Cloud Credits',
+          hackathonId: hackId,
+          organizerId: orgId,
+          sponsorUserId: sponsorId,
+          recipientLeadUid: recipientId,
+          recipientLeadName: 'Team Lead',
+          status: 'pending',
+          notes: '',
+          updatedByUid: orgId,
+          history: [],
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+
+        // Cannot create as non-organizer, non-pending, or forged updatedByUid
+        await assertFails(setDoc(doc(recipientDb, 'prizeAwards', awardId), baseAward));
+        await assertFails(setDoc(doc(sponsorDb, 'prizeAwards', awardId), baseAward));
+        await assertFails(setDoc(doc(orgDb, 'prizeAwards', awardId), { ...baseAward, status: 'delivered' }));
+        await assertFails(setDoc(doc(orgDb, 'prizeAwards', awardId), { ...baseAward, updatedByUid: adminId }));
+
+        // Valid organizer create
+        await assertSucceeds(setDoc(doc(orgDb, 'prizeAwards', awardId), baseAward));
+
+        // Scoped reads
+        await assertSucceeds(getDoc(doc(recipientDb, 'prizeAwards', awardId)));
+        await assertSucceeds(getDoc(doc(sponsorDb, 'prizeAwards', awardId)));
+        await assertSucceeds(getDoc(doc(orgDb, 'prizeAwards', awardId)));
+        await assertSucceeds(getDoc(doc(adminDb, 'prizeAwards', awardId)));
+        await assertFails(getDoc(doc(otherPartDb, 'prizeAwards', awardId)));
+        await assertFails(getDoc(doc(otherOrgDb, 'prizeAwards', awardId)));
+        await assertFails(getDoc(doc(otherSponsorDb, 'prizeAwards', awardId)));
+        await assertFails(getDoc(doc(judgeDb, 'prizeAwards', awardId)));
+
+        // Sponsor allowed statuses: contacted, in_progress, delivered (NOT received/unclaimed/pending)
+        await assertFails(
+          updateDoc(doc(sponsorDb, 'prizeAwards', awardId), {
+            status: 'received',
+            updatedByUid: sponsorId,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(sponsorDb, 'prizeAwards', awardId), {
+            status: 'contacted',
+            updatedByUid: orgId,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(sponsorDb, 'prizeAwards', awardId), {
+            status: 'contacted',
+            prizeTitle: 'Tampered',
+            updatedByUid: sponsorId,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertSucceeds(
+          updateDoc(doc(sponsorDb, 'prizeAwards', awardId), {
+            status: 'delivered',
+            evidenceUrl: 'https://example.com/receipt',
+            updatedByUid: sponsorId,
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Recipient allowed ONLY 'received'
+        await assertFails(
+          updateDoc(doc(recipientDb, 'prizeAwards', awardId), {
+            status: 'unclaimed',
+            updatedByUid: recipientId,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertSucceeds(
+          updateDoc(doc(recipientDb, 'prizeAwards', awardId), {
+            status: 'received',
+            updatedByUid: recipientId,
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Delete is admin-only
+        await assertFails(deleteDoc(doc(orgDb, 'prizeAwards', awardId)));
+        await assertFails(deleteDoc(doc(recipientDb, 'prizeAwards', awardId)));
+        await assertFails(deleteDoc(doc(sponsorDb, 'prizeAwards', awardId)));
+        await assertSucceeds(deleteDoc(doc(adminDb, 'prizeAwards', awardId)));
+      });
+
+      it('enforces reviewer anti-forgery, COI self-review block, and withdraw allowlist on appeals', async () => {
+        const prefix = 'appeal_sec';
+        const orgId = `org_${prefix}`;
+        const otherOrgId = `org2_${prefix}`;
+        const partId = `part_${prefix}`;
+        const otherPartId = `part2_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const hackId = `hack_${prefix}`;
+        const appealId = `appeal_${prefix}_1`;
+        const orgAppealId = `appeal_${prefix}_org`;
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: otherOrgId, approvedRole: 'organizer' });
+        await seedUser({ uid: partId, approvedRole: 'participant' });
+        await seedUser({ uid: otherPartId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedHackathon({ id: hackId, organizerId: orgId });
+
+        const partDb = verifiedCtx(partId).firestore();
+        const otherPartDb = verifiedCtx(otherPartId).firestore();
+        const orgDb = verifiedCtx(orgId).firestore();
+        const otherOrgDb = verifiedCtx(otherOrgId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const sponsorDb = verifiedCtx(sponsorId).firestore();
+        const adminDb = verifiedCtx(adminId).firestore();
+
+        const validAppeal = {
+          id: appealId,
+          hackathonId: hackId,
+          organizerId: orgId,
+          appellantUid: partId,
+          appellantName: 'Participant One',
+          category: 'scoring',
+          title: 'Score verification request',
+          description: 'Requesting secondary review of rubric criterion 2.',
+          evidenceUrls: ['https://example.com/evidence'],
+          status: 'submitted',
+          history: [],
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+
+        // Anti-forgery on create: cannot pre-populate reviewer/decision fields or wrong status/uid
+        await assertFails(
+          setDoc(doc(partDb, 'appeals', appealId), { ...validAppeal, reviewerUid: adminId })
+        );
+        await assertFails(
+          setDoc(doc(partDb, 'appeals', appealId), { ...validAppeal, decisionSummary: 'Approved!' })
+        );
+        await assertFails(
+          setDoc(doc(partDb, 'appeals', appealId), { ...validAppeal, status: 'resolved_upheld' })
+        );
+        await assertFails(
+          setDoc(doc(otherPartDb, 'appeals', appealId), validAppeal)
+        );
+        await assertFails(
+          setDoc(doc(unverifiedCtx(partId).firestore(), 'appeals', appealId), validAppeal)
+        );
+
+        // Valid create succeeds
+        await assertSucceeds(setDoc(doc(partDb, 'appeals', appealId), validAppeal));
+
+        // Scoped read
+        await assertSucceeds(getDoc(doc(partDb, 'appeals', appealId)));
+        await assertSucceeds(getDoc(doc(orgDb, 'appeals', appealId)));
+        await assertSucceeds(getDoc(doc(adminDb, 'appeals', appealId)));
+        await assertFails(getDoc(doc(otherPartDb, 'appeals', appealId)));
+        await assertFails(getDoc(doc(otherOrgDb, 'appeals', appealId)));
+        await assertFails(getDoc(doc(judgeDb, 'appeals', appealId)));
+        await assertFails(getDoc(doc(sponsorDb, 'appeals', appealId)));
+
+        // Cross-org cannot review; appellant cannot resolve or tamper decisionSummary
+        await assertFails(
+          updateDoc(doc(otherOrgDb, 'appeals', appealId), {
+            status: 'resolved_dismissed',
+            reviewerUid: otherOrgId,
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(partDb, 'appeals', appealId), {
+            status: 'resolved_upheld',
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(
+          updateDoc(doc(partDb, 'appeals', appealId), {
+            status: 'withdrawn',
+            decisionSummary: 'Injected',
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Appellant can withdraw cleanly
+        await assertSucceeds(
+          updateDoc(doc(partDb, 'appeals', appealId), {
+            status: 'withdrawn',
+            history: [],
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // COI: organizer cannot review their own appeal
+        await assertSucceeds(
+          setDoc(doc(orgDb, 'appeals', orgAppealId), {
+            ...validAppeal,
+            id: orgAppealId,
+            appellantUid: orgId,
+            appellantName: 'Organizer Appellant'
+          })
+        );
+        await assertFails(
+          updateDoc(doc(orgDb, 'appeals', orgAppealId), {
+            status: 'resolved_upheld',
+            reviewerUid: orgId,
+            updatedAt: serverTimestamp()
+          })
+        );
+
+        // Admin (non-appellant) can resolve; delete is denied for everyone
+        await assertSucceeds(
+          updateDoc(doc(adminDb, 'appeals', orgAppealId), {
+            status: 'resolved_dismissed',
+            reviewerUid: adminId,
+            reviewerName: 'Admin Reviewer',
+            decisionSummary: 'Reviewed evidence.',
+            decidedAtIso: new Date().toISOString(),
+            updatedAt: serverTimestamp()
+          })
+        );
+        await assertFails(deleteDoc(doc(adminDb, 'appeals', appealId)));
+        await assertFails(deleteDoc(doc(orgDb, 'appeals', appealId)));
+        await assertFails(deleteDoc(doc(partDb, 'appeals', appealId)));
+      });
+
+      it('enforces owner/admin-only read privacy and denies all client writes on accountDeletionRequests', async () => {
+        const prefix = 'delreq_sec';
+        const ownerId = `part_${prefix}`;
+        const otherPartId = `part2_${prefix}`;
+        const orgId = `org_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const reqId = `del_${prefix}_1`;
+
+        await seedUser({ uid: ownerId, approvedRole: 'participant' });
+        await seedUser({ uid: otherPartId, approvedRole: 'participant' });
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore(), 'accountDeletionRequests', reqId), {
+            id: reqId,
+            userId: ownerId,
+            reason: 'Closing account',
+            status: 'pending_review',
+            requestedAtIso: new Date().toISOString(),
+            createdAt: Timestamp.now()
+          });
+        });
+
+        await assertSucceeds(getDoc(doc(verifiedCtx(ownerId).firestore(), 'accountDeletionRequests', reqId)));
+        await assertSucceeds(getDoc(doc(verifiedCtx(adminId).firestore(), 'accountDeletionRequests', reqId)));
+
+        await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'accountDeletionRequests', reqId)));
+        await assertFails(getDoc(doc(verifiedCtx(otherPartId).firestore(), 'accountDeletionRequests', reqId)));
+        await assertFails(getDoc(doc(verifiedCtx(orgId).firestore(), 'accountDeletionRequests', reqId)));
+        await assertFails(getDoc(doc(verifiedCtx(judgeId).firestore(), 'accountDeletionRequests', reqId)));
+        await assertFails(getDoc(doc(verifiedCtx(sponsorId).firestore(), 'accountDeletionRequests', reqId)));
+
+        // All client writes denied (including owner and admin)
+        for (const uid of [ownerId, adminId, orgId, judgeId, sponsorId]) {
+          const db = verifiedCtx(uid).firestore();
+          await assertFails(
+            setDoc(doc(db, 'accountDeletionRequests', `forged_${uid}`), {
+              id: `forged_${uid}`,
+              userId: ownerId,
+              status: 'pending_review',
+              createdAt: serverTimestamp()
+            })
+          );
+          await assertFails(updateDoc(doc(db, 'accountDeletionRequests', reqId), { status: 'approved' }));
+          await assertFails(deleteDoc(doc(db, 'accountDeletionRequests', reqId)));
+        }
+      });
+
+      it('enforces team ownership, anti-forgery, and immutability on submissions/{submissionId}/versions', async () => {
+        const prefix = 'subver_sec';
+        const orgId = `org_${prefix}`;
+        const memberId = `part_${prefix}`;
+        const outsiderId = `part2_${prefix}`;
+        const judgeId = `judge_${prefix}`;
+        const sponsorId = `sponsor_${prefix}`;
+        const adminId = `admin_${prefix}`;
+        const hackId = `hack_${prefix}`;
+        const subId = `sub_${prefix}`;
+        const verId = 'v_1';
+
+        await seedUser({ uid: orgId, approvedRole: 'organizer' });
+        await seedUser({ uid: memberId, approvedRole: 'participant' });
+        await seedUser({ uid: outsiderId, approvedRole: 'participant' });
+        await seedUser({ uid: judgeId, approvedRole: 'judge' });
+        await seedUser({ uid: sponsorId, approvedRole: 'sponsor' });
+        await seedUser({ uid: adminId, approvedRole: 'organizer', isAdmin: true });
+        await seedHackathon({ id: hackId, organizerId: orgId });
+
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore(), 'submissions', subId), {
+            id: subId,
+            hackathonId: hackId,
+            organizerId: orgId,
+            teamId: `team_${prefix}`,
+            teamName: 'Versioned Team',
+            projectId: `proj_${prefix}`,
+            ownerId: memberId,
+            memberIds: [memberId],
+            memberNames: ['Member One'],
+            title: 'AI Project',
+            shortDescription: 'Initial pitch',
+            fullDescription: '',
+            problemStatement: '',
+            proposedSolution: '',
+            technologies: ['TypeScript'],
+            githubUrl: 'https://github.com/org/repo',
+            demoUrl: '',
+            videoUrl: '',
+            screenshotUrls: [],
+            track: 'Hybrid AI',
+            status: 'draft',
+            createdAt: Timestamp.now(),
+            updatedAt: Timestamp.now()
+          });
+        });
+
+        const memberDb = verifiedCtx(memberId).firestore();
+        const outsiderDb = verifiedCtx(outsiderId).firestore();
+        const orgDb = verifiedCtx(orgId).firestore();
+        const judgeDb = verifiedCtx(judgeId).firestore();
+        const sponsorDb = verifiedCtx(sponsorId).firestore();
+        const adminDb = verifiedCtx(adminId).firestore();
+
+        const validVersion = {
+          id: verId,
+          submissionId: subId,
+          version: 1,
+          title: 'AI Project',
+          shortDescription: 'Initial pitch',
+          githubUrl: 'https://github.com/org/repo',
+          demoUrl: '',
+          videoUrl: '',
+          track: 'Hybrid AI',
+          status: 'draft',
+          isLateSubmission: false,
+          savedByUid: memberId,
+          savedAt: serverTimestamp()
+        };
+
+        // Unauthorized create: outsider, judge, sponsor, forged savedByUid, extra field, wrong id
+        await assertFails(setDoc(doc(outsiderDb, 'submissions', subId, 'versions', verId), validVersion));
+        await assertFails(setDoc(doc(judgeDb, 'submissions', subId, 'versions', verId), validVersion));
+        await assertFails(setDoc(doc(sponsorDb, 'submissions', subId, 'versions', verId), validVersion));
+        await assertFails(
+          setDoc(doc(memberDb, 'submissions', subId, 'versions', verId), { ...validVersion, savedByUid: outsiderId })
+        );
+        await assertFails(
+          setDoc(doc(memberDb, 'submissions', subId, 'versions', verId), { ...validVersion, injected: true })
+        );
+        await assertFails(
+          setDoc(doc(memberDb, 'submissions', subId, 'versions', verId), { ...validVersion, id: 'wrong_id' })
+        );
+
+        // Valid team member create succeeds
+        await assertSucceeds(setDoc(doc(memberDb, 'submissions', subId, 'versions', verId), validVersion));
+
+        // Reads: member, organizer, admin allowed; outsider, judge, sponsor denied
+        await assertSucceeds(getDoc(doc(memberDb, 'submissions', subId, 'versions', verId)));
+        await assertSucceeds(getDoc(doc(orgDb, 'submissions', subId, 'versions', verId)));
+        await assertSucceeds(getDoc(doc(adminDb, 'submissions', subId, 'versions', verId)));
+        await assertFails(getDoc(doc(outsiderDb, 'submissions', subId, 'versions', verId)));
+        await assertFails(getDoc(doc(judgeDb, 'submissions', subId, 'versions', verId)));
+        await assertFails(getDoc(doc(sponsorDb, 'submissions', subId, 'versions', verId)));
+
+        // Immutable: update & delete denied even for member, organizer, admin
+        await assertFails(updateDoc(doc(memberDb, 'submissions', subId, 'versions', verId), { title: 'Edited' }));
+        await assertFails(deleteDoc(doc(memberDb, 'submissions', subId, 'versions', verId)));
+        await assertFails(deleteDoc(doc(orgDb, 'submissions', subId, 'versions', verId)));
+        await assertFails(deleteDoc(doc(adminDb, 'submissions', subId, 'versions', verId)));
+      });
+    });
   });
 });
 

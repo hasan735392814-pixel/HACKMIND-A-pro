@@ -60,11 +60,15 @@ export function formatHackathonStatus(status: HackathonStatus, locale: Locale): 
     if (status === 'published') return 'منشور';
     if (status === 'judging') return 'قيد التحكيم';
     if (status === 'completed') return 'مكتمل';
+    if (status === 'cancelled') return 'ملغى';
+    if (status === 'archived') return 'مؤرشف';
     return 'مسودة';
   }
   if (status === 'published') return 'Published';
   if (status === 'judging') return 'Judging';
   if (status === 'completed') return 'Completed';
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'archived') return 'Archived';
   return 'Draft';
 }
 
@@ -74,14 +78,31 @@ export function formatRegistrationStatus(
 ): string {
   if (locale === 'ar') {
     if (status === 'approved') return 'مقبول';
+    if (status === 'waitlisted') return 'قائمة الانتظار';
     if (status === 'rejected') return 'مرفوض';
     if (status === 'withdrawn') return 'منسحب';
     return 'قيد الانتظار';
   }
   if (status === 'approved') return 'Approved';
+  if (status === 'waitlisted') return 'Waitlisted';
   if (status === 'rejected') return 'Rejected';
   if (status === 'withdrawn') return 'Withdrawn';
   return 'Pending';
+}
+
+export function formatAttendanceStatus(
+  status: HackathonRegistration['attendanceStatus'] | string | undefined,
+  locale: Locale
+): string {
+  const s = status || 'not_checked_in';
+  if (locale === 'ar') {
+    if (s === 'checked_in') return 'تم تسجيل الحضور';
+    if (s === 'no_show') return 'لم يحضر';
+    return 'لم يُسجَّل الحضور';
+  }
+  if (s === 'checked_in') return 'Checked In';
+  if (s === 'no_show') return 'No Show';
+  return 'Not Checked In';
 }
 
 export function formatTeamStatus(status: Team['status'] | string, locale: Locale): string {
@@ -192,15 +213,59 @@ export function formatNotificationType(type: string, locale: Locale): string {
   if (locale === 'ar') {
     if (normalized === 'registration') return 'تسجيل';
     if (normalized === 'team_invitation') return 'دعوة فريق';
-    if (normalized === 'team_update') return 'تحديث فريق';
+    if (normalized === 'team_accepted' || normalized === 'team_update') return 'تحديث فريق';
+    if (normalized === 'deadline') return 'تذكير موعد';
     if (normalized === 'submission') return 'تسليم مشروع';
-    if (normalized === 'judging') return 'تكليف تحكيم';
+    if (normalized === 'judging' || normalized === 'judge_assignment') return 'تكليف تحكيم';
+    if (normalized === 'evaluation') return 'تقييم';
     if (normalized === 'results') return 'نتائج رسمية';
+    if (normalized === 'certificate') return 'شهادة';
+    if (normalized === 'prize') return 'جائزة';
+    if (normalized === 'appeal') return 'طعن';
+    if (normalized === 'security') return 'أمان';
+    if (normalized === 'account') return 'الحساب';
     if (normalized === 'role_update') return 'تحديث الصلاحية';
     if (normalized === 'system') return 'النظام';
     return type.replace(/_/g, ' ');
   }
   return type.replace(/_/g, ' ');
+}
+
+export function formatCertificateType(type: string, locale: Locale): string {
+  if (locale === 'ar') {
+    if (type === 'winner') return 'فائز';
+    if (type === 'judge') return 'محكّم';
+    if (type === 'organizer') return 'منظّم';
+    return 'مشارك';
+  }
+  if (type === 'winner') return 'Winner';
+  if (type === 'judge') return 'Judge';
+  if (type === 'organizer') return 'Organizer';
+  return 'Participant';
+}
+
+export function formatPrizeFulfillmentStatus(status: string, locale: Locale): string {
+  if (locale === 'ar') {
+    if (status === 'contacted') return 'تم التواصل';
+    if (status === 'in_progress') return 'قيد التنفيذ';
+    if (status === 'delivered') return 'تم التسليم';
+    if (status === 'received') return 'تم الاستلام';
+    if (status === 'unclaimed') return 'غير مطالب بها';
+    return 'معلق';
+  }
+  return status.replace(/_/g, ' ');
+}
+
+export function formatAppealStatus(status: string, locale: Locale): string {
+  if (locale === 'ar') {
+    if (status === 'assigned') return 'مسند لمراجع';
+    if (status === 'under_review') return 'قيد المراجعة';
+    if (status === 'resolved_upheld') return 'مقبول (تم الإنصاف)';
+    if (status === 'resolved_dismissed') return 'مرفوض';
+    if (status === 'withdrawn') return 'مسحوب';
+    return 'مقدّم';
+  }
+  return status.replace(/_/g, ' ');
 }
 
 export function formatTeamPreference(pref: TeamPreference | string | undefined, locale: Locale): string {

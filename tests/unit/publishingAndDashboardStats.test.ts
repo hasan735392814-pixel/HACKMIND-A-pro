@@ -239,7 +239,7 @@ describe('Overview Dashboard Statistics Resolution (Unit Tests)', () => {
       'judging',
       'completed'
     ]);
-    expect(getAllowedHackathonStatusOptions(false, 'completed')).toEqual(['completed']);
+    expect(getAllowedHackathonStatusOptions(false, 'completed')).toEqual(['completed', 'archived']);
   });
 
   it('sanitizes invalid coverImageUrl to empty string and surfaces non-PII diag metadata on permission error', async () => {
