@@ -307,37 +307,57 @@ service cloud.firestore {
       );
     }
 
-    function isValidRubricCriterion(item, idRe) {
-      return item is map
-        && item.size() == ('description' in item ? 4 : 3)
-        && item.id.matches(idRe)
-        && item.name.matches('^[\\s\\S]{1,120}$')
-        && item.get('description', '').matches('^[\\s\\S]{0,500}$')
-        && item.weight > 0 && item.weight <= 100;
+    function isValidRubricCriterion(c) {
+      return c.keys().hasOnly(['id', 'name', 'description', 'weight'])
+        && c.id.matches('^[a-zA-Z0-9_\\-]{1,64}$')
+        && c.name.matches('^[\\s\\S]{1,120}$')
+        && c.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && c.weight > 0 && c.weight <= 100;
     }
 
-    function isValidRubricListItems(r, n, idRe) {
+    function isValidRubricBlock4(a, b, c, d) {
+      return a.keys().hasOnly(['id', 'name', 'description', 'weight'])
+        && a.id.matches('^[a-zA-Z0-9_\\-]{1,64}$')
+        && a.name.matches('^[\\s\\S]{1,120}$')
+        && a.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && a.weight > 0 && a.weight <= 100
+        && b.keys().hasOnly(['id', 'name', 'description', 'weight'])
+        && b.id.matches('^[a-zA-Z0-9_\\-]{1,64}$')
+        && b.name.matches('^[\\s\\S]{1,120}$')
+        && b.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && b.weight > 0 && b.weight <= 100
+        && c.keys().hasOnly(['id', 'name', 'description', 'weight'])
+        && c.id.matches('^[a-zA-Z0-9_\\-]{1,64}$')
+        && c.name.matches('^[\\s\\S]{1,120}$')
+        && c.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && c.weight > 0 && c.weight <= 100
+        && d.keys().hasOnly(['id', 'name', 'description', 'weight'])
+        && d.id.matches('^[a-zA-Z0-9_\\-]{1,64}$')
+        && d.name.matches('^[\\s\\S]{1,120}$')
+        && d.get('description', '').matches('^[\\s\\S]{0,500}$')
+        && d.weight > 0 && d.weight <= 100;
+    }
+
+    function isValidRubricListItems(r, n) {
       return n == 0 || (
-        n == 8 ? (
-          isValidRubricCriterion(r[0], idRe)
-          && isValidRubricCriterion(r[1], idRe)
-          && isValidRubricCriterion(r[2], idRe)
-          && isValidRubricCriterion(r[3], idRe)
-          && isValidRubricCriterion(r[4], idRe)
-          && isValidRubricCriterion(r[5], idRe)
-          && isValidRubricCriterion(r[6], idRe)
-          && isValidRubricCriterion(r[7], idRe)
-        ) : (
-          isValidRubricCriterion(r[0], idRe)
-          && (n <= 1 || isValidRubricCriterion(r[1], idRe))
-          && (n <= 2 || isValidRubricCriterion(r[2], idRe))
-          && (n <= 3 || isValidRubricCriterion(r[3], idRe))
-          && (n <= 4 || (
-            isValidRubricCriterion(r[4], idRe)
-            && (n <= 5 || isValidRubricCriterion(r[5], idRe))
-            && (n <= 6 || isValidRubricCriterion(r[6], idRe))
-          ))
-        )
+        n == 8
+          ? (isValidRubricBlock4(r[0], r[1], r[2], r[3]) && isValidRubricBlock4(r[4], r[5], r[6], r[7]))
+          : n == 4
+            ? isValidRubricBlock4(r[0], r[1], r[2], r[3])
+            : (
+              n >= 4
+                ? (
+                  isValidRubricBlock4(r[0], r[1], r[2], r[3])
+                  && isValidRubricCriterion(r[4])
+                  && (n <= 5 || isValidRubricCriterion(r[5]))
+                  && (n <= 6 || isValidRubricCriterion(r[6]))
+                )
+                : (
+                  isValidRubricCriterion(r[0])
+                  && (n <= 1 || isValidRubricCriterion(r[1]))
+                  && (n <= 2 || isValidRubricCriterion(r[2]))
+                )
+            )
       );
     }
 
@@ -355,11 +375,11 @@ service cloud.firestore {
     }
 
     function isValidRubricList(rubric) {
-      let idRe = '^[a-zA-Z0-9_\\-]{1,64}$';
+      let n = rubric.size();
       return rubric is list
         && rubric.size() <= 8
-        && isValidRubricListItems(rubric, rubric.size(), idRe)
-        && isValidRubricWeightSum(rubric, rubric.size());
+        && isValidRubricListItems(rubric, n)
+        && isValidRubricWeightSum(rubric, n);
     }
 
     function isValidProjectTask(t, all) {
@@ -613,8 +633,47 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidHackathonCoreOpt(data) {
+      return data.get('tagline', '').matches('^[\\s\\S]{0,200}$')
+        && data.get('coverImageUrl', '').matches('^(|[Hh][Tt][Tt][Pp]://[^\\s]{1,493}|[Hh][Tt][Tt][Pp][Ss]://[^\\s]{1,492})$')
+        && data.get('startDate', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('endDate', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('registrationDeadline', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('submissionDeadline', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('registrationDeadlineAt', request.time) is timestamp
+        && data.get('submissionDeadlineAt', request.time) is timestamp
+        && data.get('location', '').matches('^[\\s\\S]{0,200}$')
+        && data.get('tracks', []).size() <= 15 && data.get('tracks', []).join('').size() <= 1200
+        && data.get('technologies', []).size() <= 20 && data.get('technologies', []).join('').size() <= 1200
+        && data.get('eligibility', '') is string && data.get('eligibility', '').size() <= 3000
+        && data.get('rules', '') is string && data.get('rules', '').size() <= 6000
+        && data.get('prizes', []).size() <= 15 && data.get('prizes', []).join('').size() <= 3000
+        && data.get('sponsors', []).size() <= 20 && data.get('sponsors', []).join('').size() <= 2000
+        && (!('rubricVersion' in data) || (data.rubricVersion >= 1 && data.rubricVersion <= 1000))
+        && data.get('rubricLocked', false) is bool
+        && (!('registrationApprovalMode' in data) || data.registrationApprovalMode in ['auto', 'manual']);
+    }
+
+    function isValidHackathonLifecycleOpt(data) {
+      return data.get('allowLateSubmissions', false) is bool
+        && data.get('lateSubmissionDeadline', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('lateSubmissionDeadlineAt', request.time) is timestamp
+        && (!('latePenaltyPercent' in data) || (data.latePenaltyPercent >= 0 && data.latePenaltyPercent <= 100))
+        && data.get('appealDeadline', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('appealDeadlineAt', request.time) is timestamp
+        && (!('maxParticipants' in data) || (data.maxParticipants >= 0 && data.maxParticipants <= 100000))
+        && data.get('waitlistEnabled', false) is bool
+        && (!('approvedParticipantCount' in data) || (data.approvedParticipantCount >= 0 && data.approvedParticipantCount <= 100000))
+        && (!('waitlistCount' in data) || (data.waitlistCount >= 0 && data.waitlistCount <= 100000))
+        && data.get('termsVersion', '').matches('^[\\s\\S]{0,40}$')
+        && data.get('cancellationReason', '') is string && data.get('cancellationReason', '').size() <= 1000
+        && data.get('archivedAt', request.time) is timestamp
+        && (!('resultsRevision' in data) || (data.resultsRevision >= 0 && data.resultsRevision <= 1000));
+    }
+
     function isValidHackathonBase(data) {
-      return data.keys().hasOnly([
+      let k = data.keys();
+      return k.hasOnly([
           'id', 'organizerId', 'organizerName', 'title', 'tagline', 'description',
           'coverImageUrl', 'startDate', 'endDate', 'registrationDeadline',
           'submissionDeadline', 'registrationDeadlineAt', 'submissionDeadlineAt',
@@ -627,47 +686,27 @@ service cloud.firestore {
           'rubricVersion', 'rubricLocked',
           'maxTeamSize', 'registrationApprovalMode', 'status', 'resultsPublished', 'createdAt', 'updatedAt'
         ])
-        && data.organizerName is string && math.abs(data.organizerName.size() - 50.5) <= 49.5
-        && data.title is string && math.abs(data.title.size() - 71.5) <= 68.5
-        && (!('tagline' in data) || isStrMaxLen(data.tagline, 200))
-        && data.description is string && math.abs(data.description.size() - 4005.0) <= 3995.0
-        && (!('coverImageUrl' in data) || isValidHttpUrlMaxLen(data.coverImageUrl, 500))
-        && (!('startDate' in data) || isStrMaxLen(data.startDate, 40))
-        && (!('endDate' in data) || isStrMaxLen(data.endDate, 40))
-        && (!('registrationDeadline' in data) || isStrMaxLen(data.registrationDeadline, 40))
-        && (!('submissionDeadline' in data) || isStrMaxLen(data.submissionDeadline, 40))
-        && (!('registrationDeadlineAt' in data) || data.registrationDeadlineAt is timestamp)
-        && (!('submissionDeadlineAt' in data) || data.submissionDeadlineAt is timestamp)
-        && (!('allowLateSubmissions' in data) || data.allowLateSubmissions is bool)
-        && (!('lateSubmissionDeadline' in data) || isStrMaxLen(data.lateSubmissionDeadline, 40))
-        && (!('lateSubmissionDeadlineAt' in data) || data.lateSubmissionDeadlineAt is timestamp)
-        && (!('latePenaltyPercent' in data) || isNumRange(data.latePenaltyPercent, 0, 100))
-        && (!('appealDeadline' in data) || isStrMaxLen(data.appealDeadline, 40))
-        && (!('appealDeadlineAt' in data) || data.appealDeadlineAt is timestamp)
-        && (!('maxParticipants' in data) || isNumRange(data.maxParticipants, 0, 100000))
-        && (!('waitlistEnabled' in data) || data.waitlistEnabled is bool)
-        && (!('approvedParticipantCount' in data) || isNumRange(data.approvedParticipantCount, 0, 100000))
-        && (!('waitlistCount' in data) || isNumRange(data.waitlistCount, 0, 100000))
-        && (!('termsVersion' in data) || isStrMaxLen(data.termsVersion, 40))
-        && (!('cancellationReason' in data) || isStrMaxLen(data.cancellationReason, 1000))
-        && (!('archivedAt' in data) || data.archivedAt is timestamp)
-        && (!('resultsRevision' in data) || isNumRange(data.resultsRevision, 0, 1000))
+        && data.organizerName.matches('^[\\s\\S]{1,100}$')
+        && data.title.matches('^[\\s\\S]{3,140}$')
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 8000
         && data.mode in ['online', 'in_person', 'hybrid']
-        && (!('location' in data) || isStrMaxLen(data.location, 200))
-        && (!('tracks' in data) || isValidStringList15(data.tracks, 80))
-        && (!('technologies' in data) || isValidStringList20(data.technologies, 60))
-        && (!('eligibility' in data) || isStrMaxLen(data.eligibility, 3000))
-        && (!('rules' in data) || isStrMaxLen(data.rules, 6000))
-        && (!('prizes' in data) || isValidStringList15(data.prizes, 200))
-        && (!('sponsors' in data) || isValidStringList20(data.sponsors, 100))
-        && (!('rubricVersion' in data) || isNumRange(data.rubricVersion, 1, 1000))
-        && (!('rubricLocked' in data) || data.rubricLocked is bool)
-        && data.maxTeamSize is number && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
-        && (!('registrationApprovalMode' in data) || data.registrationApprovalMode in ['auto', 'manual'])
+        && data.maxTeamSize >= 1 && data.maxTeamSize <= 10
         && data.status in ['draft', 'published', 'judging', 'completed', 'cancelled', 'archived']
         && data.resultsPublished is bool
         && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+        && (!k.hasAny([
+          'tagline', 'coverImageUrl', 'startDate', 'endDate',
+          'registrationDeadline', 'submissionDeadline', 'registrationDeadlineAt', 'submissionDeadlineAt',
+          'location', 'tracks', 'technologies', 'eligibility', 'rules', 'prizes', 'sponsors',
+          'rubricVersion', 'rubricLocked', 'registrationApprovalMode'
+        ]) || isValidHackathonCoreOpt(data))
+        && (!k.hasAny([
+          'allowLateSubmissions', 'lateSubmissionDeadline', 'lateSubmissionDeadlineAt',
+          'latePenaltyPercent', 'appealDeadline', 'appealDeadlineAt',
+          'maxParticipants', 'waitlistEnabled', 'approvedParticipantCount', 'waitlistCount',
+          'termsVersion', 'cancellationReason', 'archivedAt', 'resultsRevision'
+        ]) || isValidHackathonLifecycleOpt(data));
     }
 
     function isValidHackathon(data) {
@@ -1094,9 +1133,8 @@ service cloud.firestore {
     function isValidAuditLog(data) {
       return data.keys().hasAll(['id', 'actorId', 'action', 'targetCollection', 'targetId', 'createdAt'])
         && data.keys().hasOnly(['id', 'actorId', 'actorName', 'action', 'targetCollection', 'targetId', 'hackathonId', 'details', 'createdAt'])
-        && isValidId(data.id)
-        && isValidId(data.actorId)
-        && isStrMaxLen(data.get('actorName', ''), 100)
+        && data.actorId.matches('^[a-zA-Z0-9_\\-]{1,128}$')
+        && data.get('actorName', '').matches('^[\\s\\S]{0,100}$')
         && data.action in [
           'hackathon_created_draft', 'hackathon_created_published', 'hackathon_created_judging', 'hackathon_created_completed',
           'hackathon_updated_draft', 'hackathon_updated_published', 'hackathon_updated_judging', 'hackathon_updated_completed',
@@ -1110,9 +1148,9 @@ service cloud.firestore {
           'hackathons', 'hackathonResults', 'registrations', 'sponsors', 'users',
           'projects', 'teams', 'submissions', 'judgeAssignments'
         ]
-        && isValidCompositeId(data.targetId)
-        && isStrMaxLen(data.get('hackathonId', ''), 128)
-        && isStrMaxLen(data.get('details', ''), 1000)
+        && data.targetId.matches('^[a-zA-Z0-9_\\-]{1,257}$')
+        && data.get('hackathonId', '').matches('^[\\s\\S]{0,128}$')
+        && data.get('details', '') is string && data.get('details', '').size() <= 1000
         && data.createdAt is timestamp;
     }
 
@@ -1224,7 +1262,8 @@ service cloud.firestore {
     match /hackathons/{hackathonId} {
       function canCreateHackathon() {
         let data = request.resource.data;
-        return isValidHackathon(data)
+        return isValidHackathonBase(data)
+          && (!('rubric' in data) || isValidRubricList(data.rubric))
           && data.id == hackathonId
           && data.organizerId == request.auth.uid
           && data.resultsPublished == false
